@@ -172,9 +172,27 @@ cd apps/web && npm run build      # 前端生产构建检查
 4. 先生成一话或批量生成多话的文字分镜。在「预览与编辑分镜」逐页检查版式、每格发生的事、绘制提示词和参考图。可以修改提示词、切换参考图，再更新预览。参考图尚待绘制的角色会单独标出。确认本话后才开始绘制和排版。
 5. 新分镜按日漫从右到左、从上到下阅读。对白往返可用五至七格，沉默或转折可以占一格或整页。编剧会把能通过动作传达的旁白留给画面；实际页数和每页格数可在绘制前核对。
 
-也可以让自己的 Agent 使用项目内的 `$manga-forge-asset-curator`。例如「为前两卷按优先级列出缺图资产，补齐主角和关键道具的参考图并注明出处」。[查看技能与接口](skills/manga-forge-asset-curator/SKILL.md)
+在已理解章节的「本章资产检查」或分镜预览的「绘制前资产检查」，可以看到缺设定的人物、服装、道具和地点，以及关联的原文段落或画格。点「补充资产」就地编辑外观和标签、上传参考图并注明出处。也可以展开「交给 Agent 补充资产」，复制指令，其中包含当前实例、作品、目标资产及安装命令。Agent 回传后点「刷新资产检查」，再核对各格采用的图。缺少的普通物件可以留给画格现场发挥。[资产策展 Skill](skills/manga-forge-asset-curator/SKILL.md)
+
+```sh
+npx skills add gwen0x4c3/manga-forge
+```
 
 小说正文理解使用 `main_llm`，插图识别使用 `vision_llm`。更新已有部署时先运行 `make install` 和 `make migrate`，再重启 API 和 Celery Worker。使用 Codex 时，在 Worker 所属系统用户下完成 `codex login`。
+
+### 日文试读改编《清晨的味噌汤》
+
+博道被一阵陌生的香气唤醒，循着香味望去，时雨正在炉前煮汤。这一页取自海空りく《我和女友的妹妹接吻了。》第一卷官方试读卷首彩图中的三小段日文。分镜复用了已有角色档案，厨房一格采用插画家さばみぞれ绘制的原著插图作为时雨的造型参考。下图是 MangaForge 绘制并排入简体中文的三格成稿。[SB Creative 官方试读](https://ebook.sbcr.jp/sbv.17050.sbcr/main.html?cid=81560631JAAA01MBJE3X&lginbtn=false)
+
+<a href="docs/assets/showcase/novel_miso_soup.webp"><img src="docs/assets/showcase/novel_miso_soup.webp" alt="三格全彩漫画：博道醒来，闻出味噌的香气，看见时雨正在炉前煮汤" width="460"></a>
+
+### 改编样页《门口的新家人》
+
+博道和晴香刚刚牵起手，回家却得知父亲已经再婚。站在门口的新妹妹，竟长着和晴香一样的脸。这两页六格来自海空りく《我和女友的妹妹接吻了。》第一卷公开简介的中文场景重述。对白和人物设定图为本次改编创作，画格由 Codex ImageGen 绘制，简体中文气泡由 MangaForge 排版。[第一卷书目与简介](https://reading.udn.com/ebook/store/store_product.do?pid=106665)
+
+| 第 1 页 · 父亲的消息 | 第 2 页 · 门口的女孩 |
+| :---: | :---: |
+| [![在放学路上牵手的博道和晴香，以及父亲的再婚消息](docs/assets/showcase/novel_doorstep_p1.webp)](docs/assets/showcase/novel_doorstep_p1.webp) | [![时雨提着行李出现，博道误以为自己见到了晴香](docs/assets/showcase/novel_doorstep_p2.webp)](docs/assets/showcase/novel_doorstep_p2.webp) |
 
 ## 图像生成后端
 

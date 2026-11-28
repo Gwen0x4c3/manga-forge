@@ -172,9 +172,27 @@ Create a novel project in the library or open the novel workspace in an existing
 4. Prepare one storyboard or batch several episodes. Open the storyboard review to inspect each page, its panel prompts and the ordered reference images. Pending designs are identified before drawing. Edit prompts and attachments, refresh the preview, and confirm the episode to render and letter it.
 5. New storyboards read right to left within each row. Exchanges can use five to seven panels, with broad frames or a splash for a reveal. The writer compresses prose into visible action. Review the actual page and panel counts before committing to image generation.
 
-Your agent can rank and fill missing references, edit asset names and visual tags, and record image sources using the project skill. [MangaForge asset curator](skills/manga-forge-asset-curator/SKILL.md)
+After chapter analysis and again in storyboard review, the asset check lists characters, outfits, props and locations that could use a reference or a clearer design. Each suggestion points to its source paragraphs or affected panels. Edit the visual description and tags in place, upload a reference with its source, or copy the instructions for your own agent. The instructions include the instance URL, project, asset IDs and skill installation command. Refresh the check after the agent uploads its changes, then review the references on each panel. Incidental props can be drawn directly in the scene. [Asset curator skill](skills/manga-forge-asset-curator/SKILL.md)
+
+```sh
+npx skills add gwen0x4c3/manga-forge
+```
 
 Novel analysis uses `main_llm` for prose and `vision_llm` for illustrations. When upgrading, run `make install` and `make migrate`, then restart the API and Celery worker. To use Codex, run `codex login` as the operating-system user running the worker.
+
+### From the Japanese preview · The smell of miso soup
+
+Hiromichi wakes to an unfamiliar smell and finds Shigure making miso soup. MangaForge imported three short Japanese paragraphs from the illustrated front matter of volume one of Riku Misora’s *I Kissed My Girlfriend’s Little Sister*. The storyboard reuses the series cast, assigns the book illustration by Sabamizore to Shigure, and uses it in the kitchen panel. The result is one new page with Simplified Chinese lettering. [Official SB Creative preview](https://ebook.sbcr.jp/sbv.17050.sbcr/main.html?cid=81560631JAAA01MBJE3X&lginbtn=false)
+
+<a href="docs/assets/showcase/novel_miso_soup.webp"><img src="docs/assets/showcase/novel_miso_soup.webp" alt="Three full-color panels showing Hiromichi waking up and finding Shigure at the stove" width="460"></a>
+
+### Sample episode · A new face at the door
+
+Hiromichi and Haruka have just held hands for the first time. At home, he learns that his father has remarried. When his new stepsister arrives, she looks exactly like Haruka. These two pages adapt a Chinese retelling of the public premise of Riku Misora’s *I Kissed My Girlfriend’s Little Sister*, volume one. The dialogue and character designs were created for this demo. Codex ImageGen drew the six panels and MangaForge set the Simplified Chinese lettering. [Volume one synopsis](https://reading.udn.com/ebook/store/store_product.do?pid=106665)
+
+| Page 1 · His father's news | Page 2 · The girl at the door |
+| :---: | :---: |
+| [![Hiromichi and Haruka hold hands before his father breaks the news](docs/assets/showcase/novel_doorstep_p1.webp)](docs/assets/showcase/novel_doorstep_p1.webp) | [![Shigure arrives with a suitcase and Hiromichi recognizes Haruka’s face](docs/assets/showcase/novel_doorstep_p2.webp)](docs/assets/showcase/novel_doorstep_p2.webp) |
 
 ## Image Backends
 
