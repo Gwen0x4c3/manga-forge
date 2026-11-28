@@ -5,14 +5,15 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import HTTPException
+from PIL import Image
+
 from app.core.layout_engine import LayoutEngine, PanelImage
 from app.routers import generation
 from app.schemas.generation import StoryboardUpdateRequest
 from app.schemas.novel_adaptation import AdaptedPage
 from app.services import novel_storyboard
 from app.services.novel_storyboard import page_sources
-from fastapi import HTTPException
-from PIL import Image
 
 
 def test_short_passage_is_not_repeated_to_fill_the_page_budget():
@@ -99,3 +100,70 @@ def test_new_layouts_fit_every_shot_and_preserve_manga_reading_order(layout, cou
         else:
             assert b["y_pct"] > a["y_pct"] + a["h_pct"]
     assert sum(b["w_pct"] * b["h_pct"] for b in boxes) > 0.85
+
+
+@pytest.mark.asyncio
+async def test_next_page_resolves_shortened_name_before_attaching_character_refs(monkeypatch):
+    @asynccontextmanager
+    async def client():
+        yield object()
+
+    assets = [
+        {"id": "lead", "name": "佐藤博道", "type": "character", "description": "School uniform",
+         "appearances": {"c": [1]}},
+        {"id": "shigure", "name": "时雨", "type": "character", "description": "Long hair",
+         "appearances": {"c": [30]}},
+        {"id": "nearby", "name": "铃木", "type": "character", "description": "Glasses",
+         "appearances": {"c": [29]}},
+        {"id": "later", "name": "另一卷的博道", "type": "character", "description": "Hat",
+         "appearances": {"future": [30]}},
+    ]
+    paragraphs = [
+        SimpleNamespace(chapter_id="c", number=1, text="佐藤博道走到门前。"),
+        SimpleNamespace(chapter_id="c", number=30, text="博道睁大了眼睛，门外有人唤时雨。"),
+    ]
+    requested = []
+
+    async def complete(_client, *, messages, **_):
+        prompt = json.loads(messages[1]["content"])
+        requested.append(prompt)
+        closeup = prompt["page"] == 2
+        return json.dumps({
+            "layout": "splash",
+            "panels": [{
+                "panel_id": "model-id", "scene": "睁大眼睛" if closeup else "走到门前", "prompt": "The boy pauses",
+                "characters": [{"name": "博道" if closeup else "佐藤博道"}], "source_numbers": [1],
+                # On page 2 the model's number points at the offscreen person mentioned in prose.
+                "visible_asset_numbers": [1],
+            }],
+        })
+
+    monkeypatch.setattr(novel_storyboard, "get_raw_openai_client", client)
+    monkeypatch.setattr(novel_storyboard, "get_active_llm_config", lambda _: SimpleNamespace(
+        model="test", max_tokens=8192, provider_key="test",
+    ))
+    monkeypatch.setattr(novel_storyboard, "_create_completion_text", complete)
+    monkeypatch.setattr(novel_storyboard, "episode_paragraphs", AsyncMock(return_value=paragraphs))
+    monkeypatch.setattr(novel_storyboard.generation_service, "get_latest_storyboard", AsyncMock(return_value=None))
+    monkeypatch.setattr(novel_storyboard.generation_service, "save_storyboard", AsyncMock())
+    db = SimpleNamespace(
+        scalars=AsyncMock(return_value=[SimpleNamespace(id="c", analysis={})]),
+        scalar=AsyncMock(return_value=None), add=lambda _: None, commit=AsyncMock(), delete=AsyncMock(),
+    )
+    board = await novel_storyboard.build_storyboard(
+        db, SimpleNamespace(id="e", project_id="p"), SimpleNamespace(id="r", params={}),
+        {"title": "门前", "synopsis": ""}, {"assets": assets, "visual_profile": {}, "pages_per_episode": 2}, "zh-CN",
+    )
+    assert [item["name"] for item in requested[0]["visible_asset_candidates"]] == ["佐藤博道"]
+    assert [item["name"] for item in requested[1]["visible_asset_candidates"]] == ["时雨", "佐藤博道", "铃木"]
+    assert requested[1]["previous_page"]["visible_characters"] == ["佐藤博道"]
+    assert [page["panels"][0]["novel_asset_ids"] for page in board["pages"]] == [["lead"], ["lead"]]
+
+
+def test_numbered_character_still_works_without_resolvable_structured_cast():
+    catalog = [{"id": "lead", "type": "character", "name": "佐藤博道"}]
+    page = AdaptedPage(layout="splash", panels=[{
+        "panel_id": "1-1", "scene": "Looking up", "prompt": "Boy looks up",
+        "source_numbers": [1], "visible_asset_numbers": [1], "characters": [{"name": "Sato"}],
+    }])
+    assert novel_storyboard.panel_asset_ids(page.panels[0], catalog) == ["lead"]

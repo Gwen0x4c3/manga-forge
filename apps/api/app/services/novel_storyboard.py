@@ -91,6 +91,71 @@ async def bounded_page_passage(db, group):
     ]
 
 
+def page_asset_catalog(assets, sources, passage, previous_ids):
+    page_ranges = {}
+    for chapter, number in sources:
+        first, last = page_ranges.get(chapter, (number, number))
+        page_ranges[chapter] = (min(first, number), max(last, number))
+    direct = []
+    continuity = []
+    for asset in assets:
+        positions = {
+            chapter: numbers for chapter, numbers in asset.get("appearances", {}).items()
+            if chapter in page_ranges and numbers
+        }
+        if not positions:
+            continue
+        if asset["name"] in passage or any(
+            (chapter, number) in sources for chapter, numbers in positions.items() for number in numbers
+        ):
+            direct.append(asset)
+        elif asset["type"] == "character":
+            distance = min(
+                max(page_ranges[chapter][0] - number, number - page_ranges[chapter][1], 0)
+                for chapter, numbers in positions.items() for number in numbers
+            )
+            carried = asset["id"] in previous_ids
+            if carried or distance <= 12:
+                continuity.append((not carried, distance, asset["id"], asset))
+    return direct, [asset for _, _, _, asset in sorted(continuity)[:12]]
+
+
+def resolve_panel_character(name, candidates):
+    name = name.strip().casefold()
+    exact = [asset for asset in candidates if asset["name"].strip().casefold() == name]
+    if exact:
+        return exact[0]["id"] if len(exact) == 1 else None
+    # The prose can shorten a surname-plus-given-name to its given name.
+    matches = []
+    for asset in candidates:
+        full = asset["name"].strip().casefold()
+        if name and (
+            name in full.split()
+            or (len(name) >= 2 and re.fullmatch(r"[\u3040-\u30ff\u3400-\u9fff]+", name) and full.endswith(name))
+        ):
+            matches.append(asset["id"])
+    return matches[0] if len(matches) == 1 else None
+
+
+def panel_asset_ids(panel, catalog):
+    characters = [asset for asset in catalog if asset["type"] == "character"]
+    resolved = [resolve_panel_character(character.name, characters) for character in panel.characters]
+    named_characters = set(resolved) - {None}
+    complete_cast = bool(resolved) and None not in resolved
+    named_objects = set(panel.items) | {panel.location}
+    indices = set(panel.visible_asset_numbers)
+    selected = []
+    for number, asset in enumerate(catalog, 1):
+        listed = number in indices
+        if asset["type"] == "character":
+            visible = asset["id"] in named_characters or (listed and not complete_cast)
+        else:
+            visible = listed or asset["name"] in named_objects
+        if visible:
+            selected.append(asset["id"])
+    return selected
+
+
 async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, language):
     sources = {}
     for p, fragment in group:
@@ -98,19 +163,21 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         sources[key] = sources.get(key, "") + fragment
     lookup = list(sources)
     passage = "\n".join(sources.values())
-    catalog = [
-        a
-        for a in plan["assets"]
-        if any(p in a.get("appearances", {}).get(cid, []) for cid, p in lookup)
-        or (a["name"] in passage and any(cid in a.get("appearances", {}) for cid, _ in lookup))
-    ]
+    previous_ids = set(previous.get("visible_character_ids", []))
+    direct, continuity = page_asset_catalog(plan["assets"], sources, passage, previous_ids)
+    catalog = direct + continuity
     cfg = get_active_llm_config("main_llm")
     prompt = {
         "title": spec["title"],
         "output_language": language,
         "page": page_idx,
         "page_count": plan["pages_per_episode"],
-        "previous_page": previous,
+        "previous_page": {
+            **{key: value for key, value in previous.items() if key != "visible_character_ids"},
+            "visible_characters": [
+                a["name"] for a in catalog if a["type"] == "character" and a["id"] in previous_ids
+            ],
+        },
         "art_direction": art_direction(plan["visual_profile"]),
         "visible_asset_candidates": [
             {
@@ -118,6 +185,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
                 "name": a["name"],
                 "type": a["type"],
                 "appearance": a["description"],
+                "evidence": "current passage" if i <= len(direct) else "chapter continuity only",
                 **({"visual_tags": a["visual_tags"]} if a.get("visual_tags") else {}),
             }
             for i, a in enumerate(catalog, 1)
@@ -156,7 +224,10 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "Simplified Chinese. Keep original-language catalog names only in structured asset identification. "
         "The art prompt must describe unlettered artwork, including signs and sound effects. Dialogue and captions "
         "will be typeset separately. Each panel needs numbered source evidence, all visible asset "
-        "numbers, and visible characters/items by exact catalog names. A person mentioned offscreen is not visible. "
+        "numbers, and visible characters/items by exact catalog names. Use the matching number and canonical "
+        "characters[].name even when the prose shortens a name or uses a pronoun. Continuity candidates only help "
+        "identify who is actually visible. If no candidate matches the visible person, omit the character number. "
+        "A close-up of a person's eyes still shows that person. Dialogue can come from someone outside the frame. "
         "Use one consistent action per panel and the exact number of panels for the chosen layout. "
         "Keep dialogue and framing distinct from the previous page."
     )
@@ -230,9 +301,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
             {"chapter_id": lookup[n - 1][0], "start": lookup[n - 1][1], "end": lookup[n - 1][1]}
             for n in dict.fromkeys(panel.source_numbers)
         ]
-        names = {c.name for c in panel.characters} | set(panel.items) | {panel.location}
-        indices = set(panel.visible_asset_numbers)
-        data["novel_asset_ids"] = [a["id"] for k, a in enumerate(catalog, 1) if k in indices or a["name"] in names]
+        data["novel_asset_ids"] = panel_asset_ids(panel, catalog)
         panels.append(data)
     return {"page_number": page_idx, "layout": page.layout, "panels": panels}
 
@@ -263,8 +332,16 @@ async def build_storyboard(db, episode, run, spec, plan, language):
         previous = {}
         if pages:
             last = pages[-1]
-            previous = {"layout": last["layout"], "last_scene": last["panels"][-1]["scene"],
-                        "last_camera": last["panels"][-1].get("camera")}
+            page_chapters = {paragraph.chapter_id for paragraph, _ in groups[i]}
+            previous_ids = {
+                asset_id for panel in last["panels"]
+                if any(ref["chapter_id"] in page_chapters for ref in panel.get("source_refs", []))
+                for asset_id in panel.get("novel_asset_ids", [])
+            }
+            previous = {
+                "layout": last["layout"], "last_scene": last["panels"][-1]["scene"],
+                "last_camera": last["panels"][-1].get("camera"), "visible_character_ids": previous_ids,
+            }
         page = await draw_script_page(
             episode, run, spec, {**plan, "pages_per_episode": len(groups)},
             await bounded_page_passage(db, groups[i]), i + 1, previous, language

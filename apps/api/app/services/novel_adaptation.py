@@ -9,8 +9,10 @@ from itertools import groupby
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.models.asset import Asset
 from app.models.novel import NovelChapter, NovelParagraph, NovelVolume
 from app.schemas.novel_adaptation import VisualProfile
+from app.services.novel_asset_details import VISUAL_ASSET_TYPES
 
 
 def fingerprint(data) -> str:
@@ -185,6 +187,15 @@ def apply_project_assets(selected, assets, paragraphs):
         for chapter_id, numbers in appearances.items():
             existing = entry["appearances"].get(chapter_id, [])
             entry["appearances"][chapter_id] = sorted(set(existing).union(numbers))
+
+
+async def apply_series_asset_library(db, project_id, selected, paragraphs):
+    records = (await db.scalars(
+        select(Asset).where(Asset.project_id == project_id, Asset.type.in_(VISUAL_ASSET_TYPES))
+        .order_by(Asset.created_at, Asset.id)
+    )).all()
+    add_named_characters(selected, (asset for asset in records if asset.type == "character"), paragraphs)
+    apply_project_assets(selected, records, paragraphs)
 
 
 def plan_key(payload):

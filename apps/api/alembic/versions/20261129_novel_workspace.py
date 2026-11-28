@@ -1,7 +1,7 @@
 """Add project-owned novel source, understanding and adaptation tables.
 
 Revision ID: 20261129_novel_workspace
-Revises:
+Revises: 35cf1734d329
 """
 
 import sqlalchemy as sa
@@ -11,7 +11,7 @@ from alembic import op
 from app.database import Base
 
 revision = "20261129_novel_workspace"
-down_revision = None
+down_revision = "35cf1734d329"
 branch_labels = None
 depends_on = None
 

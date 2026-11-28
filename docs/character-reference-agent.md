@@ -6,6 +6,29 @@
 
 也可以让自己的 Agent 在它的环境里查找并下载有权使用的图片，再把文件上传到 MangaForge。来源 URL 和备注只保存为出处，MangaForge 不会下载这些链接。
 
+## 针对当前画格补资料
+
+在章节理解结果或分镜预览里展开「交给 Agent 补充资产」，点击「复制 Agent 指令」。粘贴的内容已经列出作品 ID、当前范围、建议补充的资产 ID 和对应原文段落。若该 Agent 尚未安装技能，在它的项目目录运行：
+
+```sh
+npx skills add gwen0x4c3/manga-forge
+```
+
+读取已保存的分镜建议可用下面的请求。若用户正在预览未保存的改稿，以复制的画格清单为准。已经选定的图片会保留在对应画格，当前任务提交时会保存一份绘制快照。
+
+```sh
+curl --fail-with-body -sS \
+  "$MANGAFORGE_URL/api/v1/novels/episodes/$EPISODE_ID/asset-readiness"
+```
+
+用复制清单中的真实 ID 提交视觉设定。只传需要修改的字段。传入 `visual_tags` 时，数组应包含需要保留的标签。完成后回到工作台点「刷新资产检查」即可看到本次补充。
+
+```sh
+curl --fail-with-body -sS -X PATCH -H 'Content-Type: application/json' \
+  -d '{"description":"黑棕色偏分短发，家中穿深青色圆领上衣","visual_tags":["短发","深青色上衣"]}' \
+  "$MANGAFORGE_URL/api/v1/novels/series/$PROJECT_ID/assets/$ASSET_ID/visual-details"
+```
+
 ## 查找候选与上传
 
 把 `MANGAFORGE_URL` 设为你的 MangaForge 地址，例如 `http://localhost:8000`，并填写项目 ID（可从项目页面 URL 取得）。默认自托管 API 没有应用层登录或 API token；若部署在带鉴权的反向代理后，Agent 请求需使用该代理所要求的凭据。

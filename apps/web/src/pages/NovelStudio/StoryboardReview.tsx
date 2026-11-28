@@ -6,6 +6,7 @@ import { novelService } from '@/services/novel'
 import type { NovelPanelRenderPreview, NovelRenderPreview } from '@/services/novel'
 import { episodeService, generationService } from '@/services/project'
 import type { PanelBoxItem, Storyboard, StoryboardPage, StoryboardPanel } from '@/services/project'
+import AssetReadiness from './AssetReadiness'
 import { Field } from './fields'
 
 const layoutLabels: Record<string, string> = {
@@ -161,9 +162,10 @@ function ReviewPanel({ id, projectId, panel, index, preview, editable, onChange 
     )
 }
 
-function ReviewForm({ projectId, episodeId, memoryId, initial, disabled, canRender, onRender }: {
+function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, canRender, onRender }: {
     projectId: string
     episodeId: string
+    title: string
     memoryId: string
     initial: Storyboard
     disabled: boolean
@@ -234,14 +236,14 @@ function ReviewForm({ projectId, episodeId, memoryId, initial, disabled, canRend
     })
     const valid = draft.pages.every((page) => page.panels.every((panel) => panel.prompt.trim().length > 0))
     const busy = disabled || render.isPending || save.isPending
-    const canConfirm = canRender && current && Boolean(preview) && !previewLoading && !busy && valid
+    const canConfirm = canRender && current && Boolean(preview) && !previewLoading && !previewUnavailable && !busy && valid
         && draft.pages.every((page) => page.panels.every((panel) => panelPreviews.has(panel.panel_id)))
 
     return (
         <div className="space-y-3">
             {previewLoading && !preview && <Spin />}
             {previewUnavailable && <Banner type="danger" closeIcon={null} description="无法加载绘制预览。" />}
-            {canRender && !current && <Banner type="info" closeIcon={null} description="分镜已修改，请可以保存分镜，确认绘制前请更新预览。" />}
+            {canRender && !current && <Banner type="info" closeIcon={null} description="分镜已修改。更新绘制预览后可按最新分镜检查资产并确认绘制。" />}
             {canRender && (!current || previewUnavailable) && (
                 <Button size="small" loading={previewLoading} disabled={busy} onClick={() => refresh.mutate(draft)}>更新绘制预览</Button>
             )}
@@ -271,6 +273,10 @@ function ReviewForm({ projectId, episodeId, memoryId, initial, disabled, canRend
                     </details>
                 )
             })}
+            {canRender && current && (
+                <AssetReadiness projectId={projectId} scope={{ episodeId, title, storyboard: draft }}
+                    onRefreshPreview={() => refresh.mutateAsync(draft).catch(() => undefined)} />
+            )}
             {canRender && (
                 <div className="flex flex-wrap items-center gap-2">
                     <Button disabled={busy || !valid || draft === initial} loading={save.isPending} onClick={() => save.mutate()}>保存分镜</Button>
@@ -287,9 +293,10 @@ function ReviewForm({ projectId, episodeId, memoryId, initial, disabled, canRend
     )
 }
 
-export default function StoryboardReview({ projectId, episodeId, disabled, canRender, initiallyOpen, onRender }: {
+export default function StoryboardReview({ projectId, episodeId, title, disabled, canRender, initiallyOpen, onRender }: {
     projectId: string
     episodeId: string
+    title: string
     disabled: boolean
     canRender: boolean
     initiallyOpen: boolean
@@ -312,7 +319,7 @@ export default function StoryboardReview({ projectId, episodeId, disabled, canRe
             {open && memories.isPending && <Spin />}
             {open && memories.isError && <Banner type="danger" closeIcon={null} description="无法加载分镜。" />}
             {open && memories.isSuccess && !storyboard && <p className="m-0 text-sm text-[var(--text-secondary)]">此话暂无分镜。</p>}
-            {storyboard && memory && <ReviewForm key={memory.id} projectId={projectId} episodeId={episodeId} memoryId={memory.id}
+            {storyboard && memory && <ReviewForm key={memory.id} projectId={projectId} episodeId={episodeId} title={title} memoryId={memory.id}
                 initial={storyboard} disabled={disabled} canRender={canRender} onRender={onRender} />}
         </details>
     )

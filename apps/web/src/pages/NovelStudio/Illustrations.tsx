@@ -135,6 +135,7 @@ export default function Illustrations({ projectId, chapterId, count, items, onJu
         queryClient.invalidateQueries({ queryKey: ['novel-chapter', chapterId] })
         queryClient.invalidateQueries({ queryKey: ['novel', projectId] })
         queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
+        queryClient.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId] })
     }
     const upload = useMutation({
         mutationFn: () => {

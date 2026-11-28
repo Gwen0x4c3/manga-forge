@@ -41,7 +41,7 @@ from app.schemas.generation import (
     UnderstandResponse,
 )
 from app.services import episode_service, generation_service, render_agent, storage_service
-from app.services.novel_render import novel_art_run_active
+from app.services.novel_render import novel_art_run_active, refresh_render_board
 
 router = APIRouter()
 celery_client = Celery(
@@ -492,7 +492,7 @@ async def trigger_render(request: RenderRequest, db: AsyncSession = Depends(get_
 
     params = {"image_size": request.image_size}
     if memory and episode.source == "novel":
-        params["storyboard_snapshot"] = memory.content
+        params["storyboard_snapshot"] = await refresh_render_board(db, episode.project_id, memory.content)
 
     img_cfg = resolve_role_config("image_gen")
     run = await generation_service.create_generation_run(
@@ -541,6 +541,8 @@ async def rerender_single_panel(
 
     storyboard_mem = await generation_service.get_latest_storyboard(db, episode_id)
     storyboard = storyboard_mem.content if storyboard_mem else None
+    if storyboard and episode.source == "novel":
+        storyboard = await refresh_render_board(db, episode.project_id, storyboard)
 
     img_cfg = resolve_role_config("image_gen")
     run = await generation_service.create_generation_run(

@@ -20,6 +20,7 @@ from app.schemas.novel_adaptation import PanelRenderEdits
 from app.services import generation_service, storage_service
 from app.services.novel_adaptation import fingerprint
 from app.services.novel_art_direction import art_direction, style_reference_note
+from app.services.novel_asset_details import refresh_visual_details
 from app.services.novel_style import list_style_references, resolve_style_references
 
 
@@ -85,6 +86,14 @@ def is_manual_primary(image):
     return bool(image and (image.meta or {}).get("manual_primary"))
 
 
+def uploaded_reference(images):
+    for image in images:
+        meta = image.meta or {}
+        if meta.get("source") == "user_upload" or ("source" not in meta and meta.get("source_mime_type")):
+            return image
+    return None
+
+
 async def load_style_images(db, project_id, ids):
     if not ids:
         return []
@@ -131,6 +140,17 @@ def find_design(images, asset, profile, *, confirmed_pending=False):
     return image
 
 
+def design_prompt(asset, profile, style_count):
+    tags = ", ".join(asset.get("visual_tags", []))
+    visual_details = f" Visual details: {tags}." if tags else ""
+    return (
+        f"Create one clear manga design reference of the {asset['type']} named {asset['name']}. "
+        f"Show its distinguishing visual features clearly. Plain background, no lettering. "
+        f"{asset['description']}{visual_details}\n"
+        f"Art direction: {art_direction(profile)} {style_reference_note(style_count)}"
+    )
+
+
 async def design_image(
     db, episode, run_id, backend, asset, profile, model, style_images=None, *, confirmed_pending=False,
 ):
@@ -152,16 +172,9 @@ async def design_image(
     image = find_design(images, asset, profile, confirmed_pending=confirmed_pending)
     if not image:
         description = asset["description"]
-        tags = ", ".join(asset.get("visual_tags", []))
-        visual_details = f" Visual details: {tags}." if tags else ""
         if style_images is None:
             style_images = await load_style_images(db, episode.project_id, profile.get("style_reference_ids", []))
-        prompt = (
-            f"Create one clear manga design reference of the {asset['type']} named {asset['name']}. "
-            f"Show its distinguishing visual features clearly. Plain background, no lettering. "
-            f"{description}{visual_details}\n"
-            f"Art direction: {art_direction(profile)} {style_reference_note(len(style_images))}"
-        )
+        prompt = design_prompt(asset, profile, len(style_images))
         with usage_context(
             project_id=episode.project_id, episode_id=episode.id, generation_run_id=run_id, operation="novel_design"
         ):
@@ -204,7 +217,7 @@ class PanelReference:
         return "identity"
 
 
-def panel_prompt(panel, profile, references, style_count):
+def panel_prompt(panel, profile, references, style_count, visible=()):
     roles = []
     for index, reference in enumerate(references, 1):
         asset = reference.asset
@@ -215,6 +228,11 @@ def panel_prompt(panel, profile, references, style_count):
             roles.append(
                 "Match that character's face, build, hair, and distinctive clothing from the book illustration."
             )
+    for asset in visible:
+        if asset.get("curated_visual_details"):
+            details = ", ".join(filter(None, [asset["description"], *asset.get("visual_tags", [])]))
+            if details:
+                roles.append(f"Visual details for {asset['name']}: {details}")
     roles.append(style_reference_note(style_count, len(references)))
     return "\n".join(filter(None, [panel["prompt"], *roles, f"Art direction: {art_direction(profile)}"]))
 
@@ -282,13 +300,16 @@ class NovelRenderInputs:
                 self.originals[asset_id], sources, self.chapter_order,
             )
 
+        def default_image(asset_id):
+            return attached(asset_id) or uploaded_reference(self.images[asset_id])
+
         references = []
         if edits.novel_reference_assets is not None:
             for choice in edits.novel_reference_assets:
                 asset = self.assets.get(choice.asset_id)
                 if asset is None:
                     raise ValueError("所选参考资产未包含在本话方案中")
-                image = attached(choice.asset_id) if choice.role is None else None
+                image = default_image(choice.asset_id) if choice.role is None else None
                 if choice.image_id is not None:
                     image = next((i for i in self.images[choice.asset_id] if i.id == choice.image_id), None)
                     if image is None:
@@ -296,10 +317,11 @@ class NovelRenderInputs:
                 references.append(PanelReference(asset, image, image is not None, choice.role))
         else:
             locked = [a for a in visible if a["locked"] or a["id"] in self.primary]
-            optional = [a for a in visible if a not in locked and attached(a["id"])]
+            optional = [a for a in visible if a not in locked and default_image(a["id"])]
+            optional.sort(key=lambda a: attached(a["id"]) is None)
             selected = locked + optional[:max(0, identity_slots - len(locked))]
             for asset in selected:
-                image = attached(asset["id"])
+                image = default_image(asset["id"])
                 references.append(PanelReference(asset, image, image is not None))
         if len(references) > identity_slots:
             raise ValueError("本格的资产参考图与画风参考图合计超过 8 张，请拆格或减少参考图")
@@ -326,14 +348,22 @@ def asset_image_label(image):
     return "资产参考图"
 
 
+async def refresh_render_board(db, project_id, board):
+    if "novel_assets" not in board:
+        return board
+    assets = await refresh_visual_details(db, project_id, board["novel_assets"])
+    return {**board, "novel_assets": assets}
+
+
 async def preview_novel_panels(db, project_id, board):
+    board = await refresh_render_board(db, project_id, board)
     panels = [panel for page in board["pages"] for panel in page["panels"]]
     inputs = await NovelRenderInputs.load(db, project_id, board, panels)
     style_options = [ref.response() for ref in await list_style_references(db, project_id)]
     styles_by_ids = {}
     previews = []
     for panel in panels:
-        _, profile, asset_refs = inputs.plan_panel(panel)
+        visible, profile, asset_refs = inputs.plan_panel(panel)
         style_ids = tuple(profile.get("style_reference_ids", []))
         if style_ids not in styles_by_ids:
             styles_by_ids[style_ids] = await resolve_style_references(db, project_id, list(style_ids))
@@ -355,7 +385,7 @@ async def preview_novel_panels(db, project_id, board):
             for ref in style_refs
         )
         previews.append({
-            "panel_id": panel["panel_id"], "prompt": panel_prompt(panel, profile, asset_refs, len(style_refs)),
+            "panel_id": panel["panel_id"], "prompt": panel_prompt(panel, profile, asset_refs, len(style_refs), visible),
             "negative_prompt": panel.get("negative_prompt"), "references": references,
         })
     return {
@@ -449,7 +479,7 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
             image_id, ref = designs[cache_key]
             ids.append(image_id)
             refs.append(ref)
-        prompt = panel_prompt(panel, profile, references, len(style_images))
+        prompt = panel_prompt(panel, profile, references, len(style_images), visible)
         refs.extend(style_images)
         context = {"require_reference_images": bool(refs)}
         with usage_context(

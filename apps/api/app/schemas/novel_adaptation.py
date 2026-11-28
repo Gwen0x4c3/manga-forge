@@ -127,3 +127,18 @@ class PanelRenderEdits(BaseModel):
         if len(set(asset_ids)) != len(asset_ids) or len(set(style_ids)) != len(style_ids):
             raise ValueError("同一分格的参考图不可重复")
         return self
+
+
+class AssetVisualDetails(BaseModel):
+    description: Annotated[str, Field(max_length=4000)] | None = None
+    visual_tags: list[Annotated[str, Field(max_length=160)]] | None = Field(default=None, max_length=40)
+
+    @field_validator("description")
+    @classmethod
+    def trim_description(cls, description):
+        return description.strip() if description is not None else None
+
+    @field_validator("visual_tags")
+    @classmethod
+    def clean_tags(cls, tags):
+        return list(dict.fromkeys(tag.strip() for tag in tags if tag.strip())) if tags is not None else None

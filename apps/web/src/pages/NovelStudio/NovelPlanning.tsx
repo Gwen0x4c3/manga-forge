@@ -199,7 +199,7 @@ function GenerateEpisode({ projectId, planId, episode, index, run, disabled, onQ
                 {episode.episode_id && <Button size="small" onClick={() => openEditor(episode.episode_id!)}>打开漫画编辑器</Button>}
             </div>
             {episode.episode_id && hasStoryboard && (
-                <StoryboardReview projectId={projectId} episodeId={episode.episode_id} disabled={disabled || active}
+                <StoryboardReview projectId={projectId} episodeId={episode.episode_id} title={episode.title} disabled={disabled || active}
                     canRender={canCompose} initiallyOpen={params.get('episode') === episode.episode_id}
                     onRender={(memoryId) => generate.mutateAsync(memoryId)} />
             )}

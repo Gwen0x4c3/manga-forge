@@ -274,10 +274,13 @@ def test_migration_bootstraps_or_adopts_existing_schema(initialized):
     migration = run_path(str(revision))
     illustrations = run_path(str(revision.with_name("20261129_novel_illustrations.py")))
     style_references = run_path(str(revision.with_name("20261129_novel_style_refs.py")))
+    adopt_findings = run_path(str(revision.with_name("20261129_adopt_novel_findings.py")))
     engine = create_engine("sqlite://")
     if initialized:
         Base.metadata.create_all(engine)
         with Session(engine) as db:
+            # Legacy create_all databases can predate the cross-panel design flag.
+            db.connection().exec_driver_sql("ALTER TABLE novel_findings DROP COLUMN lock_design")
             db.add(Project(id="existing", title="Keep me"))
             db.commit()
     with engine.begin() as conn:
@@ -285,7 +288,9 @@ def test_migration_bootstraps_or_adopts_existing_schema(initialized):
             migration["upgrade"]()
             illustrations["upgrade"]()
             style_references["upgrade"]()
+            adopt_findings["upgrade"]()
         schema = inspect(conn)
+        assert "lock_design" in {column["name"] for column in schema.get_columns("novel_findings")}
         assert set(schema.get_table_names()) >= set(Base.metadata.tables)
         assert [index["name"] for index in schema.get_indexes("novel_adaptations")] == [
             "ix_novel_adaptations_project_id"

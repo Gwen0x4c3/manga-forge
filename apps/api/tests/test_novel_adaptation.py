@@ -20,7 +20,8 @@ from app.models.generation_run import GenerationRun
 from app.models.novel import NovelChapter, NovelParagraph, NovelSeries, NovelVolume
 from app.models.project import Project
 from app.routers import novel_adaptation as routes
-from app.schemas.novel_adaptation import PlanEdit, PlanRequest, VisualProfile
+from app.routers.novel_render import update_asset_visual_details
+from app.schemas.novel_adaptation import AssetVisualDetails, PlanEdit, PlanRequest, VisualProfile
 from app.services import novel_render, novel_storyboard, render_agent, storage_service
 from app.services.novel_adaptation import validate_edit
 
@@ -197,14 +198,22 @@ def test_cross_volume_adaptation_render_retry_and_shared_design(monkeypatch):
         confirmed_panel["prompt"] = "Confirmed scene"
         confirmed_panel["novel_reference_assets"] = [{"asset_id": "ainz", "image_id": "original-2"}]
         confirmed = await novel_storyboard.generation_service.save_storyboard(db, first_episode.id, board)
+        await update_asset_visual_details(
+            "p", "ainz", AssetVisualDetails(description="Black robe with a red clasp"), db,
+        )
         queued = await routes.generate("p", plan["id"], 0, True, db, storyboard_memory_id=confirmed.id)
         assert queued["run_id"] != first["run_id"]
 
+        await update_asset_visual_details(
+            "p", "ainz", AssetVisualDetails(description="Later design with a white cloak"), db,
+        )
         confirmed_panel["prompt"] = "Later draft"
         await novel_storyboard.generation_service.save_storyboard(db, first_episode.id, board)
         await worker.produce_with_db(db, queued["run_id"])
         draw = remote.generate.await_args.kwargs
         assert draw["prompt"].startswith("Confirmed scene\n")
+        assert "Black robe with a red clasp" in draw["prompt"]
+        assert "Later design" not in draw["prompt"]
         assert draw["reference_images"] == [(b"real original 2", "image/jpeg")]
         composed_board = layout.await_args.kwargs["storyboard"]
         assert composed_board["pages"][0]["panels"][0]["prompt"] == "Confirmed scene"

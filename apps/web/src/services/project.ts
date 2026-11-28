@@ -972,11 +972,13 @@ export const pitService = {
 
 export const assetImageService = {
     list: (assetId: string) => api.get<{ items: AssetImage[] }>(`/projects/assets/${assetId}/images`),
-    upload: (assetId: string, file: File, kind: string = 'reference', setPrimary = false) => {
+    upload: (assetId: string, file: File, kind: string = 'reference', setPrimary = false, source?: { url?: string; note?: string }) => {
         const formData = new FormData()
         formData.append('file', file)
         formData.append('kind', kind)
         if (setPrimary) formData.append('set_primary', 'true')
+        if (source?.url) formData.append('source_url', source.url)
+        if (source?.note) formData.append('source_note', source.note)
         return api.post<AssetImage>(`/projects/assets/${assetId}/images`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
         })

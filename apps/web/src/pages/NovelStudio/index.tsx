@@ -8,6 +8,7 @@ import { projectService } from '@/services/project'
 import NovelOutputLanguage from '@/components/NovelOutputLanguage'
 import { defaultNovelLanguage, normalizeNovelLanguage } from '@/utils/novelLanguage'
 import NovelPlanning from './NovelPlanning'
+import AssetReadiness from './AssetReadiness'
 import Illustrations from './Illustrations'
 import StyleReferences from './StyleReferences'
 import { colorLabels, presetLabels } from './visualLabels'
@@ -211,6 +212,7 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
         onSuccess: () => Toast.success('章节理解完成'),
         onSettled: (_, __, id) => {
             queryClient.invalidateQueries({ queryKey: ['novel-chapter', id] })
+            queryClient.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId, id] })
             queryClient.invalidateQueries({ queryKey: ['novel-character-assets', projectId] })
             queryClient.invalidateQueries({ queryKey: ['novel', projectId] })
         },
@@ -299,6 +301,8 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
                                     ))}
                                 </div>
                             )}
+                            {chapter.data.analysis_status === 'completed' && <AssetReadiness key={chapter.data.id} projectId={projectId}
+                                scope={{ chapterId: chapter.data.id, title: chapter.data.title }} />}
                             <div className="max-h-[55vh] overflow-auto space-y-2 pr-2" aria-label="章节原文">
                                 {chapter.data.paragraphs.map((paragraph) => (
                                     <div
@@ -478,6 +482,7 @@ function Workspace({ projectId }: { projectId: string }) {
             client.invalidateQueries({ queryKey: ['novel', projectId] })
             client.invalidateQueries({ queryKey: ['novel-chapter'] })
             client.invalidateQueries({ queryKey: ['novel-character-assets', projectId] })
+            client.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId] })
         }
     }, [bulkStatus, client, projectId])
     const series = useQuery({

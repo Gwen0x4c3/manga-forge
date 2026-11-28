@@ -165,6 +165,27 @@ export interface NovelRenderPreview {
     style_options: NovelStyleReference[]
 }
 
+export interface NovelAssetSuggestion {
+    priority: 'high' | 'normal'
+    asset_id: string
+    name: string
+    type: string
+    description: string
+    visual_tags: string[]
+    issues: ('missing_reference' | 'weak_reference' | 'missing_visual_details')[]
+    reference_status: 'missing' | 'generated' | 'user_primary' | 'book_illustration' | 'available' | 'selected' | 'pending_design'
+    panel_ids: string[]
+    source_refs: NovelSourceRange[]
+    reference_image_id: string | null
+    reference_image_url?: string | null
+    reference_prompt?: string | null
+}
+
+export interface NovelAssetReadiness {
+    basis: 'chapter' | 'outline' | 'storyboard'
+    suggestions: NovelAssetSuggestion[]
+}
+
 const base = '/novels/series'
 const modelTimeout = { timeout: 300_000 }
 
@@ -174,6 +195,12 @@ export const novelService = {
     get: (projectId: string) => api.get<NovelSeries>(`${base}/${projectId}`),
     upload: (projectId: string, body: FormData) => api.post<NovelVolume>(`${base}/${projectId}/volumes`, body),
     chapter: (chapterId: string) => api.get<NovelChapter & { paragraphs: NovelParagraph[]; illustrations?: NovelIllustration[] }>(`/novels/chapters/${chapterId}`),
+    chapterAssetReadiness: (chapterId: string) =>
+        api.get<NovelAssetReadiness>(`/novels/chapters/${chapterId}/asset-readiness`),
+    storyboardAssetReadiness: (episodeId: string, storyboard: Storyboard) =>
+        api.post<NovelAssetReadiness>(`/novels/episodes/${episodeId}/asset-readiness`, { storyboard }),
+    saveAssetVisualDetails: (projectId: string, assetId: string, details: { description?: string; visual_tags?: string[] }) =>
+        api.patch<Pick<NovelAssetSuggestion, 'asset_id' | 'description' | 'visual_tags'>>(`${base}/${projectId}/assets/${assetId}/visual-details`, details),
     uploadIllustration: (chapterId: string, body: FormData) =>
         api.post<NovelIllustration>(`/novels/chapters/${chapterId}/illustrations`, body),
     assignIllustration: (illustrationId: string, assetId: string | null) =>

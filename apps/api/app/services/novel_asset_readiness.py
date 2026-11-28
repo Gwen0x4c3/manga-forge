@@ -1,0 +1,178 @@
+"""Suggest consequential visual gaps in the current source cut or storyboard."""
+
+import re
+from collections import defaultdict
+
+from sqlalchemy import select
+
+from app.models.asset import Asset
+from app.services.novel_asset_details import VISUAL_ASSET_TYPES, refresh_visual_details
+from app.services.novel_render import (
+    NovelRenderInputs,
+    asset_image_url,
+    design_prompt,
+    find_design,
+    is_manual_primary,
+    nearest_illustration,
+    refresh_render_board,
+    uploaded_reference,
+)
+
+VISUAL_CUES = re.compile(
+    r"外貌|外观|轮廓|颜色|发色|发型|头发|眼睛|瞳|面容|身形|身材|衣领|纹样|"
+    r"材质|形状|雕刻|刻着|墙壁|屋顶|髪|服装|容姿|眼鏡|体格|"
+    r"\b(?:hair|eyes|eyed|haired|tall|short stature|scar|cloak|uniform|striped|"
+    r"wooden|metallic|round|engraved|roof|walls|silhouette)\b",
+    re.IGNORECASE,
+)
+STATUS_RANK = {
+    "missing": 0, "generated": 1, "available": 2, "book_illustration": 3,
+    "user_primary": 4, "pending_design": 5, "selected": 6,
+}
+TYPE_RANK = {"character": 0, "outfit": 1, "item": 2, "location": 3}
+
+
+def image_origin(image):
+    if not image:
+        return "missing"
+    meta = image.meta or {}
+    if is_manual_primary(image):
+        return "user_primary"
+    if meta.get("source") == "novel_illustration":
+        return "book_illustration"
+    if meta.get("novel_design_key"):
+        return "generated"
+    return "available"
+
+
+def appearance_ranges(asset, sources):
+    return [
+        {"chapter_id": source["chapter_id"], "start": number, "end": number}
+        for source in sources
+        for number in sorted(set(asset.get("appearances", {}).get(source["chapter_id"], [])))
+        if source["start"] <= number <= source["end"]
+    ]
+
+
+def precise_details(asset):
+    description = asset.get("description", "")
+    return (
+        bool(asset.get("visual_tags"))
+        or bool(description and (asset.get("design_override") or asset.get("curated_visual_details")))
+        or bool(VISUAL_CUES.search(description))
+    )
+
+
+def suggestion(asset, occurrences, profile):
+    # Each occurrence has its own effective reference (or intentional omission).
+    statuses = [entry[2] for entry in occurrences]
+    relevant = [entry for entry in occurrences if entry[2] != "omitted"]
+    if not relevant:
+        return None
+    issues = []
+    if "missing" in statuses:
+        issues.append("missing_reference")
+    elif "generated" in statuses:
+        issues.append("weak_reference")
+    weak_details = not precise_details(asset)
+    impacted = [
+        entry for entry in relevant
+        if entry[2] in {"missing", "generated"} or (weak_details and entry[2] == "pending_design")
+    ]
+    if impacted and weak_details:
+        issues.append("missing_visual_details")
+    if not issues:
+        return None
+    _, _, status, image = min(impacted, key=lambda entry: STATUS_RANK[entry[2]])
+    panels = list(dict.fromkeys(pid for pid, _, _, _ in impacted if pid))
+    ranges = {}
+    for _, sources, _, _ in impacted:
+        for source in sources:
+            ranges[source["chapter_id"], source["start"], source["end"]] = source
+    return {
+        "asset_id": asset["id"],
+        "name": asset["name"],
+        "type": asset["type"],
+        "description": asset.get("description", ""),
+        "visual_tags": asset.get("visual_tags", []),
+        "issues": issues,
+        "reference_status": status,
+        "reference_origin": image_origin(image),
+        "panel_ids": panels,
+        "source_refs": list(ranges.values()),
+        "reference_image_id": image.id if image else None,
+        "reference_image_url": asset_image_url(image) if image else None,
+        "reference_prompt": design_prompt(asset, profile, len(profile.get("style_reference_ids", []))),
+    }
+
+
+def ranked_suggestions(catalog, occurrences, profile):
+    ranked = []
+    for asset_id, relevant in occurrences.items():
+        asset = catalog[asset_id]
+        if asset["type"] not in VISUAL_ASSET_TYPES:
+            continue
+        # A speaking/acting character or a designated design can matter in only one panel.
+        if not (asset.get("locked") or asset["type"] in {"character", "outfit"} or len(relevant) > 1):
+            continue
+        item = suggestion(asset, relevant, profile)
+        if item:
+            item["priority"] = "high" if asset.get("locked") or len(relevant) > 1 else "normal"
+            priority = (
+                not asset.get("locked"), -len(relevant), TYPE_RANK[asset["type"]],
+                STATUS_RANK[item["reference_status"]], asset["name"].casefold(), asset_id,
+            )
+            ranked.append((priority, item))
+    return [item for _, item in sorted(ranked)[:8]]
+
+
+async def outline_readiness(db, project_id, entries, sources, profile, *, basis="outline"):
+    entries = await refresh_visual_details(db, project_id, entries)
+    appearances = {asset["id"]: appearance_ranges(asset, sources) for asset in entries}
+    catalog = [asset for asset in entries if appearances[asset["id"]]]
+    if catalog:
+        active = set(await db.scalars(
+            select(Asset.id).where(Asset.project_id == project_id, Asset.id.in_([asset["id"] for asset in catalog])),
+        ))
+        catalog = [asset for asset in catalog if asset["id"] in active]
+    if not catalog:
+        return {"basis": basis, "suggestions": []}
+    board = {"novel_assets": catalog, "novel_visual_profile": profile}
+    inputs = await NovelRenderInputs.load(db, project_id, board, [])
+    occurrences = {}
+    for asset in catalog:
+        aid = asset["id"]
+        occurrences[aid] = []
+        for source in appearances[aid]:
+            image = (
+                inputs.primary.get(aid)
+                or nearest_illustration(inputs.originals[aid], [source])
+                or uploaded_reference(inputs.images[aid])
+                or find_design(inputs.images[aid], asset, inputs.profile)
+            )
+            occurrences[aid].append((None, [source], image_origin(image), image))
+    return {"basis": basis, "suggestions": ranked_suggestions(inputs.assets, occurrences, inputs.profile)}
+
+
+async def storyboard_readiness(db, project_id, board):
+    board = await refresh_render_board(db, project_id, board)
+    panels = [panel for page in board["pages"] for panel in page["panels"]]
+    inputs = await NovelRenderInputs.load(db, project_id, board, panels)
+    occurrences = defaultdict(list)
+    for panel in panels:
+        visible, profile, references = inputs.plan_panel(panel)
+        by_id = {reference.asset["id"]: reference for reference in references}
+        explicit = panel.get("novel_reference_assets") is not None
+        for asset in visible:
+            ref = by_id.get(asset["id"])
+            image = ref.image if ref else None
+            if explicit:
+                status = "omitted" if not ref else "selected" if image else "pending_design"
+            else:
+                # A usable library reference may be absent simply because the panel has no free slot.
+                image = image or uploaded_reference(inputs.images[asset["id"]]) or find_design(
+                    inputs.images[asset["id"]], asset, profile,
+                )
+                status = image_origin(image)
+            occurrences[asset["id"]].append((panel["panel_id"], panel.get("source_refs", []), status, image))
+    return {"basis": "storyboard", "suggestions": ranked_suggestions(inputs.assets, occurrences, inputs.profile)}

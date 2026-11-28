@@ -93,6 +93,8 @@ async def create_series(db: AsyncSession, data: SeriesCreate) -> NovelSeries:
         series = NovelSeries(id=project.id, title=(data.title or "").strip() or project.title)
         db.add(series)
     await db.commit()
+    # MySQL fills the series timestamps on the server; serialize a fully loaded row.
+    await db.refresh(series)
     return series
 
 

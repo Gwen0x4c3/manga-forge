@@ -54,6 +54,7 @@ async def produce_with_db(db, run_id):
     from app.models.novel_adaptation import NovelAdaptation
     from app.schemas.novel_adaptation import VisualProfile
     from app.services import generation_service
+    from app.services.novel_asset_details import refresh_visual_details
     from app.services.novel_storyboard import build_storyboard
 
     from workers.tasks.layout import _layout_episode_with_db
@@ -74,6 +75,7 @@ async def produce_with_db(db, run_id):
         language = VisualProfile.model_validate(plan.get("visual_profile") or {}).output_language
         storyboard = run.params.get("storyboard_snapshot")
         if storyboard is None:
+            plan = {**plan, "assets": await refresh_visual_details(db, episode.project_id, plan["assets"])}
             storyboard = await build_storyboard(db, episode, run, spec, plan, language)
             if run.params["render"]:
                 run.params = {**run.params, "storyboard_snapshot": storyboard}

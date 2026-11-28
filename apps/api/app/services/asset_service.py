@@ -427,6 +427,7 @@ async def upload_asset_image(
         image_path=object_key,
         meta={
             "source_mime_type": content_type,
+            "source": "user_upload",
             **({"source_url": source_url} if source_url else {}),
             **({"source_note": source_note} if source_note else {}),
         },
