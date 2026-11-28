@@ -11,6 +11,15 @@ from app.models.google_flow import FlowBrowser, FlowBrowserJob, FlowExtensionKey
 from app.models.import_job import ImportJob
 from app.models.import_job_item import ImportJobItem
 from app.models.model_provider import ModelProvider, ModelRoleBinding
+from app.models.novel import (
+    NovelChapter,
+    NovelFinding,
+    NovelIllustration,
+    NovelParagraph,
+    NovelSeries,
+    NovelVolume,
+)
+from app.models.novel_adaptation import NovelAdaptation
 from app.models.panel import Panel
 from app.models.pit import Pit
 from app.models.project import Project
@@ -24,4 +33,6 @@ __all__ = [
     "ImportJob", "ImportJobItem", "EpisodeExternalRef",
     "UsageRecord", "ModelProvider", "ModelRoleBinding",
     "FlowBrowser", "FlowBrowserJob", "FlowExtensionKey",
+    "NovelAdaptation", "NovelChapter", "NovelFinding", "NovelIllustration",
+    "NovelParagraph", "NovelSeries", "NovelVolume",
 ]

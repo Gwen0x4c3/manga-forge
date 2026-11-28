@@ -162,18 +162,32 @@ cd apps/web && npm run build      # 前端生产构建检查
 
 ---
 
+## 小说改编漫画
+
+在作品库创建小说项目，或打开已有项目的「小说改编」。按卷上传 EPUB、UTF-8 的 TXT 或 Markdown，也可以粘贴正文。EPUB 导入会保留书内插图及其原文位置。人物、地点、道具和伏笔在同一作品内共享，理解结果可追溯到原段，重复导入和理解会复用已有结果。
+
+1. 在「视觉设定」选择漫画输出语言（默认简体中文）、世界、年代、地域和黑白或彩色，补充人物设定与标签。项目可以选用本机 Codex 生图，也可以沿用模型中心的作图服务。
+2. 选择已理解的章、目标话数和每话页数，预览来源区间。可以拆开长章或合并不同卷中的章节，调整需要锁定外观的人物和道具。新方案保存当时的视觉设定。
+3. 理解章节时，视觉模型会结合插图、图注和附近原文判断画中角色。可以在章节里确认或更正归属。画格优先使用已确认的书内原图；缺少原图的锁定资产在首次出镜时生成定稿。普通物件由分格提示描述。
+4. 生成可编辑分镜，或一起绘制和排版。对白、旁白、拟声词使用漫画输出语言。漫画编辑器支持成稿换字、单格重画和跳回原段，换字复用既有原画。
+
+小说正文理解使用 `main_llm`，插图识别使用 `vision_llm`。更新已有部署时先运行 `make install` 和 `make migrate`，再重启 API 和 Celery Worker。使用 Codex 时，在 Worker 所属系统用户下完成 `codex login`。
+
 ## 图像生成后端
 
 可通过 `.env` 中的 `IMAGE_BACKEND` 或前端工作台按次/按格指定，所有后端均支持传入匹配的角色、道具与画风参考图：
 
 | `IMAGE_BACKEND` | 对接方式 |
 | :--- | :--- |
+| `codex_imagegen` | 本机 Codex CLI 调用内置 ImageGen，并随请求附加多张参考图 |
 | `antigravity` | 调用 Antigravity `image-generator`（支持 CLI 或 Bridge 队列），传入本地多参考图 `ImagePaths` 并匹配分格比例 |
 | `comfyui` | 对接本地 ComfyUI HTTP 工作流接口（`COMFYUI_URL`、自定义 `COMFYUI_WORKFLOW_PATH` 占位符模板与参考图上传） |
 | `gemini` | Google Interactions API（`gemini-3.1-flash-image` / `gemini-3-pro-image`，单格最多 14 张参考图） |
 | `openai` | OpenAI Images API（`gpt-image-2` 等，参考图走 `/images/edits`） |
 | `custom` | 兼容 OpenAI Images 协议的自定义 HTTP 接口（`IMAGE_API_URL`） |
 | `mock` | 本地离线占位渲染器，用于调试分镜脚本与气泡排版 |
+
+在 API 和 Worker 所在主机安装 `codex`，以对应的服务用户执行 `codex login` 并选择 ChatGPT 登录。Codex 通过自身的凭据存储维护并刷新登录状态。如需使用独立的 Codex 主目录，请在服务环境中设置 `CODEX_HOME`。在模型中心添加 **Codex（本机 ImageGen）** 并绑定作图角色，点击 **检查 Codex 登录** 可验证本机服务用户的登录状态。
 
 ---
 

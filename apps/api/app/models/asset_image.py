@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CHAR, JSON, DateTime, ForeignKey, String, func
+from sqlalchemy import CHAR, JSON, DateTime, ForeignKey, String, func, select
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -24,3 +24,8 @@ class AssetImage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(6), nullable=False, server_default=func.now())
 
     asset: Mapped["Asset"] = relationship(back_populates="images")
+
+    @classmethod
+    def active(cls):
+        """Keep corrected illustration assignments available to historical receipts only."""
+        return select(cls).where(cls.kind != "source_archive")

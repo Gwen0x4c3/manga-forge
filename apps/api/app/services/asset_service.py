@@ -23,7 +23,7 @@ _PREVIEW_PRIORITY = ("reference", "turnaround", "thumbnail", "lora_dataset")
 
 
 def _attach_preview_fields(asset: Asset) -> Asset:
-    imgs = list(asset.__dict__.get("images") or [])
+    imgs = [im for im in asset.__dict__.get("images") or [] if im.kind != "source_archive"]
     asset.image_count = len(imgs)  # type: ignore[attr-defined]
     if imgs:
         best = min(
@@ -329,7 +329,7 @@ async def merge_assets(db: AsyncSession, project_id: str, data: AssetMergeReques
 
 async def list_asset_images(db: AsyncSession, asset_id: str) -> list[AssetImage]:
     result = await db.execute(
-        select(AssetImage).where(AssetImage.asset_id == asset_id).order_by(AssetImage.created_at.asc())
+        AssetImage.active().where(AssetImage.asset_id == asset_id).order_by(AssetImage.created_at.asc())
     )
     items = list(result.scalars().all())
     priority = ("reference", "turnaround", "thumbnail", "lora_dataset")

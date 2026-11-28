@@ -29,7 +29,12 @@ export default function ProjectList() {
     const [searchParams, setSearchParams] = useSearchParams()
     const queryClient = useQueryClient()
     const [showCreate, setShowCreate] = useState(() => searchParams.get('create') === '1')
+    const [createNovel, setCreateNovel] = useState(false)
     const [showMangaDexCreate, setShowMangaDexCreate] = useState(false)
+    const openCreate = (novel: boolean) => {
+        setCreateNovel(novel)
+        setShowCreate(true)
+    }
     const [mdUrl, setMdUrl] = useState('')
     const [mdCurl, setMdCurl] = useState('')
     const [keyword, setKeyword] = useState('')
@@ -56,7 +61,8 @@ export default function ProjectList() {
             queryClient.invalidateQueries({ queryKey: ['projects'] })
             setShowCreate(false)
             Toast.success('连载项目已创建')
-            navigate(`/projects/${created.id}`)
+            queryClient.invalidateQueries({ queryKey: ['projects-nav'] })
+            navigate(`/projects/${created.id}${createNovel ? '/novel' : ''}`)
         },
         onError: () => {},
     })
@@ -116,7 +122,10 @@ export default function ProjectList() {
                     <Button size="small" theme="light" icon={<IconLink />} onClick={() => setShowMangaDexCreate(true)}>
                         MangaDex 导入
                     </Button>
-                    <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => setShowCreate(true)}>
+                    <Button size="small" theme="light" onClick={() => openCreate(true)}>
+                        小说改编
+                    </Button>
+                    <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => openCreate(false)}>
                         新建作品
                     </Button>
                 </div>
@@ -135,7 +144,7 @@ export default function ProjectList() {
                         description="新建作品或从 MangaDex 导入连载章节，即可构建人物图谱、伏笔时间线并续画新章节。"
                     />
                     <div className="flex justify-center gap-2">
-                        <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => setShowCreate(true)}>
+                        <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => openCreate(false)}>
                             新建连载
                         </Button>
                         <Button size="small" theme="light" icon={<IconLink />} onClick={() => setShowMangaDexCreate(true)}>
@@ -279,7 +288,7 @@ export default function ProjectList() {
             )}
 
             <Modal
-                title="新建连载漫画项目"
+                title={createNovel ? '新建小说改编项目' : '新建连载漫画项目'}
                 visible={showCreate}
                 onCancel={() => setShowCreate(false)}
                 footer={null}
@@ -295,10 +304,10 @@ export default function ProjectList() {
                         placeholder="例如：星之匣物语 / 葬送的芙莉莲"
                         rules={[{ required: true, message: '请输入作品标题' }]}
                     />
-                    <Form.Select field="language" label="对白与剧本语言" initValue="zh" style={{ width: '100%' }}>
-                        <Select.Option value="zh">简体中文 (国漫 / 汉化连载)</Select.Option>
-                        <Select.Option value="ja">日本語 (日漫原版连载)</Select.Option>
-                        <Select.Option value="en">English (美漫 / 英文版)</Select.Option>
+                    <Form.Select field="language" label={createNovel ? '原著语言' : '对白与剧本语言'} initValue="zh" style={{ width: '100%' }}>
+                        <Select.Option value="zh">{createNovel ? '简体中文' : '简体中文 (国漫 / 汉化连载)'}</Select.Option>
+                        <Select.Option value="ja">{createNovel ? '日本語' : '日本語 (日漫原版连载)'}</Select.Option>
+                        <Select.Option value="en">{createNovel ? 'English' : 'English (美漫 / 英文版)'}</Select.Option>
                     </Form.Select>
                     <Form.TextArea
                         field="description"

@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.provider_runtime import VALID_ROLES
 from app.database import get_db
+from app.providers.codex_imagegen import CodexConfigError
 from app.providers.google_flow import FlowError
 from app.schemas.provider import (
     ModelProviderResponse,
@@ -72,7 +73,7 @@ async def update_role_binding(
         raise HTTPException(status_code=400, detail=f"Unsupported role: {role}")
     try:
         return await provider_service.update_role_binding(db, role, payload)
-    except FlowError as exc:
+    except (FlowError, CodexConfigError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

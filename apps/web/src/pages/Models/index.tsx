@@ -62,6 +62,7 @@ export default function ModelsPage() {
     const [formBaseUrl, setFormBaseUrl] = useState('')
     const [formApiKey, setFormApiKey] = useState('')
     const isFlow = activePreset?.key === 'google_flow_browser'
+    const isCodex = activePreset?.key === 'codex_imagegen'
     const [formDefaultModel, setFormDefaultModel] = useState('')
     const [formModels, setFormModels] = useState<string[]>([])
     const [activateRoles, setActivateRoles] = useState<string[]>(['main_llm'])
@@ -390,7 +391,9 @@ export default function ModelsPage() {
                                             <Select.Option value="">
                                                 {r.role === 'vision_llm' ? '自动继承主模型' : '使用 .env 默认配置'}
                                             </Select.Option>
-                                            {providers.filter(p => p.preset_key !== 'google_flow' && (p.preset_key !== 'google_flow_browser' || r.role === 'image_gen')).map((p) => (
+                                            {providers.filter(p => p.preset_key !== 'google_flow' && (
+                                                r.role === 'image_gen' || !['google_flow_browser', 'codex_imagegen'].includes(p.preset_key)
+                                            )).map((p) => (
                                                 <Select.Option key={p.id} value={p.id}>
                                                     {p.name}
                                                 </Select.Option>
@@ -400,7 +403,7 @@ export default function ModelsPage() {
                                     <div className="sm:col-span-5">
                                         <Input
                                             size="small"
-                                            disabled={!draft.provider_id}
+                                            disabled={!draft.provider_id || chosenProvider?.preset_key === 'codex_imagegen'}
                                             value={draft.model_id}
                                             placeholder={chosenProvider?.default_model || '输入模型 ID'}
                                             onChange={(val) =>
@@ -530,10 +533,12 @@ export default function ModelsPage() {
                                         </div>
                                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-[var(--text-muted)]">
                                             <span className="truncate max-w-md">
-                                                {(p.base_url || '(默认端点)').replace(/^\/(?:home|Users)\/[^/]+\//, '~/')}
+                                                {p.preset_key === 'codex_imagegen' ? '本机 Codex CLI' :
+                                                    (p.base_url || '(默认端点)').replace(/^\/(?:home|Users)\/[^/]+\//, '~/')}
                                             </span>
                                             {p.preset_key === 'google_flow_browser' ? <span>{browserStatus(p.flow_status)}</span>
                                                 : p.preset_key === 'google_flow' ? <span>旧中转已停用</span>
+                                                : p.preset_key === 'codex_imagegen' ? <span>ChatGPT 登录</span>
                                                 : <span>Key: {p.has_api_key ? p.api_key_masked : '无鉴权'}</span>}
                                             {p.last_test_status && (
                                                 <span
@@ -544,7 +549,8 @@ export default function ModelsPage() {
                                                                 : 'var(--accent)',
                                                     }}
                                                 >
-                                                    {p.last_test_status === 'ok' ? '● 连接正常' : `● ${p.last_test_message}`}
+                                                    {p.last_test_status === 'ok' && p.preset_key !== 'codex_imagegen'
+                                                        ? '● 连接正常' : `● ${p.last_test_message}`}
                                                 </span>
                                             )}
                                         </div>
@@ -656,7 +662,7 @@ export default function ModelsPage() {
                 footer={
                     <div className="flex items-center justify-between gap-2">
                         <Button loading={testing} onClick={handleTestInModal}>
-                            {isFlow ? '测试 Flow 连接' : '测试连接 & 拉取模型'}
+                            {isFlow ? '测试 Flow 连接' : isCodex ? '检查 Codex 登录' : '测试连接 & 拉取模型'}
                         </Button>
                         <div className="flex gap-2">
                             <Button onClick={() => setModalOpen(false)}>取消</Button>
@@ -684,14 +690,14 @@ export default function ModelsPage() {
                         </div>
                     )}
 
-                    <div className={isFlow ? '' : 'grid grid-cols-1 md:grid-cols-2 gap-3'}>
+                    <div className={isFlow || isCodex ? '' : 'grid grid-cols-1 md:grid-cols-2 gap-3'}>
                         <div>
                             <label className="block text-[13px] font-medium text-[var(--text-primary)] mb-1">
                                 显示名称
                             </label>
                             <Input value={formName} onChange={setFormName} placeholder="例如：智谱 Coding Plan" />
                         </div>
-                        {!isFlow && <div>
+                        {!isFlow && !isCodex && <div>
                             <label className="block text-[13px] font-medium text-[var(--text-primary)] mb-1">
                                 默认模型 ID（可手填任意最新模型）
                             </label>
@@ -703,7 +709,7 @@ export default function ModelsPage() {
                         </div>}
                     </div>
 
-                    <div>
+                    {!isCodex && <div>
                         <label className="block text-[13px] font-medium text-[var(--text-primary)] mb-1">
                             {(editingProvider?.interface_type || activePreset?.interface_type) === 'antigravity'
                                 ? 'agy 命令路径或桥接目录（可选，留空默认使用本机 agy）'
@@ -719,9 +725,9 @@ export default function ModelsPage() {
                                     : 'https://open.bigmodel.cn/api/coding/paas/v4'
                             }
                         />
-                    </div>
+                    </div>}
 
-                    {!isFlow && (editingProvider?.interface_type || activePreset?.interface_type) !== 'antigravity' && (
+                    {!isFlow && !isCodex && (editingProvider?.interface_type || activePreset?.interface_type) !== 'antigravity' && (
                         <div>
                             <label className="block text-[13px] font-medium text-[var(--text-primary)] mb-1">
                                 API Key{' '}
@@ -743,7 +749,7 @@ export default function ModelsPage() {
                     {/* Quick-pick model chips from preset + live /models discovery */}
                     {isFlow && <FlowBrowserPair key={editingProvider?.id || 'new'} providerId={editingProvider?.id}
                         status={providers.find(p => p.id === editingProvider?.id)?.flow_status} />}
-                    {!isFlow && (activePreset?.models.length || formModels.length) > 0 && (
+                    {!isFlow && !isCodex && (activePreset?.models.length || formModels.length) > 0 && (
                         <div className="space-y-1.5">
                             <div className="text-xs text-[var(--text-muted)]">点击快速填入推荐或已拉取的模型 ID：</div>
                             <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
@@ -807,7 +813,7 @@ export default function ModelsPage() {
                                         { key: 'image_gen', label: '作图引擎' },
                                         { key: 'embedding', label: '向量嵌入' },
                                     ] as const
-                                ).map((r) => (
+                                ).filter(r => !isCodex || r.key === 'image_gen').map((r) => (
                                     <Checkbox
                                         key={r.key}
                                         checked={activateRoles.includes(r.key)}

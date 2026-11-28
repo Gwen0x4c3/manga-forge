@@ -17,6 +17,7 @@ from app.core.provider_runtime import (
 from app.core.secret_box import decrypt_secret, encrypt_secret, mask_api_key
 from app.models.google_flow import FlowBrowser
 from app.models.model_provider import ModelProvider, ModelRoleBinding
+from app.providers import codex_imagegen
 from app.providers.google_flow import FLOW_URL, IMAGE_MODELS, LEGACY, PRESET, FlowError, connection_status
 from app.schemas.provider import (
     ModelProviderResponse,
@@ -111,6 +112,14 @@ async def create_provider(db: AsyncSession, payload: ProviderCreateRequest) -> M
         if default_model not in IMAGE_MODELS or set(payload.activate_roles or []) - {"image_gen"}:
             raise FlowError("Flow 服务商可绑定 Nano Banana 作图模型")
         interface_type, base_url, headers = PRESET, FLOW_URL, {}
+    if codex_imagegen.PRESET in {payload.preset_key, payload.interface_type}:
+        if payload.preset_key != codex_imagegen.PRESET:
+            raise codex_imagegen.CodexConfigError("请使用 Codex ImageGen 服务商预设")
+        if raw_key or raw_url or payload.extra_headers:
+            raise codex_imagegen.CodexConfigError("Codex ImageGen 使用本机 ChatGPT 登录")
+        if default_model != codex_imagegen.MODEL or set(payload.activate_roles or []) - {"image_gen"}:
+            raise codex_imagegen.CodexConfigError("Codex ImageGen 仅支持作图角色")
+        interface_type, base_url, headers = codex_imagegen.PRESET, "", {}
     provider = ModelProvider(
         id=str(uuid.uuid4()),
         preset_key=payload.preset_key,
@@ -120,7 +129,10 @@ async def create_provider(db: AsyncSession, payload: ProviderCreateRequest) -> M
         api_key_encrypted=encrypt_secret(raw_key) if raw_key else None,
         api_key_hint=mask_api_key(raw_key) if raw_key else None,
         default_model=default_model,
-        models_cache=payload.models_cache or ([m.id for m in preset.models] if preset else []),
+        models_cache=(
+            [codex_imagegen.MODEL] if interface_type == codex_imagegen.PRESET else
+            payload.models_cache or ([m.id for m in preset.models] if preset else [])
+        ),
         extra_headers=headers or None,
         enabled=payload.enabled,
     )
@@ -163,6 +175,21 @@ async def update_provider(
             raise FlowError("请选择 Nano Banana 作图模型")
         browser = await db.get(FlowBrowser, provider_id)
         payload = payload.model_copy(update={"interface_type": PRESET, "base_url": FLOW_URL, "extra_headers": {}})
+
+    if codex_imagegen.PRESET in {provider.preset_key, payload.interface_type}:
+        if provider.preset_key != codex_imagegen.PRESET:
+            raise codex_imagegen.CodexConfigError("请使用 Codex ImageGen 服务商预设")
+        if payload.api_key or payload.base_url or payload.extra_headers:
+            raise codex_imagegen.CodexConfigError("Codex ImageGen 使用本机 ChatGPT 登录")
+        if payload.default_model is not None and payload.default_model != codex_imagegen.MODEL:
+            raise codex_imagegen.CodexConfigError("请选择 Codex ImageGen 作图模型")
+        payload = payload.model_copy(update={
+            "interface_type": codex_imagegen.PRESET,
+            "base_url": "",
+            "api_key": "",
+            "extra_headers": {},
+            "models_cache": [codex_imagegen.MODEL],
+        })
 
     if payload.name is not None:
         provider.name = payload.name.strip()
@@ -289,6 +316,8 @@ async def update_role_binding(
             raise FlowError("请改为配对浏览器直连服务商")
         if provider.preset_key == PRESET and (role != "image_gen" or model_id not in IMAGE_MODELS):
             raise FlowError("Google Flow 只支持绑定到作图角色，请选择 Nano Banana 模型")
+        if provider.preset_key == codex_imagegen.PRESET and (role != "image_gen" or model_id != codex_imagegen.MODEL):
+            raise codex_imagegen.CodexConfigError("Codex ImageGen 仅支持作图角色")
         if binding:
             binding.provider_id = provider.id
             binding.model_id = model_id

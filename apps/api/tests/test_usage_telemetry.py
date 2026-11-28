@@ -93,18 +93,21 @@ async def test_instrumented_openai_client_captures_tokens_and_context():
 
 
 @pytest.mark.asyncio
-async def test_instrumented_image_backend_captures_generation_record():
+@pytest.mark.parametrize("operation", [None, "novel_design"])
+async def test_instrumented_image_backend_captures_generation_record(operation):
     captured: list[dict] = []
     set_usage_test_sink(lambda payload: captured.append(payload))
     try:
         backend = get_image_backend(backend_name="mock")
-        with usage_context(project_id="proj-9", episode_id="ep-5", generation_run_id="run-7", panel_id="P1-2"):
+        with usage_context(
+            project_id="proj-9", episode_id="ep-5", generation_run_id="run-7", panel_id="P1-2", operation=operation
+        ):
             res = await backend.generate(prompt="manga hero panel", size=(1024, 1536))
         assert res.image_data
         assert len(captured) == 1
         rec = captured[0]
         assert rec["kind"] == "image"
-        assert rec["operation"] == "image_generate"
+        assert rec["operation"] == (operation or "image_generate")
         assert rec["provider"] == "mock"
         assert rec["project_id"] == "proj-9"
         assert rec["episode_id"] == "ep-5"

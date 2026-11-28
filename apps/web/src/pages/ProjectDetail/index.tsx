@@ -699,7 +699,7 @@ export default function ProjectDetail() {
             width: 110,
             render: (text: string) => (
                 <Tag color={text === 'generated' ? 'violet' : 'grey'}>
-                    {text === 'generated' ? '续画成稿' : text === 'import_mangadex' ? 'MangaDex' : '原作导入'}
+                    {text === 'generated' ? '续画成稿' : text === 'import_mangadex' ? 'MangaDex' : text === 'novel' ? '小说改编' : '原作导入'}
                 </Tag>
             ),
         },
@@ -773,7 +773,7 @@ export default function ProjectDetail() {
                             {isRunning ? '理解中...' : isQueued ? '排队中' : '理解本话'}
                         </Button>
                     )}
-                    {record.source === 'generated' && (
+                    {['generated', 'novel'].includes(record.source) && (
                         <Button
                             size="small"
                             theme="light"
@@ -2115,6 +2115,7 @@ export default function ProjectDetail() {
                                 placeholder="默认配置"
                             >
                                 <Select.Option value="antigravity">Antigravity (原生生图)</Select.Option>
+                                <Select.Option value="codex_imagegen">Codex ImageGen（本机）</Select.Option>
                                 <Select.Option value="openai">OpenAI (GPT-Image)</Select.Option>
                                 <Select.Option value="gemini">Gemini (Nano Banana)</Select.Option>
                                 <Select.Option value="custom">Custom HTTP</Select.Option>

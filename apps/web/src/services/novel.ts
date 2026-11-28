@@ -1,0 +1,163 @@
+import api from './api'
+import type { ComposedPage, Storyboard } from './project'
+
+export interface NovelParagraph {
+    id: string
+    number: number
+    text: string
+}
+
+export interface NovelChapter {
+    id: string
+    volume_id: string
+    number: number
+    title: string
+    analysis_status: 'pending' | 'running' | 'completed' | 'failed'
+    analysis?: {
+        summary: string
+        scenes: { title: string; summary: string; paragraph_numbers: number[] }[]
+    } | null
+    analysis_error?: string | null
+}
+
+export interface NovelIllustration {
+    id: string
+    chapter_id: string
+    paragraph_number?: number | null
+    alt?: string | null
+    caption?: string | null
+    filename: string
+    image_url: string
+    role: 'cover' | 'illustration'
+    status: 'pending' | 'running' | 'assigned' | 'unassigned' | 'failed'
+    assignment?: 'manual' | 'vision' | null
+    asset_id?: string | null
+    asset_image_id?: string | null
+    error?: string | null
+    suggestions: {
+        asset_id: string
+        name: string
+        confidence?: number
+        reason?: string
+    }[]
+}
+
+export interface NovelVolume {
+    id: string
+    number: number
+    title: string
+    chapters: NovelChapter[]
+}
+
+export interface NovelEvidence {
+    chapter_id: string
+    paragraph_id: string
+    paragraph_number: number
+    quote: string
+    stage?: string | null
+}
+
+export interface NovelFinding {
+    id: string
+    kind: string
+    name: string
+    description: string
+    evidence: NovelEvidence[]
+    asset_id?: string | null
+}
+
+export interface NovelSeries {
+    id: string
+    title: string
+    volumes: NovelVolume[]
+    findings: NovelFinding[]
+}
+
+export interface NovelBulkRun {
+    status: 'queued' | 'running' | 'retrying' | 'completed' | 'failed'
+    chapter_count?: number
+    completed_count?: number
+    chapter_id?: string | null
+    volume_id?: string | null
+    error?: string | null
+}
+
+export interface NovelVisualProfile {
+    world: string
+    era: string
+    region: string
+    color_mode: 'monochrome' | 'limited' | 'color'
+    image_backend: '' | 'codex_imagegen'
+    output_language: string
+    style: string
+    cast_notes: string
+    tags: string[]
+}
+
+export interface NovelSourceRange {
+    chapter_id: string
+    start: number
+    end: number
+}
+
+export interface NovelPlanEpisode {
+    title: string
+    synopsis: string
+    sources: NovelSourceRange[]
+    episode_id: string | null
+}
+
+export interface NovelPlanAsset {
+    id: string
+    name: string
+    type: string
+    description: string
+    locked: boolean
+}
+
+export interface NovelPlan {
+    id: string
+    episodes: NovelPlanEpisode[]
+    pages_per_episode: number
+    assets: NovelPlanAsset[]
+    visual_profile?: NovelVisualProfile
+}
+
+const base = '/novels/series'
+const modelTimeout = { timeout: 300_000 }
+
+export const novelService = {
+    list: () => api.get<Pick<NovelSeries, 'id' | 'title'>[]>(base),
+    create: (projectId: string) => api.post<Pick<NovelSeries, 'id' | 'title'>>(base, { project_id: projectId }),
+    get: (projectId: string) => api.get<NovelSeries>(`${base}/${projectId}`),
+    upload: (projectId: string, body: FormData) => api.post<NovelVolume>(`${base}/${projectId}/volumes`, body),
+    chapter: (chapterId: string) => api.get<NovelChapter & { paragraphs: NovelParagraph[]; illustrations?: NovelIllustration[] }>(`/novels/chapters/${chapterId}`),
+    uploadIllustration: (chapterId: string, body: FormData) =>
+        api.post<NovelIllustration>(`/novels/chapters/${chapterId}/illustrations`, body),
+    assignIllustration: (illustrationId: string, assetId: string | null) =>
+        api.put<NovelIllustration>(`/novels/illustrations/${illustrationId}/assignment`, { asset_id: assetId }),
+    understandIllustration: (illustrationId: string) =>
+        api.post<NovelIllustration>(`/novels/illustrations/${illustrationId}/understand`, undefined, modelTimeout),
+    understand: (chapterId: string) => api.post(`/novels/chapters/${chapterId}/understand`, undefined, modelTimeout),
+    understandSeries: (projectId: string, volumeId?: string) =>
+        api.post<{ task_id: string; chapter_count: number }>(`${base}/${projectId}/understand`, { volume_id: volumeId }),
+    understandingRun: (projectId: string, taskId: string) =>
+        api.get<NovelBulkRun>(`${base}/${projectId}/understand/${taskId}`),
+    visual: (projectId: string) => api.get<NovelVisualProfile>(`${base}/${projectId}/visual-profile`),
+    saveVisual: (projectId: string, profile: NovelVisualProfile) =>
+        api.put<NovelVisualProfile>(`${base}/${projectId}/visual-profile`, profile),
+    plans: (projectId: string) => api.get<NovelPlan[]>(`${base}/${projectId}/plans`),
+    plan: (projectId: string, body: { chapter_ids: string[]; episode_count: number; pages_per_episode: number }) =>
+        api.post<NovelPlan>(`${base}/${projectId}/plans`, body, modelTimeout),
+    savePlan: (projectId: string, plan: NovelPlan) =>
+        api.put<NovelPlan>(`${base}/${projectId}/plans/${plan.id}`, {
+            episodes: plan.episodes.map(({ title, synopsis, sources }) => ({ title, synopsis, sources })),
+            assets: plan.assets.map(({ id, description, locked }) => ({ id, description, locked })),
+        }),
+    lettering: (episodeId: string, language: string) =>
+        api.post<{ episode_id: string; output_language: string; storyboard: Storyboard; layout: { pages: ComposedPage[] } | null }>(
+            `/novels/episodes/${episodeId}/lettering`, { language }, modelTimeout,
+        ),
+    generate: (projectId: string, planId: string, index: number, render: boolean) =>
+        api.post<{ episode_id: string; run_id: string; status: string }>(`${base}/${projectId}/plans/${planId}/episodes/${index}/generate`, undefined, { params: { render } }),
+}

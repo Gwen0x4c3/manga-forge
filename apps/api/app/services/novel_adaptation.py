@@ -1,0 +1,170 @@
+"""Map ordered novel paragraphs to independently editable comic episodes."""
+
+import hashlib
+import json
+from collections import Counter
+from itertools import groupby
+
+from fastapi import HTTPException
+from sqlalchemy import select
+
+from app.models.novel import NovelChapter, NovelParagraph, NovelVolume
+from app.schemas.novel_adaptation import VisualProfile
+
+
+def fingerprint(data) -> str:
+    raw = json.dumps(data, ensure_ascii=False, sort_keys=True).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+async def load_source(db, project_id, chapter_ids):
+    chapters = list(
+        (
+            await db.scalars(
+                select(NovelChapter)
+                .join(NovelVolume)
+                .where(NovelVolume.series_id == project_id, NovelChapter.id.in_(chapter_ids))
+                .order_by(NovelVolume.number, NovelChapter.number)
+            )
+        ).all()
+    )
+    if not chapters or len(chapters) != len(chapter_ids):
+        raise HTTPException(422, "请选择本作品内的不同章节")
+    if any(c.analysis_status != "completed" for c in chapters):
+        raise HTTPException(409, "请先完成所选章节的原文理解")
+    blocks = {c.id: [] for c in chapters}
+    paragraphs = await db.scalars(
+        select(NovelParagraph)
+        .where(NovelParagraph.chapter_id.in_(blocks))
+        .order_by(NovelParagraph.chapter_id, NovelParagraph.number)
+    )
+    for p in paragraphs:
+        blocks[p.chapter_id].append(p)
+    return chapters, [p for chapter in chapters for p in blocks[chapter.id]]
+
+
+def balanced_groups(paragraphs, count, breaks):
+    """Balance reading length, preferring nearby scene and chapter endings."""
+    if len(paragraphs) < count:
+        raise HTTPException(422, "目标话数超过所选原文段落数")
+    cumulative = [0]
+    for p in paragraphs:
+        cumulative.append(cumulative[-1] + len(p.text))
+    cuts = [0]
+    target = cumulative[-1] / count
+    for n in range(1, count):
+
+        def distance(i):
+            p = paragraphs[i - 1]
+            penalty = 0 if (p.chapter_id, p.number) in breaks else target * 0.15
+            return abs(cumulative[i] - n * target) + penalty
+
+        cuts.append(min(range(cuts[-1] + 1, len(paragraphs) - count + n + 1), key=distance))
+    cuts.append(len(paragraphs))
+    return [paragraphs[left:right] for left, right in zip(cuts, cuts[1:], strict=False)]
+
+
+def ranges(paragraphs):
+    result = []
+    for chapter_id, group in groupby(paragraphs, key=lambda p: p.chapter_id):
+        members = list(group)
+        result.append({"chapter_id": chapter_id, "start": members[0].number, "end": members[-1].number})
+    return result
+
+
+def make_plan(chapters, paragraphs, count, pages, profile):
+    by_id = {c.id: c for c in chapters}
+    scenes = [(c.id, s) for c in chapters for s in (c.analysis or {}).get("scenes", []) if s.get("paragraph_numbers")]
+    breaks = {(cid, max(s["paragraph_numbers"])) for cid, s in scenes}
+    limits = ranges(paragraphs)
+    breaks.update((r["chapter_id"], r["end"]) for r in limits)
+    episodes = []
+    for i, group in enumerate(balanced_groups(paragraphs, count, breaks), 1):
+        positions = {(p.chapter_id, p.number) for p in group}
+        selected = [s for cid, s in scenes if all((cid, n) in positions for n in s["paragraph_numbers"])]
+        title = selected[0].get("title") if selected else by_id[group[0].chapter_id].title
+        synopsis = " ".join(s.get("summary", "") for s in selected) or group[0].text[:180]
+        episodes.append(
+            {
+                "title": (title or f"第 {i} 话")[:255],
+                "synopsis": synopsis[:4000],
+                "sources": ranges(group),
+                "episode_id": None,
+            }
+        )
+    assets = {}
+    appearances = Counter()
+    for c in chapters:
+        for f in (c.analysis or {}).get("findings", []):
+            aid = f.get("asset_id")
+            if aid:
+                appearances[aid] += 1
+                asset = assets.setdefault(
+                    aid,
+                    {
+                        "id": aid,
+                        "name": f["name"],
+                        "type": f["kind"],
+                        "description": f.get("description", ""),
+                        "locked": False,
+                    },
+                )
+                asset.setdefault("appearances", {}).setdefault(c.id, []).extend(f.get("paragraph_numbers", []))
+                asset["locked"] |= bool(f.get("lock_design"))
+    for aid, asset in assets.items():
+        asset["locked"] |= appearances[aid] > 1 and asset["type"] == "character"
+    return {
+        "chapter_ids": list(by_id),
+        "limits": limits,
+        "pages_per_episode": pages,
+        "episodes": episodes,
+        "assets": list(assets.values()),
+        "visual_profile": VisualProfile.model_validate(profile or {}).model_dump(),
+    }
+
+
+def plan_key(payload):
+    # Execution receipts and episode reservations are independent of the source cut.
+    return fingerprint(
+        {
+            "chapters": payload["chapter_ids"],
+            "pages": payload["pages_per_episode"],
+            "episodes": [{key: ep[key] for key in ("title", "synopsis", "sources")} for ep in payload["episodes"]],
+            "assets": payload["assets"],
+            "profile": payload["visual_profile"],
+        }
+    )
+
+
+def validate_edit(plan, edit):
+    limits = plan["limits"]
+    # Walk intervals without expanding untrusted start/end numbers into large lists.
+    current = 0
+    next_number = limits[0]["start"]
+    for ep in edit.episodes:
+        for src in ep.sources:
+            if (
+                current == len(limits)
+                or src.chapter_id != limits[current]["chapter_id"]
+                or src.start != next_number
+                or src.end > limits[current]["end"]
+            ):
+                raise HTTPException(422, "来源区间应按原文顺序连续覆盖所选章节")
+            next_number = src.end + 1
+            if src.end == limits[current]["end"]:
+                current += 1
+                if current < len(limits):
+                    next_number = limits[current]["start"]
+    if current != len(limits):
+        raise HTTPException(422, "分话未覆盖全部所选原文")
+    assets = {a["id"]: a for a in plan["assets"]}
+    if set(assets) != {a.id for a in edit.assets} or len(assets) != len(edit.assets):
+        raise HTTPException(422, "方案资产不匹配")
+    updated = []
+    for a in edit.assets:
+        old = assets[a.id]
+        item = {**old, **a.model_dump()}
+        if a.description != old["description"]:
+            item["design_override"] = a.description
+        updated.append(item)
+    return {**plan, "episodes": [{**e.model_dump(), "episode_id": None} for e in edit.episodes], "assets": updated}

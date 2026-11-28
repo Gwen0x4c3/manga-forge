@@ -23,6 +23,7 @@ interface Props {
     onWritingModeChange: (mode: 'horizontal' | 'vertical') => void
     onApplyAndRecompose: (nextStoryboard: Storyboard, mode: 'horizontal' | 'vertical') => Promise<void>
     recomposing: boolean
+    onDirtyChange?: (dirty: boolean) => void
 }
 
 const BUBBLE_STYLES = [
@@ -55,6 +56,7 @@ export default function BubbleCanvasEditor({
     onWritingModeChange,
     onApplyAndRecompose,
     recomposing,
+    onDirtyChange,
 }: Props) {
     const [activePageNo, setActivePageNo] = useState<number>(pages[0]?.page_number || 1)
     const [thumbRailOpen, setThumbRailOpen] = useState(true)
@@ -65,9 +67,7 @@ export default function BubbleCanvasEditor({
     const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
     const [spaceDown, setSpaceDown] = useState(false)
 
-    const [localStoryboard, setLocalStoryboard] = useState<Storyboard | null>(() =>
-        storyboard ? structuredClone(storyboard) : null,
-    )
+    const [localStoryboard, setLocalStoryboard] = useState(storyboard)
     const [dragOverrides, setDragOverrides] = useState<Record<string, { pageX: number; pageY: number }>>({})
 
     const sheetRef = useRef<HTMLDivElement | null>(null)
@@ -83,10 +83,15 @@ export default function BubbleCanvasEditor({
 
     useEffect(() => {
         if (storyboard) {
-            setLocalStoryboard(structuredClone(storyboard))
+            setLocalStoryboard(storyboard)
             setDragOverrides({})
         }
     }, [storyboard])
+
+    const dirty = localStoryboard !== storyboard || Object.keys(dragOverrides).length > 0
+    useEffect(() => {
+        onDirtyChange?.(dirty)
+    }, [dirty, onDirtyChange])
 
     useEffect(() => {
         if (pages.length > 0 && !pages.some((p) => p.page_number === activePageNo)) {
@@ -95,12 +100,13 @@ export default function BubbleCanvasEditor({
     }, [pages, activePageNo])
 
     const handleSyncRecompose = useCallback(async () => {
+        if (recomposing) return
         if (!localStoryboard) {
             Toast.warning('未找到对应分镜数据')
             return
         }
         await onApplyAndRecompose(localStoryboard, writingMode)
-    }, [localStoryboard, onApplyAndRecompose, writingMode])
+    }, [localStoryboard, onApplyAndRecompose, recomposing, writingMode])
 
     // Keyboard shortcuts: +/- zoom, 0 fit, H toggle overlay, Space pan, Cmd/Ctrl+Enter sync
     useEffect(() => {

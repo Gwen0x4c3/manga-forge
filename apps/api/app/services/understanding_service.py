@@ -259,7 +259,7 @@ async def _character_reference_blocks(
     for asset in known_assets:
         if asset.type != "character":
             continue
-        images = (await db.execute(select(AssetImage).where(AssetImage.asset_id == asset.id))).scalars().all()
+        images = (await db.execute(AssetImage.active().where(AssetImage.asset_id == asset.id))).scalars().all()
         if not images:
             continue
         best = min(images, key=_image_rank_key)
@@ -712,7 +712,7 @@ async def elect_best_character_portrait(db: AsyncSession, asset: Asset) -> Asset
     """Run a contact-sheet audit & election over a character's candidate portraits to purge invalid
     tiles and promote the clearest, most iconic front/3/4 face to primary `reference`."""
     images = list(
-        (await db.execute(select(AssetImage).where(AssetImage.asset_id == asset.id).order_by(AssetImage.created_at)))
+        (await db.execute(AssetImage.active().where(AssetImage.asset_id == asset.id).order_by(AssetImage.created_at)))
         .scalars()
         .all()
     )
@@ -879,7 +879,7 @@ async def _auto_crop_asset_thumbnails(
         if not source_page or int(source_page) not in raw_pages:
             continue
         existing_imgs = list(
-            (await db.execute(select(AssetImage).where(AssetImage.asset_id == asset.id))).scalars().all()
+            (await db.execute(AssetImage.active().where(AssetImage.asset_id == asset.id))).scalars().all()
         )
         if asset.type == "character":
             has_manual = any(

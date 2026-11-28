@@ -23,6 +23,7 @@ import {
 } from '@/components/StudioIcons'
 
 const PROJECT_VIEW_ITEMS = [
+    { key: 'novel', label: '小说改编', icon: IconBook },
     { key: 'episodes', label: '章节目录', icon: IconChapters },
     { key: 'characters', label: '人物关系图谱', icon: IconGraph },
     { key: 'pits', label: '伏笔追踪', icon: IconTimeline },
@@ -55,6 +56,7 @@ export default function AppLayout() {
     const currentView = searchParams.get('view') || 'episodes'
     const isEditorRoute = location.pathname.endsWith('/generate')
     const isEpisodeRoute = Boolean(params.episodeId) && !isEditorRoute
+    const isNovelRoute = location.pathname.endsWith('/novel')
     const isMangaDexRoute = location.pathname.includes('/imports/mangadex')
 
     const { data: projectsData } = useQuery({
@@ -72,7 +74,9 @@ export default function AppLayout() {
           ? '章节阅读与原稿'
           : isMangaDexRoute
             ? 'MangaDex 导入'
-            : activeProjectId
+            : isNovelRoute
+              ? '小说改编'
+              : activeProjectId
               ? VIEW_LABELS[currentView] || '章节目录'
               : location.pathname.startsWith('/models')
                 ? '模型与服务商'
@@ -87,6 +91,7 @@ export default function AppLayout() {
         (Boolean(activeProjectId) &&
             !isEpisodeRoute &&
             !isMangaDexRoute &&
+            !isNovelRoute &&
             ['characters', 'pits', 'qa'].includes(currentView))
 
     return (
@@ -297,17 +302,15 @@ export default function AppLayout() {
                                 )}
                                 {PROJECT_VIEW_ITEMS.map((item) => {
                                     const Icon = item.icon
-                                    const active =
-                                        !isEpisodeRoute &&
-                                        !isEditorRoute &&
-                                        !isMangaDexRoute &&
-                                        currentView === item.key
+                                    const active = item.key === 'novel'
+                                        ? isNovelRoute
+                                        : !isNovelRoute && !isEpisodeRoute && !isEditorRoute && !isMangaDexRoute && currentView === item.key
                                     return (
                                         <button
                                             key={item.key}
                                             type="button"
                                             title={item.label}
-                                            onClick={() => navigate(`/projects/${activeProjectId}?view=${item.key}`)}
+                                            onClick={() => navigate(`/projects/${activeProjectId}${item.key === 'novel' ? '/novel' : `?view=${item.key}`}`)}
                                             className={`w-full h-9 px-2.5 rounded flex items-center gap-2.5 text-[13.5px] border-0 cursor-pointer transition-colors relative hover:bg-[var(--bg-hover)] ${
                                                 sidebarCollapsed ? 'justify-center px-0' : ''
                                             }`}

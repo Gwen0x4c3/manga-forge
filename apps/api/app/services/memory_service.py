@@ -1451,7 +1451,7 @@ async def build_story_graph(
     asset_images_by_id: dict[str, list[AssetImage]] = {}
     if asset_ids:
         img_rows = (
-            (await db.execute(select(AssetImage).where(AssetImage.asset_id.in_(asset_ids)))).scalars().all()
+            (await db.execute(AssetImage.active().where(AssetImage.asset_id.in_(asset_ids)))).scalars().all()
         )
         for im in img_rows:
             asset_images_by_id.setdefault(im.asset_id, []).append(im)
@@ -1919,7 +1919,7 @@ async def ask_story_bible(
     char_ids = [c["id"] for c in (ctx.get("character_dossier") or [])[:12]]
     avatar_by_asset: dict[str, str] = {}
     if char_ids:
-        aims = (await db.execute(select(AssetImage).where(AssetImage.asset_id.in_(char_ids)))).scalars().all()
+        aims = (await db.execute(AssetImage.active().where(AssetImage.asset_id.in_(char_ids)))).scalars().all()
         for im in aims:
             if im.asset_id not in avatar_by_asset:
                 avatar_by_asset[im.asset_id] = im.image_path

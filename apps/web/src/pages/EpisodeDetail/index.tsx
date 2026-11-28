@@ -23,6 +23,8 @@ import type { EpisodeMemory, EpisodePage, GenerationRun } from '@/services/proje
 import PageCropModal from '@/components/PageCropModal'
 import EpisodeFlowVideo from '@/components/EpisodeFlowVideo'
 import { formatEpisodeLabel } from '@/utils/episode'
+import NovelSourceLinks from '@/components/NovelSourceLinks'
+import type { NovelSourceRange } from '@/services/novel'
 
 const STATUS_META: Record<string, { label: string; color: TagColor }> = {
     imported: { label: '已导入 · 待理解', color: 'blue' },
@@ -35,6 +37,7 @@ const STATUS_META: Record<string, { label: string; color: TagColor }> = {
 }
 
 const RUN_STAGE_LABELS: Record<string, string> = {
+    novel_adapt: '小说改编',
     google_flow: 'Google Flow 漫画视频',
     understand: '多模态剧情理解',
     script: '分镜剧本创作与审校',
@@ -240,6 +243,8 @@ export default function EpisodeDetail() {
     )
     const activeStages = new Set(activeRuns.map((r: GenerationRun) => r.stage))
     const latestRun = runsData?.items?.[0]
+    const novelPlanId = runsData?.items.find((item) => item.stage === 'novel_adapt')?.params?.plan_id
+    const novelPlanUrl = `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
 
     const summaryMemories =
         memories?.filter((m: EpisodeMemory) => m.type === 'summary' && (m.content as Record<string, unknown>)?.summary) || []
@@ -280,8 +285,8 @@ export default function EpisodeDetail() {
                             {episode.title ? ` · ${episode.title}` : ''}
                         </h1>
                         <Tag color={statusInfo.color}>{statusInfo.label}</Tag>
-                        <Tag color={episode.source === 'generated' ? 'violet' : 'grey'}>
-                            {episode.source === 'generated' ? '续画成稿' : '原作导入'}
+                        <Tag color={['generated', 'novel'].includes(episode.source) ? 'violet' : 'grey'}>
+                            {episode.source === 'generated' ? '续画成稿' : episode.source === 'novel' ? '小说改编' : '原作导入'}
                         </Tag>
                     </div>
                 </div>
@@ -304,18 +309,21 @@ export default function EpisodeDetail() {
                     <Button
                         size="small"
                         icon={<IconEdit />}
-                        theme={episode.source === 'generated' ? 'solid' : 'light'}
+                        theme={['generated', 'novel'].includes(episode.source) ? 'solid' : 'light'}
                         onClick={() => navigate(`/projects/${projectId}/episodes/${episodeId}/generate`)}
                     >
                         进入漫画编辑器
                     </Button>
 
+                    {episode.source === 'novel' && (
+                        <Button size="small" onClick={() => navigate(novelPlanUrl)}>小说改编方案</Button>
+                    )}
                     {storyboardMemory && (
                         <Button
                             size="small"
                             icon={<IconBolt />}
                             loading={renderMutation.isPending || activeStages.has('render')}
-                            disabled={activeStages.has('render')}
+                            disabled={activeStages.has('render') || activeStages.has('novel_adapt')}
                             onClick={() => renderMutation.mutate()}
                         >
                             {activeStages.has('render') ? '原画渲染中...' : '渲染分镜图'}
@@ -561,7 +569,7 @@ export default function EpisodeDetail() {
                     <TabPane tab={`原作画面 (${pages?.length || 0})`} itemKey="pages">
                         {pagesLoading && <Spin />}
                         {!pagesLoading && (!pages || pages.length === 0) && (
-                            <Empty description={episode.source === 'generated' ? '本话为 AI 续画章节，请查看「分镜脚本」「分镜原画」或「成稿阅读」标签页' : '暂未上传漫画页面'} />
+                            <Empty description={episode.source === 'generated' ? '本话为 AI 续画章节，请查看「分镜脚本」「分镜原画」或「成稿阅读」标签页' : episode.source === 'novel' ? '小说改编内容可在分镜脚本、分镜原画和成稿阅读中查看。' : '暂未上传漫画页面'} />
                         )}
                         {!pagesLoading && pages && pages.length > 0 && (
                             <div className="space-y-4 pt-2">
@@ -1037,6 +1045,9 @@ export default function EpisodeDetail() {
                                                                             分格 {String(panel.panel_id || j + 1)} · 景别 {String(panel.camera || 'medium')}
                                                                         </div>
                                                                         <div className="text-xs text-[var(--text-secondary)]">{String(panel.scene || '')}</div>
+                                                                        {Array.isArray(panel.source_refs) && projectId && (
+                                                                            <NovelSourceLinks projectId={projectId} sources={panel.source_refs as NovelSourceRange[]} />
+                                                                        )}
                                                                         {Array.isArray(panel.dialogue) &&
                                                                             (panel.dialogue as Array<Record<string, unknown>>).map((d, k) => (
                                                                                 <div key={k} className="text-xs text-[var(--text-primary)]">

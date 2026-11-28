@@ -18,6 +18,9 @@ from app.routers import (
     generation,
     imports,
     memory,
+    novel_adaptation,
+    novel_lettering,
+    novel_source,
     pits,
     projects,
     providers,
@@ -84,6 +87,9 @@ app.include_router(branches.router, prefix="/api/v1/projects", tags=["Branches"]
 app.include_router(assets.router, prefix="/api/v1/projects", tags=["Assets"])
 app.include_router(pits.router, prefix="/api/v1/projects", tags=["Pits"])
 app.include_router(memory.router, prefix="/api/v1/projects", tags=["Memory"])
+app.include_router(novel_source.router, prefix="/api/v1/novels", tags=["Novels"])
+app.include_router(novel_adaptation.router, prefix="/api/v1/novels", tags=["Novel Adaptation"])
+app.include_router(novel_lettering.router, prefix="/api/v1/novels", tags=["Novel Lettering"])
 app.include_router(generation.router, prefix="/api/v1/generation", tags=["Generation"])
 app.include_router(flow_browser.router, prefix="/api/v1/flow", tags=["Google Flow"])
 app.include_router(flow.router, prefix="/api/v1/flow", tags=["Google Flow"])

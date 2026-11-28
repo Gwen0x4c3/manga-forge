@@ -162,18 +162,32 @@ cd apps/web && npm run build      # production bundle check
 
 ---
 
+## Adapt a novel into manga
+
+Create a novel project in the library or open the novel workspace in an existing project. Import each volume as an EPUB, UTF-8 text file or Markdown file, or paste its text. EPUB imports preserve embedded illustrations and their positions. Chapters retain paragraph-level evidence. Characters, locations, props, and foreshadowing belong to the series. Reimporting a volume or reopening a completed analysis reuses the stored results.
+
+1. Set the comic's output language (Simplified Chinese by default), world, era, region, color mode, cast notes, and style tags. The project can use local Codex image generation or the image provider configured in the model hub.
+2. Select analyzed chapters, a target episode count, and pages per episode. Preview or adjust the source ranges, split a long chapter, combine chapters across volumes, and choose which assets need a consistent design. Each plan captures the current visual settings.
+3. During chapter analysis, the vision model checks who appears in each illustration using the image, its caption and surrounding paragraphs. Review or correct matches in the chapter. Panels use confirmed book illustrations first. Locked assets get a design on first use when no illustration is available.
+4. Generate an editable storyboard or produce the art and lettered pages in one run. Dialogue, narration and sound effects use the selected comic language. The editor can reletter an existing episode using the original art, redraw individual panels and open the source passage.
+
+Novel analysis uses `main_llm` for prose and `vision_llm` for illustrations. When upgrading, run `make install` and `make migrate`, then restart the API and Celery worker. To use Codex, run `codex login` as the operating-system user running the worker.
+
 ## Image Backends
 
 Configured via `IMAGE_BACKEND` in `.env` or per run/panel in the Studio UI. All backends receive matched reference images and character/style metadata:
 
 | `IMAGE_BACKEND` | Integration |
 | :--- | :--- |
+| `codex_imagegen` | Local Codex CLI with the built-in ImageGen tool and multiple attached reference images |
 | `antigravity` | Antigravity `image-generator` (CLI or bridge queue) with multi-reference `ImagePaths` and aspect-ratio matching |
 | `comfyui` | Local ComfyUI HTTP workflow API (`COMFYUI_URL`, custom `COMFYUI_WORKFLOW_PATH` placeholder templates & reference upload) |
 | `gemini` | Google Interactions API (`gemini-3.1-flash-image` / `gemini-3-pro-image`, up to 14 reference images) |
 | `openai` | OpenAI Images API (`gpt-image-2`, reference sheets via `/images/edits`) |
 | `custom` | OpenAI-images-compatible HTTP endpoint (`IMAGE_API_URL`) |
 | `mock` | Offline placeholder renderer for testing storyboards and bubble layout |
+
+To use Codex ImageGen, install `codex` on the API and worker hosts and run `codex login` with ChatGPT as each service user. Codex manages and refreshes the service user’s login in its usual credential store. Set `CODEX_HOME` in the service environment if you use a dedicated Codex home. In the Model Hub, add **Codex（本机 ImageGen）** and bind it to the image generation role. **Check Codex login** verifies the service account login locally.
 
 ---
 

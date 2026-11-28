@@ -1,4 +1,5 @@
 import api from './api'
+import type { NovelSourceRange } from './novel'
 
 export interface PaginatedParams {
     page?: number
@@ -425,6 +426,8 @@ export interface GenerationRun {
 }
 
 export interface Storyboard {
+    output_language?: string
+    novel_visual_profile?: { output_language?: string }
     title: string
     synopsis: string
     arc_connection?: string
@@ -493,6 +496,7 @@ export interface ComposedPage {
 }
 
 export interface StoryboardPanel {
+    source_refs?: NovelSourceRange[]
     panel_id: string
     scene: string
     location?: string

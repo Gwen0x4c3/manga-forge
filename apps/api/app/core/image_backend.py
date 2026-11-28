@@ -12,6 +12,7 @@ from openai import AsyncOpenAI
 from PIL import Image, ImageDraw
 
 from app.config import settings
+from app.providers import codex_imagegen
 
 logger = logging.getLogger(__name__)
 
@@ -152,8 +153,14 @@ class OpenAIImageBackend(ImageBackend):
         model = kwargs.get("model") or self._model
         size_str = self._size_to_str(size, model)
 
+        require_refs = bool((context or {}).get("require_reference_images"))
+        if require_refs and (not reference_images or not self._edits_supported):
+            raise RuntimeError("The selected image model cannot render without the required reference images")
+
         # OpenRouter image models use /chat/completions with modalities=["image", "text"]
         if "openrouter.ai" in (self._base_url or "").lower():
+            if require_refs and len(reference_images or []) > 6:
+                raise RuntimeError("OpenRouter accepts at most six reference images")
             return await self._generate_via_openrouter_chat(
                 full_prompt=full_prompt,
                 model=model,
@@ -182,7 +189,9 @@ class OpenAIImageBackend(ImageBackend):
                         used_edits = True
                     except Exception as edit_exc:
                         err_s = str(edit_exc)
-                        if any(code in err_s for code in ("404", "405", "400", "Not Found", "unsupported")):
+                        if not require_refs and any(
+                            code in err_s for code in ("404", "405", "400", "Not Found", "unsupported")
+                        ):
                             logger.info(
                                 "Images edits endpoint unsupported on %s, falling back to generations",
                                 self._base_url,
@@ -440,6 +449,35 @@ class GeminiImageBackend(ImageBackend):
             reference_images=[(image_data, "image/png"), (mask_data, "image/png")],
             size=kwargs.get("size", (1024, 1024)),
             seed=kwargs.get("seed"),
+        )
+
+
+class CodexImageBackend(ImageBackend):
+    _model = codex_imagegen.MODEL
+
+    async def generate(
+        self,
+        prompt: str,
+        negative_prompt: str | None = None,
+        size: tuple[int, int] = (1024, 1024),
+        seed: int | None = None,
+        reference_images: list[tuple[bytes, str]] | None = None,
+        context: dict | None = None,
+        **kwargs,
+    ) -> ImageResult:
+        refs = reference_images or []
+        data, (width, height) = await codex_imagegen.generate(
+            _compose_prompt(prompt, negative_prompt, context), size, refs,
+        )
+        return ImageResult(data, None, {"model": self._model, "size": f"{width}x{height}", "references": len(refs)})
+
+    async def inpaint(self, image_data: bytes, mask_data: bytes, prompt: str, **kwargs) -> ImageResult:
+        with Image.open(io.BytesIO(image_data)) as source:
+            kwargs.setdefault("size", source.size)
+        return await self.generate(
+            f"Edit the first image using the second image as the mask. Keep the unmarked area identical. {prompt}",
+            reference_images=[(image_data, "image/png"), (mask_data, "image/png")],
+            **kwargs,
         )
 
 
@@ -823,12 +861,17 @@ class ComfyUIImageBackend(ImageBackend):
         size: tuple[int, int],
         seed: int,
         uploaded_refs: list[str],
+        required_references: bool = False,
     ) -> dict:
         import json
         from pathlib import Path
 
         if self._workflow_path and Path(self._workflow_path).is_file():
             raw = Path(self._workflow_path).read_text(encoding="utf-8")
+            if required_references and any(
+                not name or f"{{{{REF_IMAGE_{idx}}}}}" not in raw for idx, name in enumerate(uploaded_refs)
+            ):
+                raise RuntimeError("The ComfyUI workflow must bind each required reference image")
             raw = (
                 raw.replace("{{PROMPT}}", json.dumps(prompt)[1:-1])
                 .replace("{{NEGATIVE_PROMPT}}", json.dumps(negative_prompt)[1:-1])
@@ -840,6 +883,9 @@ class ComfyUIImageBackend(ImageBackend):
             for idx, name in enumerate(uploaded_refs):
                 raw = raw.replace(f"{{{{REF_IMAGE_{idx}}}}}", json.dumps(name)[1:-1])
             return json.loads(raw)
+
+        if required_references:
+            raise RuntimeError("Locked panels require a ComfyUI workflow with reference image inputs")
 
         # Standard ComfyUI txt2img graph when no custom workflow template is supplied
         return {
@@ -900,7 +946,10 @@ class ComfyUIImageBackend(ImageBackend):
                 up.raise_for_status()
                 uploaded_refs.append(up.json().get("name", ""))
 
-            workflow = self._build_workflow(full_prompt, neg, size, actual_seed, uploaded_refs)
+            workflow = self._build_workflow(
+                full_prompt, neg, size, actual_seed, uploaded_refs,
+                required_references=bool((context or {}).get("require_reference_images")),
+            )
             resp = await client.post(f"{self._base_url}/prompt", json={"prompt": workflow, "client_id": client_id})
             resp.raise_for_status()
             prompt_id = resp.json()["prompt_id"]
@@ -984,6 +1033,11 @@ class InstrumentedImageBackend(ImageBackend):
         requested_model = str(kwargs.get("model") or self._default_model or self._backend_name)
         size_str = f"{size[0]}x{size[1]}"
         try:
+            if (context or {}).get("require_reference_images"):
+                if not reference_images or any(not data for data, _ in reference_images):
+                    raise RuntimeError("Locked panel is missing required reference images")
+                if isinstance(self._inner, MockImageBackend):
+                    raise RuntimeError("The mock image backend cannot render locked panels with reference images")
             result = await self._inner.generate(
                 prompt=prompt,
                 negative_prompt=negative_prompt,
@@ -997,7 +1051,6 @@ class InstrumentedImageBackend(ImageBackend):
             elapsed_ms = int((time.perf_counter() - t0) * 1000)
             await record_usage_event(
                 kind="image",
-                operation="image_generate",
                 provider=self._backend_name,
                 model=requested_model,
                 image_count=0,
@@ -1016,7 +1069,6 @@ class InstrumentedImageBackend(ImageBackend):
         res_meta = result.meta or {}
         await record_usage_event(
             kind="image",
-            operation="image_generate",
             provider=self._backend_name,
             model=str(res_meta.get("model") or requested_model),
             image_count=1,
@@ -1108,7 +1160,7 @@ def get_image_backend(backend_name: str | None = None, model: str | None = None)
             backend = "mock"
         elif resolved.interface_type == "antigravity":
             backend = "antigravity"
-        elif resolved.interface_type in ("google_flow_browser", "google_flow"):
+        elif resolved.interface_type in ("google_flow_browser", "google_flow", codex_imagegen.PRESET):
             backend = resolved.interface_type
         else:
             backend = "openai"
@@ -1127,6 +1179,8 @@ def get_image_backend(backend_name: str | None = None, model: str | None = None)
         if resolved.provider_key != backend or not resolved.provider_id:
             raise ValueError("请先在模型中心绑定已配对的 Flow 浏览器")
         inner: ImageBackend = GoogleFlowImageBackend(eff_model or resolved.model, resolved.provider_id)
+    elif backend == codex_imagegen.PRESET:
+        inner = CodexImageBackend()
     elif backend == "antigravity":
         inner = AntigravityImageBackend(model=eff_model, endpoint=eff_url)
     elif backend == "comfyui":

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
+from app.providers import codex_imagegen
 from app.providers.google_flow import FLOW_URL, IMAGE_MODELS
 
 
@@ -42,6 +43,23 @@ class ProviderPreset:
 
 
 PROVIDER_PRESETS: tuple[ProviderPreset, ...] = (
+    ProviderPreset(
+        key=codex_imagegen.PRESET,
+        name="Codex（本机 ImageGen）",
+        category="image",
+        interface_type=codex_imagegen.PRESET,
+        base_url="",
+        default_model=codex_imagegen.MODEL,
+        description="使用 MangaForge 服务所在主机的 Codex CLI 与 ChatGPT 登录生成图片，支持多张参考图。",
+        requires_api_key=False,
+        supports_llm=False,
+        supports_vision=False,
+        supports_image=True,
+        api_key_placeholder="",
+        models=(
+            ModelPresetInfo(codex_imagegen.MODEL, "Codex ImageGen", supports_tools=False, supports_image_gen=True),
+        ),
+    ),
     ProviderPreset(
         key="google_flow_browser", name="Google Flow（浏览器直连）", category="image",
         interface_type="google_flow_browser",

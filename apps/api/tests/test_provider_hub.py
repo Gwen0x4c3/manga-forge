@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
 from app.core.llm import get_active_model, get_llm_config_error
 from app.core.provider_presets import PRESET_BY_KEY, PROVIDER_PRESETS
 from app.core.provider_runtime import ResolvedModelConfig, resolve_role_config, set_runtime_test_overrides
 from app.core.secret_box import decrypt_secret, encrypt_secret, mask_api_key
 from app.database import Base
 from app.models.model_provider import ModelProvider, ModelRoleBinding
+from app.providers import codex_imagegen
 from app.schemas.provider import ProviderCreateRequest, ProviderUpdateRequest, RoleBindingUpdateRequest
 from app.services import provider_service
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
 
 
 def test_builtin_presets_cover_all_mainstream_providers():
@@ -205,4 +208,35 @@ def test_provider_service_crud_and_role_binding_lifecycle():
         assert main_role_after.provider_id is None
 
     asyncio.run(_run())
+    engine.dispose()
+
+
+def test_codex_preset_binds_only_the_image_role():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine, tables=[ModelProvider.__table__, ModelRoleBinding.__table__])
+
+    async def run(db):
+        created = await provider_service.create_provider(
+            db,
+            ProviderCreateRequest(
+                preset_key=codex_imagegen.PRESET,
+                name="Codex",
+                activate_roles=["image_gen"],
+            ),
+        )
+        assert created.interface_type == codex_imagegen.PRESET
+        assert created.default_model == codex_imagegen.MODEL
+        assert not created.has_api_key
+        assert created.base_url == ""
+        binding = await db.get(ModelRoleBinding, "image_gen")
+        assert binding.provider_id == created.id
+        with pytest.raises(codex_imagegen.CodexConfigError):
+            await provider_service.update_role_binding(
+                db, "main_llm", RoleBindingUpdateRequest(provider_id=created.id),
+            )
+        with pytest.raises(codex_imagegen.CodexConfigError):
+            await provider_service.update_provider(db, created.id, ProviderUpdateRequest(api_key="secret"))
+
+    with Session(engine) as session:
+        asyncio.run(run(_AsyncSessionAdapter(session)))
     engine.dispose()

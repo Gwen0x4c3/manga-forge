@@ -165,6 +165,8 @@ async def set_primary_asset_image(image_id: str, db: AsyncSession = Depends(get_
     image = await asset_service.get_asset_image(db, image_id)
     if not image:
         raise HTTPException(status_code=404, detail="Asset image not found")
+    if image.kind == "source_archive":
+        raise HTTPException(status_code=409, detail="这张插图的角色归属已更正")
     updated = await asset_service.set_primary_asset_image(db, image)
     return AssetImageResponse.model_validate(updated)
 

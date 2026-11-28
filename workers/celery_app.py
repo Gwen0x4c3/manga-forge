@@ -27,6 +27,8 @@ import workers.pipelines.continue_pipeline  # noqa: E402, F401
 import workers.tasks.google_flow  # noqa: E402, F401
 import workers.tasks.layout  # noqa: E402, F401
 import workers.tasks.mangadex  # noqa: E402, F401
+import workers.tasks.novel_adaptation  # noqa: E402, F401
+import workers.tasks.novel_source  # noqa: E402, F401
 import workers.tasks.render  # noqa: E402, F401
 import workers.tasks.script_gen  # noqa: E402, F401
 import workers.tasks.understand  # noqa: E402, F401

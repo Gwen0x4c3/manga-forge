@@ -219,6 +219,11 @@ class RenderAgent:
         if not panels:
             raise ValueError("Storyboard has no panels")
 
+        if self.episode.source == "novel" and "novel_visual_profile" in storyboard:
+            from app.services.novel_render import render_novel_panels
+
+            return await render_novel_panels(self, storyboard, panels, resume=True)
+
         self._compute_panel_sizes(storyboard)
         await self._load_style_context()
         brief = self._build_brief(storyboard, panels)
@@ -416,7 +421,7 @@ class RenderAgent:
     async def _tool_asset_references(self, asset_id: str) -> dict:
         async with self._db_lock:
             rows = (
-                (await self.db.execute(select(AssetImage).where(AssetImage.asset_id == asset_id).limit(20)))
+                (await self.db.execute(AssetImage.active().where(AssetImage.asset_id == asset_id).limit(20)))
                 .scalars()
                 .all()
             )
@@ -517,7 +522,7 @@ class RenderAgent:
                     all_imgs = (
                         (
                             await self.db.execute(
-                                select(AssetImage).where(AssetImage.asset_id.in_([a.id for a in assets]))
+                                AssetImage.active().where(AssetImage.asset_id.in_([a.id for a in assets]))
                             )
                         )
                         .scalars()
@@ -641,6 +646,8 @@ async def run_render_agent(
     image_model: str | None,
     image_size: str,
 ) -> dict:
+    if episode.source == "novel" and storyboard and not image_backend_name:
+        image_backend_name = (storyboard.get("novel_visual_profile") or {}).get("image_backend") or None
     agent = RenderAgent(db, episode, run_id, image_backend_name, image_model, image_size)
     return await agent.run(storyboard)
 
@@ -659,6 +666,8 @@ async def render_single_panel(
     image_size: str = "1024x1024",
 ) -> GeneratedImage | None:
     """Re-render a single panel synchronously while keeping prior candidate versions."""
+    if episode.source == "novel" and storyboard and not image_backend_name:
+        image_backend_name = (storyboard.get("novel_visual_profile") or {}).get("image_backend") or None
     agent = RenderAgent(db, episode, run_id, image_backend_name, image_model, image_size)
     await agent._load_style_context()
 
@@ -672,6 +681,31 @@ async def render_single_panel(
                     break
             if panel_dict:
                 break
+
+    if episode.source == "novel" and storyboard and panel_dict and "novel_visual_profile" in storyboard:
+        from app.services.novel_render import render_novel_panels
+
+        panel = {**panel_dict}
+        if prompt:
+            panel["prompt"] = prompt
+        if negative_prompt is not None:
+            panel["negative_prompt"] = negative_prompt
+        if reference_asset_ids is not None:
+            # The editor can explicitly select an asset which the original plan did not lock.
+            requested = list(dict.fromkeys(reference_asset_ids))
+            rows = (await db.scalars(select(Asset).where(Asset.project_id == episode.project_id,
+                                                        Asset.id.in_(requested)))).all()
+            if len(rows) != len(requested):
+                raise ValueError("参考资产不存在或不属于本项目")
+            catalog = {a["id"]: a for a in storyboard["novel_assets"]}
+            for asset in rows:
+                entry = catalog.get(asset.id, {"id": asset.id, "name": asset.name, "type": asset.type,
+                                               "description": asset.description or ""})
+                catalog[asset.id] = {**entry, "locked": True}
+            storyboard = {**storyboard, "novel_assets": list(catalog.values())}
+            panel["novel_asset_ids"] = requested
+        await render_novel_panels(agent, storyboard, [panel], keep_history=True)
+        return agent.last_generated_image
 
     final_prompt = (prompt or "").strip()
     if not final_prompt and panel_dict:

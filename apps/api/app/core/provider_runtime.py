@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.core.provider_presets import PRESET_BY_KEY
 from app.core.secret_box import decrypt_secret
+from app.providers import codex_imagegen
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +116,19 @@ def _env_fallback(role: str) -> ResolvedModelConfig:
                 base_url=None,
                 api_key="",
                 model="mock",
+                image_size=settings.IMAGE_DEFAULT_SIZE or "1024x1024",
+            )
+        if backend == codex_imagegen.PRESET:
+            return ResolvedModelConfig(
+                role=role,
+                source="env",
+                provider_id=None,
+                provider_key=codex_imagegen.PRESET,
+                provider_name="Codex ImageGen (.env)",
+                interface_type=codex_imagegen.PRESET,
+                base_url=None,
+                api_key="",
+                model=codex_imagegen.MODEL,
                 image_size=settings.IMAGE_DEFAULT_SIZE or "1024x1024",
             )
         if backend == "antigravity":
@@ -274,6 +288,20 @@ async def probe_provider_connection(
     from pathlib import Path
 
     t0 = time.perf_counter()
+
+    if codex_imagegen.PRESET in {preset_key, interface_type}:
+        try:
+            await codex_imagegen.check_connection()
+        except RuntimeError as exc:
+            return {
+                "ok": False, "latency_ms": int((time.perf_counter() - t0) * 1000), "message": str(exc), "models": [],
+            }
+        return {
+            "ok": True,
+            "latency_ms": int((time.perf_counter() - t0) * 1000),
+            "message": "本机 Codex CLI 的 ChatGPT 登录已就绪",
+            "models": [codex_imagegen.MODEL],
+        }
 
     if {preset_key, interface_type} & {"google_flow_browser", "google_flow"}:
         return {"ok": False, "message": "请在模型中心配对 Google Flow 本地浏览器", "models": [], "latency_ms": 0}

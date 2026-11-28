@@ -1,0 +1,205 @@
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from app.database import Base
+from app.models.asset import Asset
+from app.models.asset_image import AssetImage
+from app.models.branch import Branch
+from app.models.episode import Episode
+from app.models.episode_memory import EpisodeMemory
+from app.models.generated_image import GeneratedImage
+from app.models.generation_run import GenerationRun
+from app.models.novel import NovelChapter, NovelParagraph, NovelSeries, NovelVolume
+from app.models.project import Project
+from app.routers import novel_adaptation as routes
+from app.schemas.novel_adaptation import PlanEdit, PlanRequest, VisualProfile
+from app.services import novel_render, novel_storyboard, render_agent, storage_service
+from app.services.novel_adaptation import validate_edit
+from fastapi import HTTPException
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from test_novel_source import AsyncSessionAdapter
+
+from workers.tasks import novel_adaptation as worker
+
+
+def test_cross_volume_adaptation_render_retry_and_shared_design(monkeypatch):
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    remote = Mock()
+    remote.generate = AsyncMock(return_value=SimpleNamespace(image_data=b"test-png", meta={}, seed=None))
+    objects = {}
+    monkeypatch.setattr(render_agent, "get_image_backend", lambda **kw: remote)
+    monkeypatch.setattr(
+        novel_render, "resolve_role_config", lambda role: SimpleNamespace(provider_key="test", model="fixture")
+    )
+    monkeypatch.setattr(
+        storage_service, "upload_file", lambda bucket, path, data, *a, **kw: objects.update({path: data})
+    )
+    monkeypatch.setattr(storage_service, "get_object_bytes", lambda bucket, path: objects.get(path))
+    dispatch = Mock()
+    monkeypatch.setattr("app.routers.generation.celery_client.send_task", dispatch)
+    monkeypatch.setattr(routes, "ensure_llm_configured", lambda: None)
+    monkeypatch.setattr("app.core.llm.get_active_model", lambda *args: "fixture")
+    page_mock = Mock()
+
+    async def script(episode, run, spec, plan, group, i, previous, language):
+        assert language == "zh-CN"
+        page_mock(episode.id, i)
+        paragraph = group[0][0]
+        return {
+            "page_number": i,
+            "layout": "splash",
+            "panels": [
+                {
+                    "panel_id": f"{i}-1",
+                    "prompt": "Ink drawing",
+                    "scene": "Meeting",
+                    "dialogue": [],
+                    "novel_asset_ids": ["ainz"],
+                    "source_refs": [
+                        {"chapter_id": paragraph.chapter_id, "start": paragraph.number, "end": paragraph.number}
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(novel_storyboard, "draw_script_page", script)
+    layout = AsyncMock()
+    monkeypatch.setattr("workers.tasks.layout._layout_episode_with_db", layout)
+
+    async def exercise(db):
+        db.add_all(
+            [
+                Project(id="p", title="Overlord", language="ja"),
+                Branch(id="branch", project_id="p", name="main", is_default=True),
+                NovelSeries(id="p", title="Overlord"),
+                Asset(id="ainz", project_id="p", type="character", name="Ainz"),
+            ]
+        )
+        for i in (1, 2):
+            ident = f"chapter{i}"
+            db.add(NovelVolume(id=f"volume{i}", title="Arc", number=i, series_id="p", source_hash=str(i)))
+            finding = {
+                "asset_id": "ainz",
+                "name": "Ainz",
+                "description": "skeletal mage",
+                "kind": "character",
+                "paragraph_numbers": [1, 2],
+                "lock_design": True,
+            }
+            db.add(
+                NovelChapter(
+                    id=ident,
+                    volume_id=f"volume{i}",
+                    title=f"chapter {i}",
+                    number=1,
+                    analysis_status="completed",
+                    analysis={"findings": [finding], "scenes": []},
+                )
+            )
+            for j in (1, 2):
+                db.add(NovelParagraph(chapter_id=ident, number=j, text="Ainz crosses the hall."))
+        await db.commit()
+        await routes.put_profile("p", VisualProfile(color_mode="limited", image_backend="codex_imagegen"), db)
+        plan = await routes.create_plan(
+            "p", PlanRequest(chapter_ids=["chapter2", "chapter1"], episode_count=2, pages_per_episode=1), db
+        )
+        duplicate = await routes.create_plan(
+            "p", PlanRequest(chapter_ids=["chapter1", "chapter2"], episode_count=2, pages_per_episode=1), db
+        )
+        assert duplicate["id"] == plan["id"]
+        assert plan["chapter_ids"] == ["chapter1", "chapter2"]
+        assert [a["id"] for a in plan["assets"]] == ["ainz"]
+        merged = {**plan["episodes"][0], "sources": plan["limits"]}
+        assert len(validate_edit(plan, PlanEdit(episodes=[merged], assets=plan["assets"]))["episodes"]) == 1
+        invalid = {**merged, "sources": [{"chapter_id": "chapter1", "start": 1, "end": 999999}]}
+        with pytest.raises(HTTPException):
+            validate_edit(plan, PlanEdit(episodes=[invalid], assets=plan["assets"]))
+        # Clicking the second episode first preserves reading order, and duplicate clicks reuse a run.
+        second = await routes.generate("p", plan["id"], 1, True, db)
+        assert second == await routes.generate("p", plan["id"], 1, True, db)
+        assert dispatch.call_count == 1
+        layout.side_effect = RuntimeError("layout temporarily unavailable")
+        with pytest.raises(RuntimeError, match="temporarily"):
+            await worker.produce_with_db(db, second["run_id"])
+        layout.side_effect = None
+        retry = await routes.generate("p", plan["id"], 1, True, db)
+        assert retry["episode_id"] == second["episode_id"] and retry["run_id"] != second["run_id"]
+        await worker.produce_with_db(db, retry["run_id"])
+        assert remote.generate.await_count == 2 and page_mock.call_count == 1
+        first = await routes.generate("p", plan["id"], 0, True, db)
+        # A re-delivered parent job should resume its existing child, including its run history.
+        parent = await db.get(GenerationRun, first["run_id"])
+        interrupted = await worker.stage_run(db, parent, "render")
+        interrupted.status = "running"
+        await db.commit()
+        await worker.produce_with_db(db, first["run_id"])
+        assert (await worker.stage_run(db, parent, "render")).id == interrupted.id
+        assert interrupted.status == "succeeded"
+        assert (await db.get(Episode, first["episode_id"])).number < (
+            await db.get(Episode, second["episode_id"])
+        ).number
+        assert len((await db.scalars(select(AssetImage))).all()) == 1
+        assert page_mock.call_count == 2 and remote.generate.await_count == 3 and layout.await_count == 3
+        assert remote.generate.await_args.kwargs["context"]["require_reference_images"]
+        images = (await db.scalars(select(GeneratedImage))).all()
+        assert images[0].meta["reference_image_ids"] == images[1].meta["reference_image_ids"]
+        assert images[0].meta["source_refs"] != images[1].meta["source_refs"]
+        assert (await routes.generate("p", plan["id"], 0, True, db))["status"] == "succeeded"
+        assert dispatch.call_count == 3
+        # A book illustration, identified after the original render, supersedes a generated design.
+        for i in (1, 2):
+            jpg = f"books/original-{i}.jpg"
+            objects[jpg] = f"real original {i}".encode()
+            db.add(
+                AssetImage(
+                    id=f"original-{i}",
+                    asset_id="ainz",
+                    kind="reference",
+                    image_path=jpg,
+                    meta={
+                        "source": "novel_illustration",
+                        "source_chapter_id": f"chapter{i}",
+                        "source_paragraph_number": 1,
+                        "assignment": "vision",
+                        "confidence": 0.97,
+                    },
+                )
+            )
+        await db.commit()
+        first_episode = await db.get(Episode, first["episode_id"])
+        board_row = await db.scalar(
+            select(EpisodeMemory).where(
+                EpisodeMemory.episode_id == first_episode.id,
+                EpisodeMemory.type == "storyboard_json",
+            )
+        )
+        board = board_row.content
+        board["novel_assets"][0]["locked"] = False
+
+        async def repaint():
+            return await render_agent.run_render_agent(
+                db, first_episode, board, interrupted.id, None, None, "1024x1024"
+            )
+
+        await repaint()
+        assert remote.generate.await_count == 4
+        assert remote.generate.await_args.kwargs["reference_images"] == [(b"real original 1", "image/jpeg")]
+        assert len((await db.scalars(select(AssetImage))).all()) == 3
+        board["novel_visual_profile"]["output_language"] = "en"
+        board["pages"][0]["panels"][0]["dialogue"] = [{"speaker": "", "text": "Translated caption"}]
+        await repaint()
+        assert remote.generate.await_count == 4
+        await db.delete(await db.get(Episode, first["episode_id"]))
+        await db.commit()
+        replacement = await routes.create_plan(
+            "p", PlanRequest(chapter_ids=["chapter1", "chapter2"], episode_count=2, pages_per_episode=1), db
+        )
+        assert replacement["id"] != plan["id"]
+        assert all("reserved_id" not in part for part in replacement["episodes"])
+
+    with Session(engine, expire_on_commit=False) as session:
+        asyncio.run(exercise(AsyncSessionAdapter(session)))

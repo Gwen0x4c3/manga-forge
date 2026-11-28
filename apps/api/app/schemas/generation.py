@@ -121,7 +121,8 @@ class PanelRerenderRequest(BaseModel):
         default=None, description="Explicit asset IDs to attach as visual references"
     )
     image_backend: str | None = Field(
-        default=None, description="Override image backend: openai|gemini|comfyui|antigravity|custom|mock"
+        default=None,
+        description="Override image backend: openai|gemini|comfyui|antigravity|codex_imagegen|custom|mock",
     )
     image_model: str | None = None
     image_size: str | None = Field(default="1024x1024")

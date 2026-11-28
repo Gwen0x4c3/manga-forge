@@ -1,5 +1,9 @@
+import NovelOutputLanguage from '@/components/NovelOutputLanguage'
+import { novelService } from '@/services/novel'
+import { defaultNovelLanguage, normalizeNovelLanguage, novelLanguageLabel } from '@/utils/novelLanguage'
+import NovelSourceLinks from '@/components/NovelSourceLinks'
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { Link, useParams, useNavigate } from 'react-router-dom'
 import {
     Spin,
     Empty,
@@ -19,6 +23,7 @@ import {
     generationService,
     memoryService,
     pitService,
+    projectService,
     storageFileUrl,
 } from '@/services/project'
 import type {
@@ -58,6 +63,11 @@ export default function GenerationStudio() {
 
     const [editedStoryboard, setEditedStoryboard] = useState<Storyboard | null>(null)
     const [writingMode, setWritingMode] = useState<'horizontal' | 'vertical'>('vertical')
+    const [bubbleDirty, setBubbleDirty] = useState(false)
+    const [showLettering, setShowLettering] = useState(false)
+    const [letteringLanguage, setLetteringLanguage] = useState(defaultNovelLanguage)
+    const targetLanguage = normalizeNovelLanguage(letteringLanguage)
+
 
     // Single-panel rerender modal state
     const [rerenderPanelId, setRerenderPanelId] = useState<string | null>(null)
@@ -119,6 +129,25 @@ export default function GenerationStudio() {
         enabled: !!projectId,
     })
 
+    const lettering = useMutation({
+        mutationFn: (language: string) => novelService.lettering(episodeId!, language),
+        onSuccess: async ({ output_language, layout }) => {
+            if (layout) {
+                queryClient.setQueryData(['layout-result', episodeId], layout)
+                const mode = layout.pages[0]?.writing_mode
+                if (mode === 'horizontal' || mode === 'vertical') setWritingMode(mode)
+            }
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['episode-memories', episodeId] }),
+                queryClient.invalidateQueries({ queryKey: ['episode', episodeId] }),
+                queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] }),
+                queryClient.invalidateQueries({ queryKey: ['layout-result', episodeId] }),
+            ])
+            setShowLettering(false)
+            Toast.success(`成稿语言已改为${novelLanguageLabel(output_language)}`)
+        },
+    })
+
     const storyboardMemories = memories?.filter((m) => m.type === 'storyboard_json') || []
     const storyboardMemory = storyboardMemories[storyboardMemories.length - 1]
     const serverStoryboard = useMemo(
@@ -126,6 +155,15 @@ export default function GenerationStudio() {
         [storyboardMemory],
     )
     const draftStoryboard = editedStoryboard ?? serverStoryboard
+    const boardLanguage = draftStoryboard?.output_language || draftStoryboard?.novel_visual_profile?.output_language
+    const { data: novelProject } = useQuery({
+        queryKey: ['project', projectId],
+        queryFn: () => projectService.get(projectId!),
+        enabled: Boolean(projectId && episode?.source === 'novel' && draftStoryboard && !boardLanguage),
+    })
+    const currentOutputLanguage = boardLanguage || (novelProject?.language === 'zh'
+        ? defaultNovelLanguage : novelProject?.language)
+
     const storyboardDirty = editedStoryboard !== null
     const setDraftStoryboard = (sb: Storyboard) => setEditedStoryboard(sb)
 
@@ -330,9 +368,12 @@ export default function GenerationStudio() {
 
     const runList = runs?.items || []
     const activeRuns = runList.filter((r) => r.status === 'queued' || r.status === 'running')
+    const isNovelRunning = activeRuns.some((r) => r.stage === 'novel_adapt')
+    const novelPlanId = runList.find((r) => r.stage === 'novel_adapt')?.params?.plan_id
+    const novelPlanUrl = `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
     const isScriptRunning = activeRuns.some((r) => r.stage === 'script')
-    const isRenderRunning = activeRuns.some((r) => r.stage === 'render')
-    const isLayoutRunning = activeRuns.some((r) => r.stage === 'layout' || r.stage === 'writeback')
+    const isRenderRunning = isNovelRunning || activeRuns.some((r) => r.stage === 'render')
+    const isLayoutRunning = isNovelRunning || activeRuns.some((r) => r.stage === 'layout' || r.stage === 'writeback')
     const isContinueRunning = activeRuns.some((r) => r.stage === 'continue')
 
     const composedPages: ComposedPage[] = layoutResult?.pages || []
@@ -428,10 +469,26 @@ export default function GenerationStudio() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                    <Button size="small" theme="light" icon={<IconSearch />} onClick={() => loadContextPreview()}>
-                        记忆上下文
-                    </Button>
-                    {composedPages.length > 0 && (
+                    {episode.source === 'novel' && draftStoryboard && (
+                        <Button
+                            size="small"
+                            disabled={storyboardDirty || activeStep === 3 && bubbleDirty || activeRuns.length > 0}
+                            title={storyboardDirty || activeStep === 3 && bubbleDirty ? '请先保存分镜或应用气泡重排' : undefined}
+                            loading={lettering.isPending}
+                            onClick={() => {
+                                setLetteringLanguage(currentOutputLanguage || defaultNovelLanguage)
+                                setShowLettering(true)
+                            }}
+                        >更改排字语言</Button>
+                    )}
+                    {episode.source === 'novel' ? (
+                        <Link to={novelPlanUrl} className="text-sm text-[var(--accent)]">改编方案</Link>
+                    ) : (
+                        <Button size="small" theme="light" icon={<IconSearch />} onClick={() => loadContextPreview()}>
+                            记忆上下文
+                        </Button>
+                    )}
+                    {episode.source !== 'novel' && composedPages.length > 0 && (
                         <Button
                             size="small"
                             theme="solid"
@@ -445,6 +502,29 @@ export default function GenerationStudio() {
                 </div>
             </div>
 
+            <Modal
+                title="更改本话排字语言"
+                visible={showLettering}
+                onCancel={() => { if (!lettering.isPending) setShowLettering(false) }}
+                onOk={() => lettering.mutate(targetLanguage)}
+                okText={composedPages.length > 0 ? '翻译并重排本话' : '翻译本话分镜'}
+                okButtonProps={{
+                    disabled: !targetLanguage || targetLanguage === currentOutputLanguage,
+                    'aria-label': composedPages.length > 0 ? '翻译并重排本话' : '翻译本话分镜',
+                }}
+                confirmLoading={lettering.isPending}
+            >
+                <div className="space-y-3">
+                    {currentOutputLanguage && (
+                        <p className="m-0 text-sm">当前语言 · {novelLanguageLabel(currentOutputLanguage)}</p>
+                    )}
+                    <p className="m-0 text-sm text-[var(--text-secondary)]">
+                        {composedPages.length > 0 ? '翻译本话对白和旁白，并使用现有原画重新排字。' : '翻译本话分镜的对白和旁白，后续成稿按新语言排字。'}
+                    </p>
+                    {showLettering && <NovelOutputLanguage value={letteringLanguage} disabled={lettering.isPending} onChange={setLetteringLanguage} />}
+                </div>
+            </Modal>
+
             {(isContinueRunning || activeRuns.length > 0) && (
                 <div
                     className="px-4 py-1.5 border-b text-xs flex items-center justify-between shrink-0"
@@ -455,7 +535,7 @@ export default function GenerationStudio() {
                     }}
                 >
                     <span>
-                        后台任务运行中：{activeRuns.map((r) => `${r.stage} (${r.status})`).join(' · ')}
+                        后台任务运行中：{activeRuns.map((r) => `${r.stage === 'novel_adapt' ? '小说改编' : r.stage} (${r.status === 'queued' ? '已排队' : '运行中'})`).join(' · ')}
                     </span>
                     <Spin size="small" />
                 </div>
@@ -472,7 +552,8 @@ export default function GenerationStudio() {
                         writingMode={writingMode}
                         onWritingModeChange={setWritingMode}
                         onApplyAndRecompose={handleBubbleApplyAndRecompose}
-                        recomposing={layoutMutation.isPending}
+                        recomposing={layoutMutation.isPending || showLettering}
+                        onDirtyChange={episode.source === 'novel' ? setBubbleDirty : undefined}
                     />
                 ) : (
                     <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8">
@@ -491,7 +572,14 @@ export default function GenerationStudio() {
                     <div className="max-w-[1200px] mx-auto space-y-6">
 
                 {/* STEP 0: CONFIGURE & GENERATE SCRIPT */}
-                {activeStep === 0 && (
+                {activeStep === 0 && episode?.source === 'novel' && (
+                    <div className="max-w-2xl space-y-3 pt-2">
+                        <Empty description="小说分镜根据改编方案中的提纲和原文段落生成。" />
+                        <Link to={novelPlanUrl} className="text-sm text-[var(--accent)]">打开小说改编方案</Link>
+                        {draftStoryboard && <Button onClick={() => setActiveStep(1)}>查看已有分镜脚本</Button>}
+                    </div>
+                )}
+                {activeStep === 0 && episode?.source !== 'novel' && (
                     <div className="max-w-2xl space-y-5 pt-2">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
@@ -601,7 +689,7 @@ export default function GenerationStudio() {
                 {activeStep === 1 && (
                     <div className="space-y-5 pt-2">
                         {!draftStoryboard ? (
-                            <Empty description="尚未生成分镜脚本，请先在第一步点击「生成分镜脚本」。" />
+                            <Empty description="尚未生成分镜脚本。" />
                         ) : (
                             <>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[var(--bg-elevated)] rounded-[6px] p-4 border border-[var(--border)]">
@@ -675,6 +763,7 @@ export default function GenerationStudio() {
                                                             </span>
                                                             <span className="text-xs text-[var(--text-muted)]">景别：{panel.camera}</span>
                                                         </div>
+                                                        {projectId && panel.source_refs && <NovelSourceLinks projectId={projectId} sources={panel.source_refs} />}
                                                         <div>
                                                             <label className="block text-[11px] text-[var(--text-muted)] mb-0.5">画面动作与场景</label>
                                                             <Input
@@ -769,6 +858,7 @@ export default function GenerationStudio() {
                                     placeholder="使用系统默认"
                                 >
                                     <Select.Option value="antigravity">Antigravity (原生生图)</Select.Option>
+                                    <Select.Option value="codex_imagegen">Codex ImageGen（本机）</Select.Option>
                                     <Select.Option value="openai">OpenAI (GPT-Image)</Select.Option>
                                     <Select.Option value="gemini">Gemini (Nano Banana)</Select.Option>
                                     <Select.Option value="comfyui">ComfyUI (本地工作流)</Select.Option>
@@ -968,6 +1058,7 @@ export default function GenerationStudio() {
                                 placeholder="沿用当前后端"
                             >
                                 <Select.Option value="antigravity">Antigravity</Select.Option>
+                                <Select.Option value="codex_imagegen">Codex ImageGen（本机）</Select.Option>
                                 <Select.Option value="openai">OpenAI (GPT-Image)</Select.Option>
                                 <Select.Option value="gemini">Gemini</Select.Option>
                                 <Select.Option value="comfyui">ComfyUI (本地工作流)</Select.Option>
