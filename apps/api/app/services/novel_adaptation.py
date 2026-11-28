@@ -152,6 +152,41 @@ def add_named_characters(selected, characters, paragraphs):
             names.add(name.casefold())
 
 
+def apply_project_assets(selected, assets, paragraphs):
+    """Use library designs while retaining the source findings and their evidence."""
+    source_numbers = {}
+    for paragraph in paragraphs:
+        source_numbers.setdefault(paragraph.chapter_id, set()).add(paragraph.number)
+    for asset in assets:
+        tags = asset.tags if isinstance(asset.tags, dict) else {}
+        curated = tags.get("novel_source_appearances")
+        appearances = {}
+        if isinstance(curated, dict):
+            for chapter_id, numbers in curated.items():
+                if isinstance(numbers, list) and chapter_id in source_numbers:
+                    valid = sorted({n for n in numbers if type(n) is int and n in source_numbers[chapter_id]})
+                    if valid:
+                        appearances[chapter_id] = valid
+        if asset.id not in selected and not appearances:
+            continue
+        entry = selected.setdefault(
+            asset.id, {"id": asset.id, "description": "", "locked": False, "appearances": {}}
+        )
+        entry.update(name=asset.name, type=asset.type)
+        if asset.description is not None:
+            entry["description"] = asset.description
+        if isinstance(direction := tags.get("novel_art_direction"), str):
+            entry.update(description=direction, design_override=direction)
+        if isinstance(visual_tags := tags.get("visual_tags"), list):
+            clean_tags = list(dict.fromkeys(tag.strip() for tag in visual_tags if isinstance(tag, str) and tag.strip()))
+            if clean_tags:
+                entry["visual_tags"] = clean_tags
+        entry["locked"] |= tags.get("novel_lock_design") is True
+        for chapter_id, numbers in appearances.items():
+            existing = entry["appearances"].get(chapter_id, [])
+            entry["appearances"][chapter_id] = sorted(set(existing).union(numbers))
+
+
 def plan_key(payload):
     # Execution receipts and episode reservations are independent of the source cut.
     return fingerprint(

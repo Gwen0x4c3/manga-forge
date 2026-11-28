@@ -3,6 +3,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from test_novel_source import AsyncSessionAdapter
+from workers.tasks import novel_adaptation as worker
+
 from app.database import Base
 from app.models.asset import Asset
 from app.models.asset_image import AssetImage
@@ -17,12 +23,6 @@ from app.routers import novel_adaptation as routes
 from app.schemas.novel_adaptation import PlanEdit, PlanRequest, VisualProfile
 from app.services import novel_render, novel_storyboard, render_agent, storage_service
 from app.services.novel_adaptation import validate_edit
-from fastapi import HTTPException
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-from test_novel_source import AsyncSessionAdapter
-
-from workers.tasks import novel_adaptation as worker
 
 
 def test_cross_volume_adaptation_render_retry_and_shared_design(monkeypatch):
@@ -193,6 +193,23 @@ def test_cross_volume_adaptation_render_retry_and_shared_design(monkeypatch):
         board["pages"][0]["panels"][0]["dialogue"] = [{"speaker": "", "text": "Translated caption"}]
         await repaint()
         assert remote.generate.await_count == 4
+        confirmed_panel = board["pages"][0]["panels"][0]
+        confirmed_panel["prompt"] = "Confirmed scene"
+        confirmed_panel["novel_reference_assets"] = [{"asset_id": "ainz", "image_id": "original-2"}]
+        confirmed = await novel_storyboard.generation_service.save_storyboard(db, first_episode.id, board)
+        queued = await routes.generate("p", plan["id"], 0, True, db, storyboard_memory_id=confirmed.id)
+        assert queued["run_id"] != first["run_id"]
+
+        confirmed_panel["prompt"] = "Later draft"
+        await novel_storyboard.generation_service.save_storyboard(db, first_episode.id, board)
+        await worker.produce_with_db(db, queued["run_id"])
+        draw = remote.generate.await_args.kwargs
+        assert draw["prompt"].startswith("Confirmed scene\n")
+        assert draw["reference_images"] == [(b"real original 2", "image/jpeg")]
+        composed_board = layout.await_args.kwargs["storyboard"]
+        assert composed_board["pages"][0]["panels"][0]["prompt"] == "Confirmed scene"
+        assert page_mock.call_count == 2
+
         await db.delete(await db.get(Episode, first["episode_id"]))
         await db.commit()
         replacement = await routes.create_plan(

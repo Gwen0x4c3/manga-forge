@@ -5,21 +5,28 @@ from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
-from app.database import Base
-from app.dependencies import get_db
-from app.models.asset import Asset
-from app.models.novel import NovelChapter, NovelIllustration, NovelSeries, NovelVolume
-from app.models.project import Project
-from app.routers.novel_style import router
-from app.schemas.novel_adaptation import VisualProfile
-from app.services import novel_render, novel_style, storage_service
-from app.services.novel_art_direction import art_direction
 from fastapi import FastAPI
 from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from test_novel_source import AsyncSessionAdapter, ModelStub
+
+from app.database import Base
+from app.dependencies import get_db
+from app.models.asset import Asset
+from app.models.asset_image import AssetImage
+from app.models.branch import Branch
+from app.models.episode import Episode
+from app.models.episode_memory import EpisodeMemory
+from app.models.novel import NovelChapter, NovelIllustration, NovelSeries, NovelVolume
+from app.models.project import Project
+from app.routers.novel_render import router as render_router
+from app.routers.novel_style import router
+from app.routers.storage import router as storage_router
+from app.schemas.novel_adaptation import VisualProfile
+from app.services import novel_render, novel_style, storage_service
+from app.services.novel_art_direction import art_direction
 
 URL = "/api/v1/novels/series/novel"
 ASSESSMENT = {
@@ -54,6 +61,8 @@ def setup_style(monkeypatch):
 
     app = FastAPI()
     app.include_router(router, prefix="/api/v1/novels")
+    app.include_router(render_router, prefix="/api/v1/novels")
+    app.include_router(storage_router, prefix="/api/v1/storage")
     app.dependency_overrides[get_db] = get_test_db
     objects = {}
     monkeypatch.setattr(storage_service, "upload_file", lambda bucket, key, data, mime: objects.update({key: data}))
@@ -206,3 +215,106 @@ async def test_design_and_panel_receive_style_bytes_in_their_distinct_roles(setu
         await novel_render.render_novel_panels(agent, board, [panel], resume=True)
         assert backend.generate.await_count == 4
         assert backend.generate.await_args.kwargs["reference_images"][1] == (png("blue"), "image/png")
+
+
+@pytest.mark.asyncio
+async def test_render_preview_matches_confirmed_panel_and_leaves_saved_board_untouched(setup_style, monkeypatch):
+    app, engine, objects = setup_style
+    endpoint = "/api/v1/novels/episodes/episode/render-preview"
+    hero = {"id": "hero", "name": "Hero", "type": "character", "description": "Blue hat", "locked": True}
+    item = {"id": "key", "name": "Key", "type": "item", "description": "Made of brass", "locked": True}
+    with Session(engine) as db:
+        db.add_all([
+            Branch(id="main", project_id="novel", name="main"),
+            Episode(id="episode", project_id="novel", branch_id="main", number=1, source="novel"),
+            Asset(id="hero", project_id="novel", name="Hero", type="character"),
+            Asset(id="key", project_id="novel", name="Key", type="item"),
+            AssetImage(id="primary", asset_id="hero", kind="reference", image_path="hero-main.png",
+                       meta={"manual_primary": True}),
+            AssetImage(id="alternate", asset_id="hero", kind="turnaround", image_path="hero-alt.png"),
+        ])
+        db.commit()
+    objects.update({"hero-main.png": b"primary", "hero-alt.png": b"alternate"})
+
+    def get_object(bucket, key):
+        response = Mock()
+        response.read.return_value = objects[key]
+        response.headers = {"Content-Type": "image/png"}
+        return response
+
+    monkeypatch.setattr(storage_service, "get_minio_client", lambda: SimpleNamespace(get_object=get_object))
+    backend = SimpleNamespace(generate=AsyncMock(return_value=SimpleNamespace(image_data=b"drawn", meta={})))
+    monkeypatch.setattr(
+        novel_render, "resolve_role_config", lambda _: SimpleNamespace(provider_key="test", model="test"),
+    )
+    save_image = AsyncMock()
+    monkeypatch.setattr(novel_render.generation_service, "save_generated_image", save_image)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        red = await upload(client, URL, "red.png", "red")
+        blue = await upload(client, URL, "blue.png", "blue")
+        panel = {"panel_id": "1-1", "prompt": "Hero walks", "novel_asset_ids": ["hero", "key"]}
+        board = {
+            "novel_assets": [hero, item],
+            "novel_visual_profile": {"style_reference_ids": [red["id"]]},
+            "pages": [{"panels": [panel]}],
+        }
+        with Session(engine) as db:
+            db.add(EpisodeMemory(id="board", episode_id="episode", type="storyboard_json", content=board))
+            db.commit()
+
+        saved = await client.post(endpoint, json={})
+        assert saved.status_code == 200, saved.text
+        automatically_attached = saved.json()["panels"][0]["references"]
+        assert [ref["image_id"] for ref in automatically_attached] == ["primary", None, None]
+        assert automatically_attached[1]["pending"]
+        assert automatically_attached[1]["image_url"] is None
+
+        panel.update(
+            prompt="Hero runs",
+            negative_prompt="No blur",
+            novel_reference_assets=[{"asset_id": "hero", "image_id": "alternate"}],
+            novel_style_reference_ids=[blue["id"], red["id"]],
+        )
+        result = await client.post(endpoint, json={"storyboard": board})
+        assert result.status_code == 200, result.text
+        preview = result.json()["panels"][0]
+        assert preview["prompt"].startswith("Hero runs\nImage 1:")
+        assert preview["negative_prompt"] == "No blur"
+        attached = preview["references"]
+        assert [ref["kind"] for ref in attached] == ["asset", "style", "style"]
+        assert [ref["style_reference_id"] for ref in attached[1:]] == [blue["id"], red["id"]]
+        assert attached[0]["image_url"].endswith("/hero-alt.png")
+        assert attached[0]["role"] == "identity"
+        assert [ref["role"] for ref in automatically_attached] == ["primary", "identity", None]
+        for ref, expected in zip(attached, [b"alternate", png("blue"), png("red")], strict=True):
+            thumbnail = await client.get(ref["image_url"])
+            assert thumbnail.status_code == 200
+            assert thumbnail.content == expected
+        panel["novel_reference_assets"][0]["role"] = attached[0]["role"]
+        with Session(engine) as db:
+            db.get(AssetImage, "alternate").meta = {"manual_primary": True}
+            db.commit()
+        assert not backend.generate.called
+        preserved = (await client.post(endpoint, json={})).json()
+        assert preserved["panels"] == saved.json()["panels"]
+
+        invalid_panel = {**panel, "novel_reference_assets": [{"asset_id": "key", "image_id": "alternate"}]}
+        invalid_board = {**board, "pages": [{"panels": [invalid_panel]}]}
+        assert (await client.post(endpoint, json={"storyboard": invalid_board})).status_code == 422
+
+    with Session(engine, expire_on_commit=False) as session:
+        agent = SimpleNamespace(
+            db=AsyncSessionAdapter(session), episode=session.get(Episode, "episode"),
+            backend=backend, run_id="run", image_backend_name="test", image_model="test",
+            _compute_panel_sizes=Mock(), panel_sizes={}, size=(512, 512), rendered={},
+        )
+        await novel_render.render_novel_panels(agent, board, [panel])
+
+    backend.generate.assert_awaited_once()
+    draw = backend.generate.await_args.kwargs
+    assert draw["prompt"] == preview["prompt"]
+    assert draw["negative_prompt"] == preview["negative_prompt"]
+    assert draw["reference_images"] == [
+        (b"alternate", "image/png"), (png("blue"), "image/png"), (png("red"), "image/png"),
+    ]
+    assert save_image.await_args.kwargs["meta"]["reference_image_ids"] == ["alternate"]

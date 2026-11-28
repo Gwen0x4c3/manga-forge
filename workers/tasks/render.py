@@ -128,9 +128,10 @@ async def _render_episode_with_db(
     image_backend_name: str | None,
     image_model: str | None,
     image_size: str,
+    *,
+    storyboard: dict | None = None,
 ) -> dict:
     from app.models.episode import Episode
-    from app.models.episode_memory import EpisodeMemory
     from app.models.generation_run import GenerationRun
     from app.services import generation_service, render_agent
 
@@ -141,20 +142,13 @@ async def _render_episode_with_db(
         await db.commit()
 
     try:
-        result = await db.execute(
-            select(EpisodeMemory)
-            .where(
-                EpisodeMemory.episode_id == episode_id,
-                EpisodeMemory.type == "storyboard_json",
-            )
-            .order_by(EpisodeMemory.created_at.desc())
-            .limit(1)
-        )
-        storyboard_memory = result.scalar_one_or_none()
-        if not storyboard_memory:
-            raise ValueError(f"No storyboard found for episode {episode_id}")
-
-        storyboard = storyboard_memory.content
+        if storyboard is None and run:
+            storyboard = (run.params or {}).get("storyboard_snapshot")
+        if storyboard is None:
+            storyboard_memory = await generation_service.get_latest_storyboard(db, episode_id)
+            if storyboard_memory is None:
+                raise ValueError(f"No storyboard found for episode {episode_id}")
+            storyboard = storyboard_memory.content
         episode = await db.get(Episode, episode_id)
         if not episode:
             raise ValueError(f"Episode {episode_id} not found")

@@ -41,6 +41,8 @@ async def _layout_episode_with_db(
     template_override: dict | None,
     trigger_writeback: bool = True,
     writing_mode: str = "horizontal",
+    *,
+    storyboard: dict | None = None,
 ) -> list[dict]:
     from app.models.episode import Episode
     from app.models.episode_memory import EpisodeMemory
@@ -61,17 +63,11 @@ async def _layout_episode_with_db(
             raise ValueError(f"Episode {episode_id} not found")
         project_id = episode.project_id
 
-        result = await db.execute(
-            select(EpisodeMemory)
-            .where(EpisodeMemory.episode_id == episode_id, EpisodeMemory.type == "storyboard_json")
-            .order_by(EpisodeMemory.created_at.desc())
-            .limit(1)
-        )
-        storyboard_memory = result.scalar_one_or_none()
-        if not storyboard_memory:
-            raise ValueError(f"No storyboard found for episode {episode_id}")
-
-        storyboard = storyboard_memory.content
+        if storyboard is None:
+            storyboard_memory = await generation_service.get_latest_storyboard(db, episode_id)
+            if storyboard_memory is None:
+                raise ValueError(f"No storyboard found for episode {episode_id}")
+            storyboard = storyboard_memory.content
 
         generated_images = await generation_service.get_generated_images(db, episode_id)
         image_map: dict[str, str] = {gi.panel_id: gi.image_path for gi in generated_images if gi.panel_id}

@@ -1,7 +1,9 @@
 """Render only the adopted designs visible in a novel panel."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 from mimetypes import guess_type
+from urllib.parse import quote
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
@@ -12,11 +14,25 @@ from app.core.telemetry import usage_context
 from app.models.asset import Asset
 from app.models.asset_image import AssetImage
 from app.models.episode_memory import EpisodeMemory
+from app.models.generation_run import GenerationRun
 from app.models.novel import NovelChapter, NovelVolume
+from app.schemas.novel_adaptation import PanelRenderEdits
 from app.services import generation_service, storage_service
 from app.services.novel_adaptation import fingerprint
 from app.services.novel_art_direction import art_direction, style_reference_note
-from app.services.novel_style import resolve_style_references
+from app.services.novel_style import list_style_references, resolve_style_references
+
+
+async def novel_art_run_active(db, episode_id):
+    # An adaptation parent owns the queue admission of its render and layout children.
+    return bool(await db.scalar(
+        select(GenerationRun.id).where(
+            GenerationRun.episode_id == episode_id,
+            GenerationRun.stage.in_(("novel_adapt", "render", "layout")),
+            GenerationRun.status.in_(("queued", "running")),
+            GenerationRun.params["novel_parent_run_id"].as_string().is_(None),
+        ).limit(1).with_for_update()
+    ))
 
 
 def nearest_illustration(images, source_refs, chapter_order=None):
@@ -81,8 +97,44 @@ async def load_style_images(db, project_id, ids):
     return images
 
 
-async def design_image(db, episode, run_id, backend, asset, profile, model, style_images=None):
-    key = fingerprint([profile, asset.get("design_override", "")])
+def design_key(asset, profile):
+    return fingerprint([profile, asset["name"], asset["description"], asset.get("visual_tags", [])])
+
+
+def find_design(images, asset, profile, *, confirmed_pending=False):
+    key = design_key(asset, profile)
+    image = None
+    if not confirmed_pending:
+        image = next((i for i in reversed(images) if i.kind == "reference" and is_manual_primary(i)), None)
+        if not image:
+            originals = [
+                i for i in images if i.kind == "reference" and (i.meta or {}).get("source") == "novel_illustration"
+            ]
+            image = nearest_illustration(originals, [])
+    if not image:
+        image = next((i for i in images if (i.meta or {}).get("novel_design_key") == key), None)
+    if not image and not asset.get("visual_tags"):
+        legacy_key = fingerprint([profile, asset.get("design_override", "")])
+        image = next(
+            (
+                i for i in images
+                if (i.meta or {}).get("novel_design_key") == legacy_key
+                and (i.meta or {}).get("description") == asset["description"]
+            ),
+            None,
+        )
+    if not image and not confirmed_pending and not asset.get("design_override"):
+        image = next(
+            (i for i in images if i.kind in ("reference", "turnaround") and "novel_design_key" not in (i.meta or {})),
+            None,
+        )
+    return image
+
+
+async def design_image(
+    db, episode, run_id, backend, asset, profile, model, style_images=None, *, confirmed_pending=False,
+):
+    key = design_key(asset, profile)
     # Serialize first use of this asset across panels, episodes and workers.
     owner = await db.scalar(
         select(Asset).where(Asset.id == asset["id"], Asset.project_id == episode.project_id).with_for_update()
@@ -97,25 +149,17 @@ async def design_image(db, episode, run_id, backend, asset, profile, model, styl
             .with_for_update()
         )
     ).all()
-    image = next((i for i in reversed(images) if i.kind == "reference" and is_manual_primary(i)), None)
-    if not image:
-        image = nearest_illustration(
-            [i for i in images if i.kind == "reference" and (i.meta or {}).get("source") == "novel_illustration"], []
-        )
-    if not image:
-        image = next((i for i in images if (i.meta or {}).get("novel_design_key") == key), None)
-    if not image and not asset.get("design_override"):
-        image = next(
-            (i for i in images if i.kind in ("reference", "turnaround") and "novel_design_key" not in (i.meta or {})),
-            None,
-        )
+    image = find_design(images, asset, profile, confirmed_pending=confirmed_pending)
     if not image:
         description = asset["description"]
+        tags = ", ".join(asset.get("visual_tags", []))
+        visual_details = f" Visual details: {tags}." if tags else ""
         if style_images is None:
             style_images = await load_style_images(db, episode.project_id, profile.get("style_reference_ids", []))
         prompt = (
-            f"Create one clear manga design reference of the {asset['type']} named {owner.name}. "
-            f"Show its distinguishing visual features clearly. Plain background, no lettering. {description}\n"
+            f"Create one clear manga design reference of the {asset['type']} named {asset['name']}. "
+            f"Show its distinguishing visual features clearly. Plain background, no lettering. "
+            f"{description}{visual_details}\n"
             f"Art direction: {art_direction(profile)} {style_reference_note(len(style_images))}"
         )
         with usage_context(
@@ -142,8 +186,195 @@ async def design_image(db, episode, run_id, backend, asset, profile, model, styl
     return read_reference(image)
 
 
+@dataclass
+class PanelReference:
+    asset: dict
+    image: AssetImage | None
+    attachment: bool
+    confirmed_role: str | None = None
+
+    @property
+    def role(self):
+        if self.confirmed_role:
+            return self.confirmed_role
+        if self.attachment and is_manual_primary(self.image):
+            return "primary"
+        if self.attachment and (self.image.meta or {}).get("source") == "novel_illustration":
+            return "illustration"
+        return "identity"
+
+
+def panel_prompt(panel, profile, references, style_count):
+    roles = []
+    for index, reference in enumerate(references, 1):
+        asset = reference.asset
+        roles.append(f"Image {index}: {asset['type']} reference for {asset['name']}.")
+        if reference.role == "primary":
+            roles.append("Use the selected primary image for this asset's identity and recognizable features.")
+        elif reference.role == "illustration":
+            roles.append(
+                "Match that character's face, build, hair, and distinctive clothing from the book illustration."
+            )
+    roles.append(style_reference_note(style_count, len(references)))
+    return "\n".join(filter(None, [panel["prompt"], *roles, f"Art direction: {art_direction(profile)}"]))
+
+
+@dataclass
+class NovelRenderInputs:
+    assets: dict
+    profile: dict
+    images: dict
+    primary: dict
+    originals: dict
+    chapter_order: dict
+
+    @classmethod
+    async def load(cls, db, project_id, board, panels):
+        catalog = {asset["id"]: asset for asset in board["novel_assets"]}
+        project_assets = (
+            await db.scalars(select(Asset.id).where(Asset.project_id == project_id, Asset.id.in_(catalog)))
+        ).all() if catalog else []
+        if set(project_assets) != set(catalog):
+            raise ValueError("本话方案包含不存在或不属于本作品的资产")
+
+        profile = {
+            k: v for k, v in board["novel_visual_profile"].items() if k not in {"image_backend", "output_language"}
+        }
+        images, primary, originals, chapter_order = defaultdict(list), {}, defaultdict(list), {}
+        if catalog:
+            rows = await db.scalars(
+                select(AssetImage)
+                .where(AssetImage.asset_id.in_(catalog), AssetImage.kind.in_(("reference", "turnaround")))
+                .order_by(AssetImage.created_at, AssetImage.id)
+            )
+            for image in rows:
+                images[image.asset_id].append(image)
+                if image.kind != "reference":
+                    continue
+                if is_manual_primary(image):
+                    primary[image.asset_id] = image
+                if (image.meta or {}).get("source") == "novel_illustration":
+                    originals[image.asset_id].append(image)
+        if originals:
+            cited = {r["chapter_id"] for panel in panels for r in panel.get("source_refs", [])}
+            rows = await db.execute(
+                select(NovelChapter.id, NovelVolume.number, NovelChapter.number)
+                .join(NovelVolume)
+                .where(NovelVolume.series_id == project_id, NovelChapter.id.in_(cited))
+            )
+            chapter_order = {cid: (volume, number) for cid, volume, number in rows}
+        return cls(catalog, profile, images, primary, originals, chapter_order)
+
+    def plan_panel(self, panel):
+        edits = PanelRenderEdits.model_validate(panel)
+        profile = self.profile
+        if edits.novel_style_reference_ids is not None:
+            profile = {**profile, "style_reference_ids": edits.novel_style_reference_ids}
+        identity_slots = 8 - len(profile.get("style_reference_ids", []))
+        requested_ids = list(dict.fromkeys(panel.get("novel_asset_ids", [])))
+        if set(requested_ids).difference(self.assets):
+            raise ValueError("分格引用的资产未包含在本话方案中，请在编辑器重新指定")
+        visible = [self.assets[asset_id] for asset_id in requested_ids]
+        sources = panel.get("source_refs", [])
+
+        def attached(asset_id):
+            return self.primary.get(asset_id) or nearest_illustration(
+                self.originals[asset_id], sources, self.chapter_order,
+            )
+
+        references = []
+        if edits.novel_reference_assets is not None:
+            for choice in edits.novel_reference_assets:
+                asset = self.assets.get(choice.asset_id)
+                if asset is None:
+                    raise ValueError("所选参考资产未包含在本话方案中")
+                image = attached(choice.asset_id) if choice.role is None else None
+                if choice.image_id is not None:
+                    image = next((i for i in self.images[choice.asset_id] if i.id == choice.image_id), None)
+                    if image is None:
+                        raise ValueError("所选参考图不存在或不属于该资产")
+                references.append(PanelReference(asset, image, image is not None, choice.role))
+        else:
+            locked = [a for a in visible if a["locked"] or a["id"] in self.primary]
+            optional = [a for a in visible if a not in locked and attached(a["id"])]
+            selected = locked + optional[:max(0, identity_slots - len(locked))]
+            for asset in selected:
+                image = attached(asset["id"])
+                references.append(PanelReference(asset, image, image is not None))
+        if len(references) > identity_slots:
+            raise ValueError("本格的资产参考图与画风参考图合计超过 8 张，请拆格或减少参考图")
+        for ref in references:
+            if ref.image is None:
+                ref.image = find_design(
+                    self.images[ref.asset["id"]], ref.asset, profile, confirmed_pending=ref.confirmed_role is not None,
+                )
+        return visible, profile, references
+
+
+def asset_image_url(image):
+    return f"/api/v1/storage/{quote(settings.MINIO_BUCKET, safe='')}/{quote(image.image_path)}"
+
+
+def asset_image_label(image):
+    meta = image.meta or {}
+    if is_manual_primary(image):
+        return "手选主图"
+    if meta.get("source") == "novel_illustration":
+        return "原著插图"
+    if meta.get("novel_design_key"):
+        return "生成设定图"
+    return "资产参考图"
+
+
+async def preview_novel_panels(db, project_id, board):
+    panels = [panel for page in board["pages"] for panel in page["panels"]]
+    inputs = await NovelRenderInputs.load(db, project_id, board, panels)
+    style_options = [ref.response() for ref in await list_style_references(db, project_id)]
+    styles_by_ids = {}
+    previews = []
+    for panel in panels:
+        _, profile, asset_refs = inputs.plan_panel(panel)
+        style_ids = tuple(profile.get("style_reference_ids", []))
+        if style_ids not in styles_by_ids:
+            styles_by_ids[style_ids] = await resolve_style_references(db, project_id, list(style_ids))
+        style_refs = styles_by_ids[style_ids]
+        references = [
+            {
+                "kind": "asset", "asset_id": ref.asset["id"], "image_id": ref.image.id if ref.image else None,
+                "style_reference_id": None, "label": ref.asset["name"], "role": ref.role,
+                "image_url": asset_image_url(ref.image) if ref.image else None, "pending": ref.image is None,
+            }
+            for ref in asset_refs
+        ]
+        references.extend(
+            {
+                "kind": "style", "asset_id": None, "image_id": None,
+                "style_reference_id": ref.id, "label": ref.filename, "role": None,
+                "image_url": ref.response().image_url, "pending": False,
+            }
+            for ref in style_refs
+        )
+        previews.append({
+            "panel_id": panel["panel_id"], "prompt": panel_prompt(panel, profile, asset_refs, len(style_refs)),
+            "negative_prompt": panel.get("negative_prompt"), "references": references,
+        })
+    return {
+        "panels": previews,
+        "asset_options": [
+            {
+                "asset_id": asset_id, "label": asset["name"],
+                "images": [
+                    {"image_id": image.id, "label": asset_image_label(image), "image_url": asset_image_url(image)}
+                    for image in inputs.images[asset_id]
+                ],
+            }
+            for asset_id, asset in inputs.assets.items()
+        ],
+        "style_options": style_options,
+    }
+
+
 async def render_novel_panels(agent, board, panels, *, resume=False, keep_history=False):
-    profile = {k: v for k, v in board["novel_visual_profile"].items() if k not in {"image_backend", "output_language"}}
     binding = resolve_role_config("image_gen")
     backend_key = agent.image_backend_name or binding.provider_key
     model = agent.image_model or (binding.model if not agent.image_backend_name else None)
@@ -151,39 +382,8 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
         raise ValueError("尚未配置生图服务，请选择本机 Codex 或在模型中心配置生图模型")
     if backend_key in ("google_flow_browser", "google_flow"):
         raise ValueError("小说出图请选本机 Codex 或模型中心的官方生图 API，Flow 浏览器自动化已停用。")
-    assets = {a["id"]: a for a in board["novel_assets"]}
-    style_ids = profile.get("style_reference_ids", [])
-    identity_slots = 8 - len(style_ids)
-    style_images = None
-    originals = defaultdict(list)
-    primary_images = {}
-    chapter_order = {}
-    if assets:
-        matched = await agent.db.scalars(
-            select(AssetImage)
-            .join(Asset)
-            .where(
-                Asset.project_id == agent.episode.project_id,
-                Asset.id.in_(assets),
-                AssetImage.kind == "reference",
-                (AssetImage.meta["source"].as_string() == "novel_illustration")
-                | AssetImage.meta["manual_primary"].as_boolean().is_(True),
-            )
-            .order_by(AssetImage.created_at, AssetImage.id)
-        )
-        for image in matched:
-            if is_manual_primary(image):
-                primary_images[image.asset_id] = image
-            if (image.meta or {}).get("source") == "novel_illustration":
-                originals[image.asset_id].append(image)
-        if originals:
-            cited = {r["chapter_id"] for panel in panels for r in panel.get("source_refs", [])}
-            rows = await agent.db.execute(
-                select(NovelChapter.id, NovelVolume.number, NovelChapter.number)
-                .join(NovelVolume)
-                .where(NovelVolume.series_id == agent.episode.project_id, NovelChapter.id.in_(cited))
-            )
-            chapter_order = {cid: (vol, number) for cid, vol, number in rows}
+    inputs = await NovelRenderInputs.load(agent.db, agent.episode.project_id, board, panels)
+    style_images_by_ids = {}
     designs = {}
     existing = {}
     original_lettering = {}
@@ -200,26 +400,16 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
     agent._compute_panel_sizes(board)
     for panel in panels:
         pid = panel["panel_id"]
-        visible = [assets[aid] for aid in dict.fromkeys(panel.get("novel_asset_ids", [])) if aid in assets]
+        visible, profile, references = inputs.plan_panel(panel)
         size = agent.panel_sizes.get(pid, agent.size)
-        attached = {
-            a["id"]: primary_images.get(a["id"])
-            or nearest_illustration(originals[a["id"]], panel.get("source_refs", []), chapter_order)
-            for a in visible
-        }
-        locked = [a for a in visible if a["locked"] or a["id"] in primary_images]
-        if len(locked) > identity_slots:
-            raise ValueError("本格的锁定资产、手选主图与画风参考图合计超过 8 张，请拆格或减少参考图")
-        required_ids = {a["id"] for a in locked}
-        optional = [a for a in visible if a["id"] not in required_ids and attached[a["id"]]]
-        references = locked + optional[: identity_slots - len(locked)]
-        chosen = [attached[a["id"]] for a in references if attached[a["id"]]]
+        style_ids = profile.get("style_reference_ids", [])
+        chosen = [ref.image for ref in references if ref.image and ref.attachment]
         attached_ids = [image.id for image in chosen]
         source_ids = [image.id for image in chosen if (image.meta or {}).get("source") == "novel_illustration"]
         # The lettering layer can be translated and laid out over the same panel art.
         art = {k: v for k, v in panel.items() if k not in {"dialogue", "on_screen_text"}}
         signature_inputs = [art, profile, visible, size, backend_key, model, attached_ids]
-        manual_ids = [image.id for image in chosen if is_manual_primary(image)]
+        manual_ids = [ref.image.id for ref in references if ref.image and ref.role == "primary"]
         if manual_ids:
             signature_inputs.append(manual_ids)
         signature = fingerprint(signature_inputs)
@@ -238,37 +428,29 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
             if reuse:
                 agent.rendered[pid] = existing[pid].image_path
                 continue
-        requested_ids = set(panel.get("novel_asset_ids", []))
-        if requested_ids.difference(assets):
-            raise ValueError("分格引用的资产未包含在本话方案中，请在编辑器重新指定")
-        if style_images is None:
-            style_images = await load_style_images(agent.db, agent.episode.project_id, style_ids)
-        ids, refs, roles = [], [], []
-        for asset in references:
-            original = attached[asset["id"]]
-            cache_key = original.id if original else asset["id"]
+        style_key = tuple(style_ids)
+        if style_key not in style_images_by_ids:
+            style_images_by_ids[style_key] = await load_style_images(agent.db, agent.episode.project_id, style_ids)
+        style_images = style_images_by_ids[style_key]
+        ids, refs = [], []
+        for reference in references:
+            asset, image = reference.asset, reference.image
+            confirmed_pending = reference.confirmed_role is not None
+            cache_key = ("image", image.id) if image else (asset["id"], design_key(asset, profile), confirmed_pending)
             if cache_key not in designs:
                 designs[cache_key] = (
-                    read_reference(original)
-                    if original
+                    read_reference(image)
+                    if image
                     else await design_image(
                         agent.db, agent.episode, agent.run_id, agent.backend,
-                        asset, profile, agent.image_model, style_images,
+                        asset, profile, agent.image_model, style_images, confirmed_pending=confirmed_pending,
                     )
                 )
             image_id, ref = designs[cache_key]
             ids.append(image_id)
             refs.append(ref)
-            roles.append(f"Image {len(refs)}: {asset['type']} reference for {asset['name']}.")
-            if is_manual_primary(original):
-                roles.append("Use the selected primary image for this asset's identity and recognizable features.")
-            elif original:
-                roles.append(
-                    "Match that character's face, build, hair, and distinctive clothing from the book illustration."
-                )
-        roles.append(style_reference_note(len(style_images), len(refs)))
+        prompt = panel_prompt(panel, profile, references, len(style_images))
         refs.extend(style_images)
-        prompt = "\n".join(filter(None, [panel["prompt"], *roles, f"Art direction: {art_direction(profile)}"]))
         context = {"require_reference_images": bool(refs)}
         with usage_context(
             project_id=agent.episode.project_id,
@@ -298,7 +480,7 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
                 "prompt": panel["prompt"],
                 "submitted_prompt": result.meta.get("prompt", prompt),
                 "reference_image_ids": ids,
-                "reference_asset_ids": [a["id"] for a in references],
+                "reference_asset_ids": [ref.asset["id"] for ref in references],
                 "source_illustration_image_ids": source_ids,
                 "style_reference_ids": style_ids,
                 "source_refs": panel.get("source_refs", []),

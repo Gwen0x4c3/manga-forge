@@ -128,8 +128,10 @@ async def save_storyboard(
 async def get_latest_storyboard(
     db: AsyncSession,
     episode_id: str,
+    *,
+    for_update: bool = False,
 ) -> EpisodeMemory | None:
-    result = await db.execute(
+    query = (
         select(EpisodeMemory)
         .where(
             EpisodeMemory.episode_id == episode_id,
@@ -138,6 +140,7 @@ async def get_latest_storyboard(
         .order_by(EpisodeMemory.created_at.desc())
         .limit(1)
     )
+    result = await db.execute(query.with_for_update() if for_update else query)
     return result.scalar_one_or_none()
 
 

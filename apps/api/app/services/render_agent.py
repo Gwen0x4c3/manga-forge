@@ -700,6 +700,10 @@ async def render_single_panel(
                 catalog[asset.id] = {**entry, "locked": True}
             storyboard = {**storyboard, "novel_assets": list(catalog.values())}
             panel["novel_asset_ids"] = requested
+            previous = {ref["asset_id"]: ref for ref in panel.get("novel_reference_assets") or []}
+            panel["novel_reference_assets"] = [
+                previous.get(asset_id, {"asset_id": asset_id}) for asset_id in requested
+            ]
         await render_novel_panels(agent, storyboard, [panel], keep_history=True)
         return agent.last_generated_image
 

@@ -41,6 +41,7 @@ from app.schemas.generation import (
     UnderstandResponse,
 )
 from app.services import episode_service, generation_service, render_agent, storage_service
+from app.services.novel_render import novel_art_run_active
 
 router = APIRouter()
 celery_client = Celery(
@@ -62,7 +63,7 @@ def _serialize_run(r: GenerationRun, include_context: bool = False) -> Generatio
         status=r.status,
         backend=r.backend,
         model=r.model,
-        params=r.params,
+        params={k: v for k, v in r.params.items() if k != "storyboard_snapshot"} if r.params is not None else None,
         retrieved_context=r.retrieved_context if include_context else None,
         error=r.error,
         commit_message=r.commit_message,
@@ -434,9 +435,13 @@ async def update_episode_storyboard(
     request: StoryboardUpdateRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    episode = await episode_service.get_episode(db, episode_id)
+    episode = await db.get(Episode, episode_id, with_for_update=True)
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
+    if request.expected_memory_id is not None:
+        latest = await generation_service.get_latest_storyboard(db, episode_id, for_update=True)
+        if latest is None or latest.id != request.expected_memory_id:
+            raise HTTPException(409, "分镜已有更新，请刷新预览后再编辑")
     memory = await generation_service.save_storyboard(db, episode_id, request.storyboard)
     title = (request.storyboard.get("title") or "").strip()
     if title:
@@ -467,19 +472,27 @@ async def list_episode_runs(episode_id: str, db: AsyncSession = Depends(get_db))
 
 @router.post("/render", response_model=RenderResponse)
 async def trigger_render(request: RenderRequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Episode).where(Episode.id == request.episode_id).limit(1))
-    episode = result.scalar_one_or_none()
+    episode = await db.get(Episode, request.episode_id, with_for_update=True)
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
-    if await generation_service.has_active_run(db, episode.id, "render"):
+    active = (
+        await novel_art_run_active(db, episode.id) if episode.source == "novel"
+        else await generation_service.has_active_run(db, episode.id, "render")
+    )
+    if active:
         raise HTTPException(status_code=409, detail="该章节已有正在运行的生图任务")
 
-    storyboard_memory_id = request.storyboard_memory_id
-    if storyboard_memory_id:
-        mem_result = await db.execute(select(EpisodeMemory).where(EpisodeMemory.id == storyboard_memory_id).limit(1))
-        memory = mem_result.scalar_one_or_none()
-        if not memory or memory.type != "storyboard_json":
+    memory = None
+    if request.storyboard_memory_id:
+        memory = await db.get(EpisodeMemory, request.storyboard_memory_id)
+        if not memory or memory.type != "storyboard_json" or memory.episode_id != episode.id:
             raise HTTPException(status_code=400, detail="Invalid storyboard memory ID")
+    elif episode.source == "novel":
+        memory = await generation_service.get_latest_storyboard(db, episode.id)
+
+    params = {"image_size": request.image_size}
+    if memory and episode.source == "novel":
+        params["storyboard_snapshot"] = memory.content
 
     img_cfg = resolve_role_config("image_gen")
     run = await generation_service.create_generation_run(
@@ -488,7 +501,7 @@ async def trigger_render(request: RenderRequest, db: AsyncSession = Depends(get_
         stage="render",
         backend=request.image_backend or img_cfg.provider_key,
         model=request.image_model or img_cfg.model,
-        params={"image_size": request.image_size},
+        params=params,
     )
 
     try:
@@ -520,9 +533,11 @@ async def rerender_single_panel(
     db: AsyncSession = Depends(get_db),
 ):
     """Synchronously re-render a single panel and keep previous renders as selectable candidates."""
-    episode = await episode_service.get_episode(db, episode_id)
+    episode = await db.get(Episode, episode_id, with_for_update=True)
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
+    if episode.source == "novel" and await novel_art_run_active(db, episode.id):
+        raise HTTPException(409, "当前漫画话有生成任务正在运行")
 
     storyboard_mem = await generation_service.get_latest_storyboard(db, episode_id)
     storyboard = storyboard_mem.content if storyboard_mem else None
@@ -606,9 +621,11 @@ async def inpaint_single_panel(
     """Run mask-based local inpainting on a panel's current image and save as a new candidate."""
     from app.core.image_backend import get_image_backend
 
-    episode = await episode_service.get_episode(db, episode_id)
+    episode = await db.get(Episode, episode_id, with_for_update=True)
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
+    if episode.source == "novel" and await novel_art_run_active(db, episode.id):
+        raise HTTPException(409, "当前漫画话有生成任务正在运行")
 
     active_images = await generation_service.get_generated_images(db, episode_id, include_candidates=False)
     current = next((im for im in active_images if im.panel_id == panel_id), None)
@@ -681,11 +698,14 @@ async def inpaint_single_panel(
 
 @router.post("/layout", response_model=LayoutResponse)
 async def trigger_layout(request: LayoutRequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Episode).where(Episode.id == request.episode_id).limit(1))
-    episode = result.scalar_one_or_none()
+    episode = await db.get(Episode, request.episode_id, with_for_update=True)
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
-    if await generation_service.has_active_run(db, episode.id, "layout"):
+    active = (
+        await novel_art_run_active(db, episode.id) if episode.source == "novel"
+        else await generation_service.has_active_run(db, episode.id, "layout")
+    )
+    if active:
         raise HTTPException(status_code=409, detail="该章节已有正在运行的排版任务")
 
     run = await generation_service.create_generation_run(

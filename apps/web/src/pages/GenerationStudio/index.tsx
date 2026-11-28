@@ -41,10 +41,13 @@ const LAYOUT_OPTIONS = [
     { value: '2_cinematic', label: '双格宽银幕分镜 (2格)' },
     { value: '2_vertical', label: '上下双格对切 (2格)' },
     { value: '3_panels', label: '经典上1下2日漫分格 (3格)' },
+    { value: '3_reaction_strip', label: '大格、窄反应格、收束格 (3格)' },
     { value: '3_vertical', label: '三段纵向叙事 (3格)' },
     { value: '2x2', label: '标准四格分镜 (4格)' },
     { value: '4_manga_dynamic', label: '动态不对称四格 (4格)' },
     { value: '5_panels', label: '快节奏五格蒙太奇 (5格)' },
+    { value: '6_panels', label: '三排双格分镜 (6格)' },
+    { value: '7_panels', label: '三排七格分镜 (7格)' },
 ]
 
 export default function GenerationStudio() {
@@ -371,6 +374,7 @@ export default function GenerationStudio() {
     const isNovelRunning = activeRuns.some((r) => r.stage === 'novel_adapt')
     const novelPlanId = runList.find((r) => r.stage === 'novel_adapt')?.params?.plan_id
     const novelPlanUrl = `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
+    const novelReviewUrl = `${novelPlanUrl}&episode=${encodeURIComponent(episodeId ?? '')}`
     const isScriptRunning = activeRuns.some((r) => r.stage === 'script')
     const isRenderRunning = isNovelRunning || activeRuns.some((r) => r.stage === 'render')
     const isLayoutRunning = isNovelRunning || activeRuns.some((r) => r.stage === 'layout' || r.stage === 'writeback')
@@ -848,7 +852,11 @@ export default function GenerationStudio() {
                 {/* STEP 2: RENDER PANEL IMAGES */}
                 {activeStep === 2 && (
                     <div className="space-y-5 pt-2">
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-[var(--bg-elevated)] rounded-[6px] p-4 border border-[var(--border)] items-end">
+                        {episode.source === 'novel' && generatedImages.length === 0 ? (
+                            <div className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                                <Link to={novelReviewUrl} className="text-sm font-medium text-[var(--accent)] underline">预览提示词与参考图，确认首次绘制</Link>
+                            </div>
+                        ) : <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-[var(--bg-elevated)] rounded-[6px] p-4 border border-[var(--border)] items-end">
                             <div>
                                 <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">图像后端</label>
                                 <Select
@@ -900,7 +908,7 @@ export default function GenerationStudio() {
                             >
                                 {isRenderRunning ? 'Render Agent 生图中...' : generatedImages.length > 0 ? '重新渲染全部分格' : '启动一致性渲染'}
                             </Button>
-                        </div>
+                        </div>}
 
                         {isRenderRunning && (
                             <div className="py-10 text-center space-y-2">

@@ -74,6 +74,7 @@ class UnderstandProgressResponse(BaseModel):
 
 class StoryboardUpdateRequest(BaseModel):
     storyboard: dict
+    expected_memory_id: str | None = None
 
 
 class ScriptGenerateRequest(BaseModel):

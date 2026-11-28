@@ -16,8 +16,16 @@ from app.models.novel_adaptation import NovelAdaptation
 from app.models.project import Project
 from app.schemas.novel_adaptation import PlanEdit, PlanRequest, VisualProfile
 from app.services import episode_service, generation_service
-from app.services.novel_adaptation import add_named_characters, load_source, make_plan, plan_key, validate_edit
+from app.services.novel_adaptation import (
+    add_named_characters,
+    apply_project_assets,
+    load_source,
+    make_plan,
+    plan_key,
+    validate_edit,
+)
 from app.services.novel_illustrations import recognize_one
+from app.services.novel_render import novel_art_run_active
 from app.services.novel_style import resolve_style_references
 
 router = APIRouter(prefix="/series/{project_id}")
@@ -114,19 +122,16 @@ async def create_plan(project_id: str, request: PlanRequest, db: AsyncSession = 
             positions = entry["appearances"].setdefault(picture.chapter_id, [])
             if picture.paragraph_number not in positions:
                 positions.append(picture.paragraph_number)
-    characters = await db.scalars(
-        select(Asset)
-        .where(Asset.project_id == project_id, Asset.type == "character")
-        .order_by(Asset.created_at, Asset.id)
-    )
-    add_named_characters(selected, characters, paragraphs)
+    records = (
+        await db.scalars(
+            select(Asset)
+            .where(Asset.project_id == project_id, Asset.type.in_(("character", "item", "location", "outfit")))
+            .order_by(Asset.created_at, Asset.id)
+        )
+    ).all()
+    add_named_characters(selected, (asset for asset in records if asset.type == "character"), paragraphs)
+    apply_project_assets(selected, records, paragraphs)
     payload["assets"] = list(selected.values())
-    if selected:
-        records = await db.scalars(select(Asset).where(Asset.project_id == project_id, Asset.id.in_(selected)))
-        for asset in records:
-            direction = (asset.tags or {}).get("novel_art_direction")
-            if direction is not None:
-                selected[asset.id].update(description=direction, design_override=direction)
     payload["plan_key"] = plan_key(payload)
     previous = await db.scalar(
         select(NovelAdaptation)
@@ -171,7 +176,10 @@ async def edit_plan(project_id: str, plan_id: str, request: PlanEdit, db: AsyncS
 
 
 @router.post("/plans/{plan_id}/episodes/{index}/generate")
-async def generate(project_id: str, plan_id: str, index: int, render: bool = False, db: AsyncSession = Depends(get_db)):
+async def generate(
+    project_id: str, plan_id: str, index: int, render: bool = False,
+    db: AsyncSession = Depends(get_db), storyboard_memory_id: str | None = None,
+):
     from app.routers.generation import celery_client
 
     row = await plan_row(db, project_id, plan_id)
@@ -180,12 +188,20 @@ async def generate(project_id: str, plan_id: str, index: int, render: bool = Fal
         raise HTTPException(404, "漫画话不存在")
     spec = plan["episodes"][index]
     previous = await db.get(GenerationRun, spec["run_id"]) if spec.get("run_id") else None
-    if previous and (
-        previous.status in ("queued", "running")
-        or (previous.status == "succeeded" and (not render or (previous.params or {}).get("render")))
+    if storyboard_memory_id and not render:
+        raise HTTPException(422, "确认版本只适用于生图")
+    previous_params = (previous.params or {}) if previous else {}
+    if previous and previous.status in ("queued", "running"):
+        if storyboard_memory_id and previous_params.get("storyboard_memory_id") != storyboard_memory_id:
+            raise HTTPException(409, "当前漫画话有生成任务正在运行")
+        return {"episode_id": previous.episode_id, "run_id": previous.id, "status": previous.status}
+    if previous and previous.status == "succeeded" and (
+        not render or (
+            previous_params.get("render")
+            and (not storyboard_memory_id or previous_params.get("storyboard_memory_id") == storyboard_memory_id)
+        )
     ):
         return {"episode_id": previous.episode_id, "run_id": previous.id, "status": previous.status}
-    ensure_llm_configured()
     # Reserve numbers in reading order, even when the user opens the last episode first.
     if not spec.get("reserved_id"):
         await db.scalar(select(Project).where(Project.id == project_id).with_for_update())
@@ -208,14 +224,25 @@ async def generate(project_id: str, plan_id: str, index: int, render: bool = Fal
             part["reserved_id"] = episode.id
         await db.flush()
     eid = spec["reserved_id"]
-    if not await db.get(Episode, eid):
+    if not await db.get(Episode, eid, with_for_update=True):
         raise HTTPException(409, "该漫画话已删除，请建立新方案")
+    if await novel_art_run_active(db, eid):
+        raise HTTPException(409, "当前漫画话有生成任务正在运行")
+    board = await generation_service.get_latest_storyboard(db, eid, for_update=True)
+    if storyboard_memory_id and (not board or board.id != storyboard_memory_id):
+        raise HTTPException(409, "分镜已更新，请重新预览后确认")
+    if not board:
+        ensure_llm_configured()
+
+    params = {"render": render, "plan_id": plan_id, "index": index}
+    if render and board:
+        params.update(storyboard_memory_id=board.id, storyboard_snapshot=board.content)
     run = GenerationRun(
         id=str(uuid4()),
         episode_id=eid,
         stage="novel_adapt",
         status="queued",
-        params={"render": render, "plan_id": plan_id, "index": index},
+        params=params,
     )
     db.add(run)
     spec.update(episode_id=eid, run_id=run.id)

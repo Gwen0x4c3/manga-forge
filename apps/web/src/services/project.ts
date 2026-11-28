@@ -426,6 +426,7 @@ export interface GenerationRun {
 }
 
 export interface Storyboard {
+    reading_direction?: 'ltr' | 'rtl'
     output_language?: string
     novel_visual_profile?: { output_language?: string }
     title: string
@@ -495,8 +496,12 @@ export interface ComposedPage {
     bubble_layouts?: BubbleLayoutItem[]
 }
 
+export type NovelReferenceRole = 'primary' | 'illustration' | 'identity'
+
 export interface StoryboardPanel {
     source_refs?: NovelSourceRange[]
+    novel_reference_assets?: { asset_id: string; image_id: string | null; role?: NovelReferenceRole | null }[]
+    novel_style_reference_ids?: string[]
     panel_id: string
     scene: string
     location?: string
@@ -878,10 +883,10 @@ export const generationService = {
         custom_instructions?: string
         context_profile?: ContextProfileKey
     }) => api.post<{ task_id: string; episode_id: string; status: string }>('/generation/script', data),
-    updateStoryboard: (episodeId: string, storyboard: Storyboard) =>
+    updateStoryboard: (episodeId: string, storyboard: Storyboard, expectedMemoryId?: string) =>
         api.put<{ id: string; episode_id: string; storyboard: Storyboard }>(
             `/generation/episodes/${episodeId}/storyboard`,
-            { storyboard },
+            { storyboard, expected_memory_id: expectedMemoryId },
         ),
     triggerRender: (data: {
         episode_id: string

@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { Banner, Button, Checkbox, Empty, Input, InputNumber, Select, Spin, Tag, TextArea, Toast } from '@douyinfe/semi-ui'
 import { novelService } from '@/services/novel'
 import type { NovelPlan, NovelPlanEpisode, NovelSeries, NovelSourceRange } from '@/services/novel'
 import { generationService } from '@/services/project'
+import type { GenerationRun } from '@/services/project'
 import { novelLanguageLabel } from '@/utils/novelLanguage'
 import { Field, panelClass } from './fields'
 import { colorLabels, presetLabels } from './visualLabels'
+import StoryboardReview from './StoryboardReview'
 
 const assetTypes: Record<string, string> = { character: '人物', location: '场景', item: '道具', outfit: '服装', style: '画风' }
 
@@ -85,7 +88,7 @@ function CreatePlan({ projectId, series, open, onCreated }: {
 }) {
     const [selected, setSelected] = useState<string[]>([])
     const [count, setCount] = useState(3)
-    const [pageCount, setPageCount] = useState(5)
+    const [pageCount, setPageCount] = useState(6)
     const choices = series.volumes.flatMap((volume) => volume.chapters.map((chapter) => ({
         value: chapter.id,
         label: `卷 ${volume.number} · ${chapter.title}`,
@@ -111,88 +114,106 @@ function CreatePlan({ projectId, series, open, onCreated }: {
                 <Field label="目标漫画话数">
                     <InputNumber value={count} min={1} max={100} precision={0} onChange={(value) => setCount(Number(value))} />
                 </Field>
-                <Field label="每话页数">
+                <Field label="目标每话页数">
                     <InputNumber value={pageCount} min={1} max={24} precision={0} onChange={(value) => setPageCount(Number(value))} />
                 </Field>
                 <Button theme="solid" disabled={selected.length === 0 || count < 1 || pageCount < 1} loading={create.isPending}
                     onClick={() => create.mutate()}>规划段落分配与资产</Button>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+                {[[6, '短篇 6 页'], [8, '短篇 8 页'], [18, '连载 18 页']].map(([pages, label]) => (
+                    <Button key={pages} size="small" onClick={() => setPageCount(Number(pages))}>{label}</Button>
+                ))}
+                <span className="text-xs text-[var(--text-secondary)]">每话可设 1–24 页。原文篇幅较短时，实际页数以分镜预览为准。</span>
+            </div>
         </details>
     )
 }
 
-function GenerateEpisode({ projectId, planId, episode, index, disabled, onQueued, openEditor }: {
+function novelRunOptions(episodeId: string | null) {
+    return queryOptions({
+        queryKey: ['novel-run', episodeId],
+        queryFn: async () => {
+            const runs = await generationService.listEpisodeRuns(episodeId!)
+            return runs.items.filter((item) => item.stage === 'novel_adapt')
+        },
+        enabled: Boolean(episodeId),
+        refetchInterval: (query) => {
+            const status = query.state.data?.[0]?.status
+            return !status || status === 'queued' || status === 'running' ? 3000 : false
+        },
+    })
+}
+
+function GenerateEpisode({ projectId, planId, episode, index, run, disabled, onQueued, openEditor }: {
     projectId: string
     planId: string
     episode: NovelPlanEpisode
     index: number
+    run: UseQueryResult<GenerationRun[]>
     disabled: boolean
     onQueued: (episodeId: string) => void
     openEditor: (episodeId: string) => void
 }) {
-    const [render, setRender] = useState(false)
-    const run = useQuery({
-        queryKey: ['novel-run', episode.episode_id],
-        queryFn: async () => {
-            const runs = await generationService.listEpisodeRuns(episode.episode_id!)
-            return runs.items.find((item) => item.stage === 'novel_adapt') || null
-        },
-        enabled: Boolean(episode.episode_id),
-        refetchInterval: (query) => {
-            const status = query.state.data?.status
-            return !status || status === 'queued' || status === 'running' ? 3000 : false
-        },
-    })
+    const [params] = useSearchParams()
     const queryClient = useQueryClient()
     const generate = useMutation({
         mutationKey: ['novel-generate', planId],
-        mutationFn: (compose: boolean) => novelService.generate(projectId, planId, index, compose),
-        onSuccess: (result) => {
+        mutationFn: (storyboardMemoryId?: string) => novelService.generate(projectId, planId, index, Boolean(storyboardMemoryId), storyboardMemoryId),
+        onSuccess: (result, storyboardMemoryId) => {
             onQueued(result.episode_id)
             queryClient.invalidateQueries({ queryKey: ['novel-run', result.episode_id] })
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
-            Toast.success('已提交漫画生成任务')
+            if (!storyboardMemoryId) Toast.success('已提交分镜生成任务')
         },
         onError: () => { queryClient.invalidateQueries({ queryKey: ['novel-plans', projectId] }) },
     })
-    const active = run.isLoading && Boolean(episode.episode_id) || run.data?.status === 'queued' || run.data?.status === 'running'
-    const canGenerate = !episode.episode_id || run.data?.status === 'failed'
-    const canCompose = run.data?.status === 'succeeded' && run.data.params?.render === false
-    const statusLabel = run.data?.status === 'succeeded'
-        ? run.data.params?.render ? '成稿已生成' : '分镜已生成'
-        : run.data ? runLabels[run.data.status] || run.data.status : ''
+    const latest = run.data?.[0]
+    const active = run.isLoading && Boolean(episode.episode_id) || latest?.status === 'queued' || latest?.status === 'running'
+    const hasStoryboard = run.data?.some((item) => item.status === 'succeeded' || item.params?.render === true)
+    const canGenerate = !episode.episode_id || latest?.status === 'failed' && !hasStoryboard
+    const canCompose = latest?.status === 'succeeded' && latest.params?.render === false
+        || latest?.status === 'failed' && Boolean(hasStoryboard)
+    const pageCount = latest?.params?.page_count
+    const pagesCompleted = latest?.params?.pages_completed
+    const statusLabel = latest?.status === 'succeeded'
+        ? latest.params?.render ? '成稿已生成' : '分镜已生成'
+        : latest ? runLabels[latest.status] || latest.status : ''
+
     return (
         <div className="space-y-2">
             {run.isError && <Banner type="danger" closeIcon={null} description="无法查询生成进度。" />}
-            {run.data?.error && <Banner type="danger" closeIcon={null} description={run.data.error} />}
+            {latest?.error && <Banner type="danger" closeIcon={null} description={latest.error} />}
             <div className="flex flex-wrap items-center gap-2">
-                {run.data && <Tag color={run.data.status === 'failed' ? 'red' : run.data.status === 'succeeded' ? 'green' : 'blue'}>{statusLabel}</Tag>}
-                {canGenerate && (
-                    <>
-                        <Checkbox checked={render} onChange={(event) => setRender(Boolean(event.target.checked))}>同时绘制并排版</Checkbox>
-                        <Button size="small" theme="solid" disabled={disabled || active} loading={generate.isPending} onClick={() => generate.mutate(render)}>
-                            {episode.episode_id ? '重试生成' : render ? '生成漫画成稿' : '生成分镜'}
-                        </Button>
-                    </>
+                {latest && <Tag color={latest.status === 'failed' ? 'red' : latest.status === 'succeeded' ? 'green' : 'blue'}>{statusLabel}</Tag>}
+                {typeof pageCount === 'number' && (
+                    <span className="text-sm text-[var(--text-secondary)]">
+                        {active && typeof pagesCompleted === 'number' ? `${pagesCompleted} / ${pageCount} 页` : `共 ${pageCount} 页`}
+                    </span>
                 )}
-                {canCompose && (
-                    <Button size="small" theme="solid" loading={generate.isPending} disabled={disabled} onClick={() => generate.mutate(true)}>
-                        继续绘制并排版
+                {canGenerate && (
+                    <Button size="small" theme="solid" disabled={disabled || active} loading={generate.isPending} onClick={() => generate.mutate(undefined)}>
+                        {episode.episode_id ? '重试生成分镜' : '生成分镜'}
                     </Button>
                 )}
                 {episode.episode_id && <Button size="small" onClick={() => openEditor(episode.episode_id!)}>打开漫画编辑器</Button>}
             </div>
+            {episode.episode_id && hasStoryboard && (
+                <StoryboardReview projectId={projectId} episodeId={episode.episode_id} disabled={disabled || active}
+                    canRender={canCompose} initiallyOpen={params.get('episode') === episode.episode_id}
+                    onRender={(memoryId) => generate.mutateAsync(memoryId)} />
+            )}
         </div>
     )
 }
 
-function GeneratePlan({ projectId, plan, disabled, onQueued }: {
+function GeneratePlan({ projectId, plan, runs, disabled, onQueued }: {
     projectId: string
     plan: NovelPlan
+    runs: UseQueryResult<GenerationRun[]>[]
     disabled: boolean
     onQueued: (episodes: NovelPlanEpisode[]) => void
 }) {
-    const [render, setRender] = useState(false)
     const queryClient = useQueryClient()
     const batch = useMutation({
         mutationKey: ['novel-generate', plan.id],
@@ -201,8 +222,15 @@ function GeneratePlan({ projectId, plan, disabled, onQueued }: {
             const failures: number[] = []
             const episodes = [...plan.episodes]
             for (const [index, episode] of episodes.entries()) {
+                const previous = runs[index]?.data?.[0]
+                if (episode.episode_id && (
+                    previous?.status !== 'failed' || previous.params?.render === true || runs[index].data?.some((item) => item.status === 'succeeded')
+                )) {
+                    accepted += 1
+                    continue
+                }
                 try {
-                    const result = await novelService.generate(projectId, plan.id, index, render)
+                    const result = await novelService.generate(projectId, plan.id, index, false)
                     episodes[index] = { ...episode, episode_id: result.episode_id }
                     accepted += 1
                     queryClient.invalidateQueries({ queryKey: ['novel-run', result.episode_id] })
@@ -222,11 +250,8 @@ function GeneratePlan({ projectId, plan, disabled, onQueued }: {
     return (
         <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-                <Checkbox checked={render} disabled={batch.isPending} onChange={(event) => setRender(Boolean(event.target.checked))}>
-                    同时绘制并排版
-                </Checkbox>
                 <Button size="small" theme="solid" disabled={disabled} loading={batch.isPending}
-                    onClick={() => batch.mutate()}>{render ? '批量生成成稿' : '批量生成分镜'}</Button>
+                    onClick={() => batch.mutate()}>批量生成分镜</Button>
             </div>
             {batch.data && (
                 <p className="m-0 text-xs text-[var(--text-secondary)]" role="status">
@@ -248,6 +273,10 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
     const [edits, setDraft] = useState<NovelPlan | null>(null)
     const draft = edits || plan
     const visual = draft.visual_profile
+    const runs = useQueries({ queries: plan.episodes.map((episode) => novelRunOptions(episode.episode_id)) })
+    const generatedPageCounts = runs.map((item) => item.data?.find((run) => run.status === 'succeeded')?.params?.page_count)
+    const knownPageCounts = generatedPageCounts.filter((count): count is number => typeof count === 'number')
+    const generatedPages = knownPageCounts.reduce((total, count) => total + count, 0)
     const dirty = edits !== null
     const isSubmitting = useIsMutating({ mutationKey: ['novel-generate', plan.id] }) > 0
     const hasGeneratedEpisode = draft.episodes.some((episode) => Boolean(episode.episode_id))
@@ -281,7 +310,10 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
         <div className="space-y-3">
             <div className={`${panelClass} flex flex-wrap items-center justify-between gap-3`}>
                 <div className="space-y-1">
-                    <h2 className="m-0 text-base">分话方案 · {draft.episodes.length} 话 / 每话 {draft.pages_per_episode} 页</h2>
+                    <h2 className="m-0 text-base">分话方案 · {draft.episodes.length} 话 · 目标每话 {draft.pages_per_episode} 页 · 目标共 {draft.episodes.length * draft.pages_per_episode} 页</h2>
+                    {knownPageCounts.length > 0 && (
+                        <p className="m-0 text-sm">已完成 {knownPageCounts.length} / {draft.episodes.length} 话分镜 · 共 {generatedPages} 页</p>
+                    )}
                     <p className="m-0 text-xs text-[var(--text-secondary)]">成稿语言 · {novelLanguageLabel(visual?.output_language)}</p>
                     {visual?.style_preset && <p className="m-0 text-xs text-[var(--text-secondary)]">
                         {presetLabels[visual.style_preset]} · {colorLabels[visual.color_mode]} · {visual.style_reference_ids?.length ?? 0} 张画风参考图
@@ -295,7 +327,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
             {draft.episodes.length > 1 && (
                 <section className={`${panelClass} flex flex-wrap gap-3 items-start justify-between`}>
                     <h2 className="m-0 text-base">全部漫画话</h2>
-                    <GeneratePlan projectId={projectId} plan={plan} disabled={dirty || isSubmitting || save.isPending}
+                    <GeneratePlan projectId={projectId} plan={plan} runs={runs} disabled={dirty || isSubmitting || save.isPending}
                         onQueued={(episodes) => onSaved({ ...plan, episodes })} />
                 </section>
             )}
@@ -387,7 +419,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                                     </div>
                                 ))}
                             </div>
-                            <GenerateEpisode projectId={projectId} planId={plan.id} episode={episode} index={index}
+                            <GenerateEpisode projectId={projectId} planId={plan.id} episode={episode} index={index} run={runs[index]}
                                 disabled={dirty || isSubmitting || save.isPending} onQueued={(episodeId) => queue(index, episodeId)} openEditor={openEditor} />
                         </section>
                     ))}
@@ -437,7 +469,7 @@ export default function NovelPlanning({ projectId, series, openEditor }: {
                     <Select aria-labelledby="novel-plan-selection" value={plan?.id} onChange={(value) => setSelected(String(value))}
                         optionList={items.map((item, index) => ({
                             value: item.id,
-                            label: `方案 ${items.length - index} · ${item.episodes.length} 话 × ${item.pages_per_episode} 页`,
+                            label: `方案 ${items.length - index} · ${item.episodes.length} 话 × 目标 ${item.pages_per_episode} 页`,
                         }))} />
                 </Field>
             )}

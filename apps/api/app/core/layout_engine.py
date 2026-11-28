@@ -131,6 +131,7 @@ class LayoutEngine:
         panels: list[PanelImage],
         page_number: int,
         writing_mode: str = "horizontal",
+        reading_direction: str = "ltr",
     ) -> ComposedPage:
         mode = "vertical" if (writing_mode or "").lower() == "vertical" else "horizontal"
         canvas = Image.new("RGBA", (self.PAGE_WIDTH, self.PAGE_HEIGHT), (255, 255, 255, 255))
@@ -145,7 +146,7 @@ class LayoutEngine:
                 writing_mode=mode,
             )
 
-        bounding_boxes = self._apply_layout(layout, len(panels))
+        bounding_boxes = self.panel_boxes(layout, len(panels), reading_direction)
         draw = ImageDraw.Draw(canvas)
         panel_boxes_meta: list[dict] = []
         bubble_layouts_meta: list[dict] = []
@@ -162,15 +163,7 @@ class LayoutEngine:
                 width=self.PANEL_BORDER_WIDTH,
             )
 
-            panel_boxes_meta.append(
-                {
-                    "panel_id": panel.panel_id,
-                    "x_pct": round(px / self.PAGE_WIDTH, 4),
-                    "y_pct": round(py / self.PAGE_HEIGHT, 4),
-                    "w_pct": round(pw / self.PAGE_WIDTH, 4),
-                    "h_pct": round(ph / self.PAGE_HEIGHT, 4),
-                }
-            )
+            panel_boxes_meta.append(self.relative_box(panel.panel_id, (px, py, pw, ph)))
 
             if panel.dialogues:
                 placed_meta = self._render_panel_dialogues(canvas, panel, px, py, pw, ph, writing_mode=mode)
@@ -390,8 +383,25 @@ class LayoutEngine:
                 for p in page_info.get("panels", [])
             ]
             page_number = page_info.get("page_number", 1)
-            results.append(self.compose_page(layout, panels, page_number, writing_mode=writing_mode))
+            results.append(self.compose_page(
+                layout, panels, page_number, writing_mode=writing_mode,
+                reading_direction=page_info.get("reading_direction", "ltr"),
+            ))
         return results
+
+    def panel_boxes(self, layout: str, num_panels: int, direction: str) -> list[tuple[int, int, int, int]]:
+        boxes = self._apply_layout(layout, num_panels)
+        if direction == "rtl":
+            return [(self.PAGE_WIDTH - x - w, y, w, h) for x, y, w, h in boxes]
+        return boxes
+
+    def relative_box(self, panel_id: str, box: tuple[int, int, int, int]) -> dict:
+        x, y, w, h = box
+        return {
+            "panel_id": panel_id,
+            "x_pct": round(x / self.PAGE_WIDTH, 4), "y_pct": round(y / self.PAGE_HEIGHT, 4),
+            "w_pct": round(w / self.PAGE_WIDTH, 4), "h_pct": round(h / self.PAGE_HEIGHT, 4),
+        }
 
     def _apply_layout(self, layout: str, num_panels: int) -> list[tuple[int, int, int, int]]:
         """Compute exact panel bounding boxes matching `num_panels` so panels are never dropped."""
@@ -425,6 +435,15 @@ class LayoutEngine:
             ]
 
         if num_panels == 3:
+            if layout == "3_reaction_strip":
+                available = usable_h - 2 * gp
+                first = round(available * 0.46)
+                strip = round(available * 0.18)
+                return [
+                    (x0, y0, usable_w, first),
+                    (x0, y0 + first + gp, usable_w, strip),
+                    (x0, y0 + first + strip + 2 * gp, usable_w, available - first - strip),
+                ]
             if layout in ("3_vertical", "3-vertical", "3-stack", "3_stack", "1x3"):
                 row_h = (usable_h - 2 * gp) // 3
                 return [
@@ -485,6 +504,23 @@ class LayoutEngine:
                 (x0 + w_bot_l + gp, y0 + h1 + h2 + 2 * gp, w_bot_r, h3),
             ]
 
+        if (num_panels, layout) in ((6, "6_panels"), (7, "7_panels")):
+            # Alternate the wide and narrow shots. The final tier can carry a quick third beat.
+            available = usable_h - 2 * gp
+            heights = [round(available * 0.30), round(available * 0.40)]
+            heights.append(available - sum(heights))
+            rows = [(0.36, 0.64), (0.66, 0.34), (0.30, 0.42, 0.28) if num_panels == 7 else (0.44, 0.56)]
+            boxes = []
+            y = y0
+            for height, widths in zip(heights, rows, strict=True):
+                x = x0
+                space = usable_w - (len(widths) - 1) * gp
+                for column, fraction in enumerate(widths):
+                    width = x0 + usable_w - x if column == len(widths) - 1 else round(space * fraction)
+                    boxes.append((x, y, width, height))
+                    x += width + gp
+                y += height + gp
+            return boxes
         if num_panels == 6:
             # 3 rows x 2 columns manga grid
             row_h = (usable_h - 2 * gp) // 3

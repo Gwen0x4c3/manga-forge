@@ -1,5 +1,5 @@
 import api from './api'
-import type { ComposedPage, Storyboard } from './project'
+import type { ComposedPage, NovelReferenceRole, Storyboard } from './project'
 
 export interface NovelParagraph {
     id: string
@@ -136,6 +136,35 @@ export interface NovelPlan {
     visual_profile?: NovelVisualProfile
 }
 
+export interface NovelPanelReference {
+    kind: 'asset' | 'style'
+    asset_id: string | null
+    image_id: string | null
+    style_reference_id: string | null
+    label: string
+    image_url: string | null
+    pending: boolean
+    role: NovelReferenceRole | null
+}
+
+export interface NovelPanelRenderPreview {
+    panel_id: string
+    prompt: string
+    negative_prompt: string | null
+    references: NovelPanelReference[]
+}
+
+export interface NovelRenderPreview {
+    pages?: { page_number: number; boxes: { panel_id: string; x_pct: number; y_pct: number; w_pct: number; h_pct: number }[] }[]
+    panels: NovelPanelRenderPreview[]
+    asset_options: {
+        asset_id: string
+        label: string
+        images: { image_id: string; label: string; image_url: string }[]
+    }[]
+    style_options: NovelStyleReference[]
+}
+
 const base = '/novels/series'
 const modelTimeout = { timeout: 300_000 }
 
@@ -179,6 +208,8 @@ export const novelService = {
         api.post<{ episode_id: string; output_language: string; storyboard: Storyboard; layout: { pages: ComposedPage[] } | null }>(
             `/novels/episodes/${episodeId}/lettering`, { language }, modelTimeout,
         ),
-    generate: (projectId: string, planId: string, index: number, render: boolean) =>
-        api.post<{ episode_id: string; run_id: string; status: string }>(`${base}/${projectId}/plans/${planId}/episodes/${index}/generate`, undefined, { params: { render } }),
+    renderPreview: (episodeId: string, storyboard: Storyboard) =>
+        api.post<NovelRenderPreview>(`/novels/episodes/${episodeId}/render-preview`, { storyboard }),
+    generate: (projectId: string, planId: string, index: number, render: boolean, storyboardMemoryId?: string) =>
+        api.post<{ episode_id: string; run_id: string; status: string }>(`${base}/${projectId}/plans/${planId}/episodes/${index}/generate`, undefined, { params: { render, storyboard_memory_id: storyboardMemoryId } }),
 }

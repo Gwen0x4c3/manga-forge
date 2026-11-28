@@ -83,9 +83,10 @@ class AdaptedPanel(Panel):
 
 class AdaptedPage(BaseModel):
     layout: Literal[
-        "splash", "2_vertical", "2_cinematic", "3_panels", "3_vertical", "2x2", "4_manga_dynamic", "5_panels"
+        "splash", "2_vertical", "2_cinematic", "3_panels", "3_vertical", "3_reaction_strip",
+        "2x2", "4_manga_dynamic", "5_panels", "6_panels", "7_panels"
     ]
-    panels: list[AdaptedPanel] = Field(min_length=1, max_length=5)
+    panels: list[AdaptedPanel] = Field(min_length=1, max_length=7)
 
     @model_validator(mode="after")
     def layout_count(self):
@@ -95,10 +96,34 @@ class AdaptedPage(BaseModel):
             "2_cinematic": 2,
             "3_panels": 3,
             "3_vertical": 3,
+            "3_reaction_strip": 3,
             "2x2": 4,
             "4_manga_dynamic": 4,
             "5_panels": 5,
+            "6_panels": 6,
+            "7_panels": 7,
         }
         if len(self.panels) != counts[self.layout]:
             raise ValueError("layout does not fit the panel count")
+        return self
+
+
+class PanelAssetReference(BaseModel):
+    asset_id: str = Field(min_length=1, max_length=80)
+    image_id: str | None = Field(default=None, min_length=1, max_length=80)
+    role: Literal["primary", "illustration", "identity"] | None = None
+
+
+class PanelRenderEdits(BaseModel):
+    novel_reference_assets: list[PanelAssetReference] | None = Field(default=None, max_length=8)
+    novel_style_reference_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] | None = Field(
+        default=None, max_length=3,
+    )
+
+    @model_validator(mode="after")
+    def unique_references(self):
+        asset_ids = [choice.asset_id for choice in self.novel_reference_assets or []]
+        style_ids = self.novel_style_reference_ids or []
+        if len(set(asset_ids)) != len(asset_ids) or len(set(style_ids)) != len(style_ids):
+            raise ValueError("同一分格的参考图不可重复")
         return self

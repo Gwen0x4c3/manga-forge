@@ -3,14 +3,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from app.database import Base
-from app.dependencies import get_db
-from app.models.asset import Asset
-from app.models.asset_image import AssetImage
-from app.models.project import Project
-from app.routers import assets
-from app.services import asset_service, generation_service, novel_render, render_agent, storage_service
-from app.services.novel_adaptation import add_named_characters
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -18,6 +10,17 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from test_novel_source import AsyncSessionAdapter
+
+from app.database import Base
+from app.dependencies import get_db
+from app.middleware.response_wrapper import ResponseWrapperMiddleware
+from app.models.asset import Asset
+from app.models.asset_image import AssetImage
+from app.models.novel import NovelChapter, NovelParagraph, NovelSeries, NovelVolume
+from app.models.project import Project
+from app.routers import assets, novel_adaptation
+from app.services import asset_service, generation_service, novel_render, render_agent, storage_service
+from app.services.novel_adaptation import add_named_characters
 
 
 def png(color):
@@ -75,6 +78,68 @@ def test_agent_upload_provenance_and_replace_primary(database):
         assert client.post(images_url, files={"file": ("fake.png", b"<html>not an image</html>")}).status_code == 400
         restored = client.post(f"{root}/asset-images/{first['id']}/set-primary")
         assert restored.json()["meta"]["manual_primary"]
+
+
+def test_curated_assets_in_new_plans_use_current_design_and_selected_source(database):
+    database.session.add_all(
+        [
+            Project(id="project", title="Example", language="en"),
+            NovelSeries(id="project", title="Example"),
+            NovelVolume(id="volume", series_id="project", number=1, title="Volume", source_hash="test"),
+            Asset(id="mira", project_id="project", type="character", name="Mira"),
+            NovelChapter(
+                id="chapter", volume_id="volume", number=1, title="Chapter", analysis_status="completed",
+                analysis={
+                    "findings": [{
+                        "asset_id": "mira", "name": "Mira", "kind": "character",
+                        "description": "Original profile", "paragraph_numbers": [1],
+                    }],
+                },
+            ),
+            NovelParagraph(chapter_id="chapter", number=1, text="Mira pulls on the blue coat."),
+            NovelParagraph(chapter_id="chapter", number=2, text="She buttons it and hurries outside."),
+        ]
+    )
+    database.session.commit()
+    app = FastAPI()
+    app.add_middleware(ResponseWrapperMiddleware)
+    app.include_router(assets.router, prefix="/api/v1/projects")
+    app.include_router(novel_adaptation.router, prefix="/api/v1/novels")
+    app.dependency_overrides[get_db] = lambda: database
+    plans = "/api/v1/novels/series/project/plans"
+    request = {"chapter_ids": ["chapter"], "episode_count": 1, "pages_per_episode": 1}
+    with TestClient(app) as client:
+        previous = client.post(plans, json=request).json()["data"]
+        assert previous["assets"][0]["description"] == "Original profile"
+        assert client.put(
+            "/api/v1/projects/assets/mira",
+            json={"name": "Lookout Mira", "description": "Braided hair", "tags": {"visual_tags": ["silver eyes"]}},
+        ).status_code == 200
+        coat = client.post(
+            "/api/v1/projects/project/assets",
+            json={
+                "type": "outfit", "name": "Scout coat", "description": "Blue with brass buttons",
+                "parent_asset_id": "mira",
+                "tags": {"novel_source_appearances": {"chapter": [2, 1, 2, 999, True], "another-chapter": [1]},
+                         "novel_lock_design": True},
+            },
+        ).json()["data"]
+        assert coat["parent_asset_id"] == "mira"
+        assert client.post(
+            "/api/v1/projects/project/assets",
+            json={"type": "item", "name": "Absent key", "tags": {"novel_source_appearances": {"chapter": [999]}}},
+        ).status_code == 201
+        revised = client.post(plans, json=request).json()["data"]
+        assert revised["id"] != previous["id"]
+        assert {a["id"] for a in revised["assets"]} == {"mira", coat["id"]}
+        mira, revised_coat = revised["assets"]
+        assert (mira["name"], mira["description"], mira["visual_tags"]) == (
+            "Lookout Mira", "Braided hair", ["silver eyes"],
+        )
+        assert mira["appearances"] == {"chapter": [1]}
+        assert revised_coat["locked"]
+        assert revised_coat["appearances"] == {"chapter": [1, 2]}
+        assert client.post(plans, json=request).json()["data"]["id"] == revised["id"]
 
 
 def test_project_characters_are_grounded_in_selected_source_paragraphs():

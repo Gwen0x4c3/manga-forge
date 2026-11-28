@@ -72,19 +72,24 @@ async def produce_with_db(db, run_id):
         plan = (await db.get(NovelAdaptation, run.params["plan_id"])).payload
         spec = plan["episodes"][run.params["index"]]
         language = VisualProfile.model_validate(plan.get("visual_profile") or {}).output_language
-        await build_storyboard(db, episode, run, spec, plan, language)
+        storyboard = run.params.get("storyboard_snapshot")
+        if storyboard is None:
+            storyboard = await build_storyboard(db, episode, run, spec, plan, language)
+            if run.params["render"]:
+                run.params = {**run.params, "storyboard_snapshot": storyboard}
+                await db.commit()
         if run.params["render"]:
             run.params = {**run.params, "phase": "render"}
             render = await stage_run(db, run, "render")
             if render.status != "succeeded":
                 await _render_episode_with_db(
-                    db, None, render.id, episode.id, None, None, "1024x1024"
+                    db, None, render.id, episode.id, None, None, "1024x1024", storyboard=storyboard
                 )
             run.params = {**run.params, "phase": "layout"}
             layout = await stage_run(db, run, "layout")
             if layout.status != "succeeded":
                 await _layout_episode_with_db(
-                    db, None, layout.id, episode.id, None, trigger_writeback=False
+                    db, None, layout.id, episode.id, None, trigger_writeback=False, storyboard=storyboard
                 )
         await generation_service.update_generation_run(db, run_id, "succeeded")
     except Exception as exc:

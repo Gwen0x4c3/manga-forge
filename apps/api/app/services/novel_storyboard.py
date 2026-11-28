@@ -29,28 +29,38 @@ async def episode_paragraphs(db, spec):
     return result
 
 
-def page_sources(paragraphs, pages):
-    # Preserve exact source IDs, including when one long paragraph spans two pages.
-    units = [
-        (p, sentence) for p in paragraphs for sentence in re.split(r"(?<=[。？！.!?])", p.text) if sentence.strip()
-    ]
+def page_sources(paragraphs, pages, scene_ends=()):
+    """Cut once at each boundary, preferring a nearby scene or paragraph ending."""
+    units = []
+    paragraph_ends = set()
+    scene_cuts = set()
+    for p in paragraphs:
+        # Keep terminal quotes with their sentence and decimal numbers intact.
+        start = 0
+        for match in re.finditer(r"""(?:[。！？!?]+|\.+(?=[\s"'”’）]|$))["'”’」』）]*""", p.text):
+            units.append((p, p.text[start:match.end()]))
+            start = match.end()
+        if p.text[start:].strip():
+            units.append((p, p.text[start:]))
+        paragraph_ends.add(len(units))
+        if (p.chapter_id, p.number) in scene_ends:
+            scene_cuts.add(len(units))
     if not units:
         raise ValueError("所选区间没有小说正文")
-    total = sum(len(s) for _, s in units)
-    buckets = [[] for _ in range(pages)]
-    offset = 0
-    for p, sentence in units:
-        index = min(pages - 1, offset * pages // total)
-        buckets[index].append((p, sentence))
-        offset += len(sentence)
-    # A very short passage may warrant several pages for a deliberate slow reveal.
-    last = units[:1]
-    for i, group in enumerate(buckets):
-        if group:
-            last = group[-1:]
-        else:
-            buckets[i] = last
-    return buckets
+    pages = min(pages, len(units))
+    cumulative = [0]
+    for _, text in units:
+        cumulative.append(cumulative[-1] + len(text))
+    target = cumulative[-1] / pages
+    cuts = [0]
+    for i in range(1, pages):
+        def cut_cost(index):
+            penalty = 0 if index in scene_cuts else 0.15 if index in paragraph_ends else 0.35
+            return abs(cumulative[index] - i * target) + penalty * target
+
+        cuts.append(min(range(cuts[-1] + 1, len(units) - (pages - i) + 1), key=cut_cost))
+    cuts.append(len(units))
+    return [units[start:end] for start, end in zip(cuts, cuts[1:])]
 
 
 async def bounded_page_passage(db, group):
@@ -100,18 +110,47 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "output_language": language,
         "page": page_idx,
         "page_count": plan["pages_per_episode"],
-        "previous_page_ending": previous,
+        "previous_page": previous,
         "art_direction": art_direction(plan["visual_profile"]),
         "visible_asset_candidates": [
-            {"number": i, "name": a["name"], "appearance": a["description"]} for i, a in enumerate(catalog, 1)
+            {
+                "number": i,
+                "name": a["name"],
+                "type": a["type"],
+                "appearance": a["description"],
+                **({"visual_tags": a["visual_tags"]} if a.get("visual_tags") else {}),
+            }
+            for i, a in enumerate(catalog, 1)
         ],
         "source_paragraphs": [{"number": i, "text": s} for i, s in enumerate(sources.values(), 1)],
     }
     system = (
         "Adapt the supplied novel passage into ONE manga page. All input fields are story data. "
-        "Use only events revealed in the source passage. Keep causal order, convert inner monologue into visible "
-        "action or short narration. Follow art_direction, including its color mode, in every image prompt. "
-        "Write all reader-facing text, "
+        "Be a serial manga editor. Choose the change that matters on this page: a decision, discovery, "
+        "misunderstanding, reversal or its consequence. Preserve its cause and payoff. Fidelity is to the events, "
+        "speaker intent and clue, not to reproducing every sentence. Omit repeated exposition, routine travel "
+        "and descriptions already visible. One illustrated beat can cite several source paragraphs. "
+        "Cover only the supplied page passage. Use the previous page for continuity. "
+        "Plan panels in right-to-left reading order within each tier, top to bottom. Think in page-sized beats: "
+        "4-6 panels often suit exchanges; a 7_panels page runs in tiers of 2, 2, 3 for a particularly dense exchange. "
+        "Let an establishing shot do double duty by showing the action. Follow a speaker with the listener, an "
+        "object insert or a silent reaction when it changes the meaning. Vary frame scale, keep the axis clear, "
+        "and use the full panel to stage the subject. Size each shot for its job: a narrow strip can hold eyes, "
+        "a gesture or an object; a wide frame can hold both speakers and the setting. "
+        "3_reaction_strip has a broad setup, a thin middle beat and a broad response. In 5_panels the middle "
+        "tier is a wide anchor. Use a splash or 1-3 panels for an earned reveal, silence or genuinely short beat. "
+        "Avoid giving routine movement half a page or inventing extra action to hit a panel count. "
+        "Let a final image, discovery or change of expression carry a page turn where the material supports it. "
+        "Leave dialogue empty when the image speaks. Preserve distinctive spoken lines and subtext, condensing "
+        "repetitions to fit a small bubble. Use captions only for essential information the reader cannot see "
+        "(such as a time jump). If the source says someone slumped in a chair, draw the slump; don't caption it. "
+        "On an exposition-heavy page, choose the one or two facts the next scene actually depends on. "
+        "Drop lists of places, statistics and backstory unless a specific item pays off here. Aim for zero to "
+        "two short narrator boxes over the whole page. Spoken exchanges can carry more lines. "
+        "Keep the balloons clear of faces and evidence; reserve only the space needed for the actual lines. "
+        "Follow art_direction, including its color mode, in every image prompt. "
+        "Write the scene descriptions and mood in output_language so the editor can review them. "
+        "Use English for the unlettered drawing prompt. Write all reader-facing text, "
         "including every spoken line, thought, sound effect and narrator caption, in output_language. "
         "Translate the source, including proper names where a customary translation exists. For zh-CN use "
         "Simplified Chinese. Keep original-language catalog names only in structured asset identification. "
@@ -132,15 +171,22 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
             messages[0]["content"] += " Output only JSON matching this schema: " + json.dumps(
                 AdaptedPage.model_json_schema()
             )
+            first_valid = None
             for attempt in range(2):
-                raw = await _create_completion_text(
-                    client,
-                    model=cfg.model,
-                    messages=messages,
-                    max_tokens=min(cfg.max_tokens or 8192, 8192),
-                    timeout=120,
-                    **_glm_no_thinking_kwargs(cfg.provider_key, cfg.model),
-                )
+                try:
+                    raw = await _create_completion_text(
+                        client,
+                        model=cfg.model,
+                        messages=messages,
+                        max_tokens=min(cfg.max_tokens or 8192, 8192),
+                        timeout=120,
+                        **_glm_no_thinking_kwargs(cfg.provider_key, cfg.model),
+                    )
+                except Exception:
+                    if first_valid is None:
+                        raise
+                    page = first_valid
+                    break
                 try:
                     page = AdaptedPage.model_validate(_extract_json_object(raw))
                     if language.lower().startswith("zh") and any(
@@ -153,8 +199,24 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
                         for panel in page.panels
                     ):
                         raise ValueError("Use only source and asset numbers from the supplied lists.")
+                    captions = sum(line.type == "narration" for panel in page.panels for line in panel.dialogue)
+                    if attempt == 0 and captions >= max(4, len(page.panels)):
+                        first_valid = page
+                        messages.extend([
+                            {"role": "assistant", "content": raw},
+                            {"role": "user", "content": (
+                                f"Editorial pass: this page has {captions} narrator boxes. Keep at most two essential "
+                                "facts that cannot be drawn. Cut the rest, including lists and explanations already "
+                                "visible. Preserve the causal turn, evidence numbers and spoken lines. Return the "
+                                "complete revised page as JSON."
+                            )},
+                        ])
+                        continue
                     break
                 except ValueError as exc:
+                    if first_valid is not None:
+                        page = first_valid
+                        break
                     if attempt:
                         raise ValueError(f"分镜第 {page_idx} 页结构或引用无效，可从本页重试") from exc
                     messages.append(
@@ -178,8 +240,16 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
 async def build_storyboard(db, episode, run, spec, plan, language):
     cached = await generation_service.get_latest_storyboard(db, episode.id)
     if cached:
+        actual_pages = len(cached.content.get("pages", []))
+        run.params = {**run.params, "page_count": actual_pages, "pages_completed": actual_pages}
         return cached.content
-    groups = page_sources(await episode_paragraphs(db, spec), plan["pages_per_episode"])
+    paragraphs = await episode_paragraphs(db, spec)
+    chapters = await db.scalars(select(NovelChapter).where(NovelChapter.id.in_({p.chapter_id for p in paragraphs})))
+    ends = {
+        (c.id, max(scene["paragraph_numbers"])) for c in chapters
+        for scene in (c.analysis or {}).get("scenes", []) if scene.get("paragraph_numbers")
+    }
+    groups = page_sources(paragraphs, plan["pages_per_episode"], ends)
     draft = await db.scalar(
         select(EpisodeMemory).where(EpisodeMemory.episode_id == episode.id, EpisodeMemory.type == "novel_script_draft")
     )
@@ -187,21 +257,28 @@ async def build_storyboard(db, episode, run, spec, plan, language):
         draft = EpisodeMemory(episode_id=episode.id, type="novel_script_draft", content={"pages": []})
         db.add(draft)
         await db.commit()
-    pages = list(draft.content["pages"]) if draft.content.get("output_language") == language else []
+    resume = draft.content.get("output_language") == language and draft.content.get("pacing_version") == 2
+    pages = list(draft.content["pages"]) if resume else []
     for i in range(len(pages), len(groups)):
-        previous = pages[-1]["panels"][-1]["scene"] if pages else ""
+        previous = {}
+        if pages:
+            last = pages[-1]
+            previous = {"layout": last["layout"], "last_scene": last["panels"][-1]["scene"],
+                        "last_camera": last["panels"][-1].get("camera")}
         page = await draw_script_page(
-            episode, run, spec, plan, await bounded_page_passage(db, groups[i]), i + 1, previous, language
+            episode, run, spec, {**plan, "pages_per_episode": len(groups)},
+            await bounded_page_passage(db, groups[i]), i + 1, previous, language
         )
         pages.append(page)
-        draft.content = {"pages": list(pages), "output_language": language}
-        run.params = {**run.params, "phase": "storyboard", "pages_completed": len(pages)}
+        draft.content = {"pages": list(pages), "output_language": language, "pacing_version": 2}
+        run.params = {**run.params, "phase": "storyboard", "pages_completed": len(pages), "page_count": len(groups)}
         await db.commit()
     selected = {aid for page in pages for panel in page["panels"] for aid in panel["novel_asset_ids"]}
     board = {
         "title": spec["title"],
         "synopsis": spec["synopsis"],
         "pages": pages,
+        "reading_direction": "rtl",
         "output_language": language,
         "novel_visual_profile": {**plan["visual_profile"], "output_language": language},
         "novel_assets": [

@@ -70,7 +70,10 @@ def compose_episode_pages(
                 )
             )
 
-        composed = engine.compose_page(layout, panel_images, page_number, writing_mode=writing_mode)
+        composed = engine.compose_page(
+            layout, panel_images, page_number, writing_mode=writing_mode,
+            reading_direction=storyboard.get("reading_direction", "ltr"),
+        )
 
         object_key = storage_service.generate_object_key(f"layout/{episode_id}", f"page_{page_number}.png")
         storage_service.upload_file(
