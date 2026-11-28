@@ -28,12 +28,22 @@ def _attach_preview_fields(asset: Asset) -> Asset:
     if imgs:
         best = min(
             imgs,
-            key=lambda i: _PREVIEW_PRIORITY.index(i.kind) if i.kind in _PREVIEW_PRIORITY else 99,
+            key=asset_image_priority,
         )
         asset.preview_image_path = best.image_path  # type: ignore[attr-defined]
     else:
         asset.preview_image_path = None  # type: ignore[attr-defined]
     return asset
+
+
+def asset_image_priority(image: AssetImage) -> tuple[int, int, int, float]:
+    meta = image.meta or {}
+    return (
+        0 if meta.get("manual_primary") else 1,
+        0 if meta.get("is_primary") else 1,
+        _PREVIEW_PRIORITY.index(image.kind) if image.kind in _PREVIEW_PRIORITY else 99,
+        -float(meta.get("portrait_score") or 0.0),
+    )
 
 
 def _cosine_similarity(a: list[float], b: list[float]) -> float:
@@ -57,13 +67,20 @@ def _build_asset_text(asset: Asset) -> str:
 
 
 async def list_assets(
-    db: AsyncSession, project_id: str, asset_type: str | None = None, page: int = 1, page_size: int = 50
+    db: AsyncSession, project_id: str, asset_type: str | None = None, page: int = 1, page_size: int = 50,
+    missing_reference: bool = False,
 ):
     query = select(Asset).options(selectinload(Asset.images)).where(Asset.project_id == project_id)
     count_query = select(func.count()).select_from(Asset).where(Asset.project_id == project_id)
     if asset_type:
         query = query.where(Asset.type == asset_type)
         count_query = count_query.where(Asset.type == asset_type)
+    if missing_reference:
+        has_reference = select(AssetImage.id).where(
+            AssetImage.asset_id == Asset.id, AssetImage.kind.in_(("reference", "turnaround"))
+        ).exists()
+        query = query.where(~has_reference)
+        count_query = count_query.where(~has_reference)
     total = (await db.execute(count_query)).scalar() or 0
     query = query.order_by(Asset.updated_at.desc()).offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(query)
@@ -332,21 +349,25 @@ async def list_asset_images(db: AsyncSession, asset_id: str) -> list[AssetImage]
         AssetImage.active().where(AssetImage.asset_id == asset_id).order_by(AssetImage.created_at.asc())
     )
     items = list(result.scalars().all())
-    priority = ("reference", "turnaround", "thumbnail", "lora_dataset")
-    items.sort(
-        key=lambda im: (
-            0 if (im.meta or {}).get("is_primary") else 1,
-            priority.index(im.kind) if im.kind in priority else 99,
-            -float((im.meta or {}).get("portrait_score") or 0.0),
-        )
-    )
+    items.sort(key=asset_image_priority)
     return items
 
 
-async def set_primary_asset_image(db: AsyncSession, image: AssetImage) -> AssetImage:
+async def _mark_primary_asset_image(db: AsyncSession, image: AssetImage, *, new: bool = False) -> None:
+    await db.scalar(select(Asset.id).where(Asset.id == image.asset_id).with_for_update())
+    if new:
+        db.add(image)
+        await db.flush()
     siblings = list(
-        (await db.execute(select(AssetImage).where(AssetImage.asset_id == image.asset_id))).scalars().all()
+        (await db.scalars(
+            AssetImage.active()
+            .where(AssetImage.asset_id == image.asset_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )).all()
     )
+    if not any(sib.id == image.id for sib in siblings):
+        raise ValueError("参考图已删除或归档")
     for sib in siblings:
         meta = dict(sib.meta or {})
         if sib.id == image.id:
@@ -359,6 +380,10 @@ async def set_primary_asset_image(db: AsyncSession, image: AssetImage) -> AssetI
             meta["is_primary"] = False
             meta["manual_primary"] = False
         sib.meta = meta
+
+
+async def set_primary_asset_image(db: AsyncSession, image: AssetImage) -> AssetImage:
+    await _mark_primary_asset_image(db, image)
     await db.commit()
     await db.refresh(image)
     return image
@@ -370,13 +395,29 @@ async def upload_asset_image(
     data: bytes,
     filename: str,
     kind: str = "reference",
-    content_type: str = "image/png",
+    source_url: str | None = None,
+    source_note: str | None = None,
+    set_primary: bool = False,
 ) -> AssetImage:
+    from io import BytesIO
+
+    from PIL import Image, UnidentifiedImageError
+
     from app.config import settings
     from app.services import storage_service
 
     if kind not in ASSET_IMAGE_KINDS:
         raise ValueError(f"kind must be one of {ASSET_IMAGE_KINDS}")
+    if set_primary and kind != "reference":
+        raise ValueError("只有标准设定图可在上传时设为主图")
+    try:
+        with Image.open(BytesIO(data)) as uploaded:
+            content_type = Image.MIME.get(uploaded.format or "", "")
+            if content_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
+                raise ValueError("请上传 PNG、JPEG、WebP 或 GIF 图片")
+            uploaded.verify()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError) as exc:
+        raise ValueError("无法读取该图片") from exc
     object_key = storage_service.generate_object_key(f"assets/{asset.id}", filename)
     storage_service.upload_file(settings.MINIO_BUCKET, object_key, data, content_type=content_type)
     image = AssetImage(
@@ -384,9 +425,24 @@ async def upload_asset_image(
         asset_id=asset.id,
         kind=kind,
         image_path=object_key,
+        meta={
+            "source_mime_type": content_type,
+            **({"source_url": source_url} if source_url else {}),
+            **({"source_note": source_note} if source_note else {}),
+        },
     )
-    db.add(image)
-    await db.commit()
+    try:
+        if set_primary:
+            await _mark_primary_asset_image(db, image, new=True)
+        else:
+            db.add(image)
+        await db.commit()
+    except Exception:
+        try:
+            storage_service.get_minio_client().remove_object(settings.MINIO_BUCKET, object_key)
+        except Exception:
+            pass
+        raise
     await db.refresh(image)
     return image
 

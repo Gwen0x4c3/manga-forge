@@ -15,7 +15,7 @@ from app.models.asset_image import AssetImage
 from app.models.generated_image import GeneratedImage
 from app.models.pit import Pit
 from app.models.project import Project
-from app.services import generation_service, memory_service, storage_service
+from app.services import asset_service, generation_service, memory_service, storage_service
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +26,6 @@ logger = logging.getLogger(__name__)
 
 MAX_AGENT_STEPS = 40
 MAX_REFERENCES_PER_PANEL = 8
-_REF_KIND_PRIORITY = ("reference", "turnaround", "thumbnail", "lora_dataset")
 
 RENDER_AGENT_SYSTEM_PROMPT = """You are the rendering director agent of a manga continuation pipeline. \
 You turn an approved storyboard into visually consistent manga panel illustrations.
@@ -420,11 +419,7 @@ class RenderAgent:
 
     async def _tool_asset_references(self, asset_id: str) -> dict:
         async with self._db_lock:
-            rows = (
-                (await self.db.execute(AssetImage.active().where(AssetImage.asset_id == asset_id).limit(20)))
-                .scalars()
-                .all()
-            )
+            rows = (await asset_service.list_asset_images(self.db, asset_id))[:20]
         return {
             "asset_id": asset_id,
             "references": [{"image_id": r.id, "kind": r.kind, "object_key": r.image_path} for r in rows],
@@ -546,15 +541,16 @@ class RenderAgent:
                 context["style_tags"].extend((asset.tags or {}).get("visual_tags", []))
 
             images = list(asset_images_map.get(asset.id, []))
-            images.sort(key=lambda img: _REF_KIND_PRIORITY.index(img.kind) if img.kind in _REF_KIND_PRIORITY else 99)
-            max_per_asset = 1 if asset.type == "style" else 2
+            images.sort(key=asset_service.asset_image_priority)
+            has_manual_primary = images and (images[0].meta or {}).get("manual_primary")
+            max_per_asset = 1 if asset.type == "style" or has_manual_primary else 2
             for img in images[:max_per_asset]:
                 if len(reference_images) >= MAX_REFERENCES_PER_PANEL:
                     break
                 data = storage_service.get_object_bytes(settings.MINIO_BUCKET, img.image_path)
                 if data:
                     lower_p = img.image_path.lower()
-                    mime = (
+                    mime = (img.meta or {}).get("source_mime_type") or (
                         "image/png"
                         if lower_p.endswith(".png")
                         else ("image/webp" if lower_p.endswith(".webp") else "image/jpeg")

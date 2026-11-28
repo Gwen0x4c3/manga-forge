@@ -89,9 +89,22 @@ export interface NovelVisualProfile {
     color_mode: 'monochrome' | 'limited' | 'color'
     image_backend: '' | 'codex_imagegen'
     output_language: string
+    style_preset: 'anime_cel' | 'anime_key_visual' | 'custom'
     style: string
+    style_reference_ids: string[]
     cast_notes: string
     tags: string[]
+}
+
+export interface NovelStyleReference {
+    id: string
+    filename: string
+    image_url: string
+    source: 'book' | 'upload'
+}
+
+export interface NovelStyleAnalysis extends Pick<NovelVisualProfile, 'style_preset' | 'style' | 'tags' | 'color_mode'> {
+    reference_ids: string[]
 }
 
 export interface NovelSourceRange {
@@ -146,6 +159,14 @@ export const novelService = {
     visual: (projectId: string) => api.get<NovelVisualProfile>(`${base}/${projectId}/visual-profile`),
     saveVisual: (projectId: string, profile: NovelVisualProfile) =>
         api.put<NovelVisualProfile>(`${base}/${projectId}/visual-profile`, profile),
+    styleReferences: (projectId: string) => api.get<NovelStyleReference[]>(`${base}/${projectId}/style-references`),
+    uploadStyleReference: (projectId: string, file: File) => {
+        const body = new FormData()
+        body.set('file', file)
+        return api.post<NovelStyleReference>(`${base}/${projectId}/style-references`, body)
+    },
+    analyzeStyle: (projectId: string, referenceIds: string[]) =>
+        api.post<NovelStyleAnalysis>(`${base}/${projectId}/style-analysis`, { reference_ids: referenceIds }, modelTimeout),
     plans: (projectId: string) => api.get<NovelPlan[]>(`${base}/${projectId}/plans`),
     plan: (projectId: string, body: { chapter_ids: string[]; episode_count: number; pages_per_episode: number }) =>
         api.post<NovelPlan>(`${base}/${projectId}/plans`, body, modelTimeout),

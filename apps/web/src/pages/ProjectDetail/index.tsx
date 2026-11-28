@@ -181,6 +181,7 @@ export default function ProjectDetail() {
     const [imageAsset, setImageAsset] = useState<Asset | null>(null)
     const [uploadImageKind, setUploadImageKind] = useState<string>('reference')
     const fileInputRef = useRef<HTMLInputElement>(null)
+    const uploadAsPrimary = useRef(false)
     const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([])
     const [showAssetMerge, setShowAssetMerge] = useState(false)
 
@@ -313,11 +314,13 @@ export default function ProjectDetail() {
     }, [episodes])
 
     const uploadImageMutation = useMutation({
-        mutationFn: (file: File) => assetImageService.upload(imageAsset!.id, file, uploadImageKind),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['asset-images', imageAsset?.id] })
+        mutationFn: ({ assetId, file, kind, primary }: { assetId: string; file: File; kind: string; primary: boolean }) =>
+            assetImageService.upload(assetId, file, kind, primary),
+        onSuccess: (image, { primary }) => {
+            queryClient.invalidateQueries({ queryKey: ['asset-images', image.asset_id] })
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
-            Toast.success('参考图已上传')
+            queryClient.invalidateQueries({ queryKey: ['story-graph', projectId] })
+            Toast.success(primary ? '已上传并设为主图' : '参考图已上传')
         },
         onError: () => {},
     })
@@ -334,11 +337,11 @@ export default function ProjectDetail() {
 
     const setPrimaryImageMutation = useMutation({
         mutationFn: (imageId: string) => assetImageService.setPrimary(imageId),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['asset-images', imageAsset?.id] })
+        onSuccess: (image) => {
+            queryClient.invalidateQueries({ queryKey: ['asset-images', image.asset_id] })
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
             queryClient.invalidateQueries({ queryKey: ['story-graph', projectId] })
-            Toast.success('已设为主头像（图谱与后续识图将优先使用）')
+            Toast.success('已设为主图，后续出图将优先使用')
         },
         onError: () => {},
     })
@@ -539,14 +542,17 @@ export default function ProjectDetail() {
                 .filter(Boolean)
             return assetService.create(projectId!, {
                 type: data.type,
-                name: data.name,
+                name: data.name.trim(),
                 description: data.description,
                 tags: vtags.length ? { visual_tags: vtags } : undefined,
             })
         },
-        onSuccess: () => {
+        onSuccess: (asset) => {
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
+            queryClient.invalidateQueries({ queryKey: ['story-graph', projectId] })
             setShowCreateAsset(false)
+            setUploadImageKind('reference')
+            setImageAsset(asset)
             Toast.success('视觉资产已创建')
         },
         onError: () => {},
@@ -2247,7 +2253,7 @@ export default function ProjectDetail() {
             >
                 <div className="flex flex-wrap items-center gap-3 mb-4">
                     <Select value={uploadImageKind} onChange={(v) => setUploadImageKind(String(v))} style={{ width: 170 }}>
-                        <Select.Option value="reference">标准设定图 (优先)</Select.Option>
+                        <Select.Option value="reference">标准设定图</Select.Option>
                         <Select.Option value="turnaround">多视角三视图</Select.Option>
                         <Select.Option value="thumbnail">漫画原画截框</Select.Option>
                         <Select.Option value="lora_dataset">训练集素材</Select.Option>
@@ -2255,11 +2261,17 @@ export default function ProjectDetail() {
                     <input
                         ref={fileInputRef}
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
                         hidden
                         onChange={(e) => {
-                            const f = e.target.files?.[0]
-                            if (f) uploadImageMutation.mutate(f)
+                            const file = e.target.files?.[0]
+                            const primary = uploadAsPrimary.current
+                            if (file && imageAsset) uploadImageMutation.mutate({
+                                assetId: imageAsset.id,
+                                file,
+                                kind: primary ? 'reference' : uploadImageKind,
+                                primary,
+                            })
                             e.target.value = ''
                         }}
                     />
@@ -2267,11 +2279,23 @@ export default function ProjectDetail() {
                         icon={<IconPlus />}
                         theme="solid"
                         loading={uploadImageMutation.isPending}
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() => {
+                            uploadAsPrimary.current = false
+                            fileInputRef.current?.click()
+                        }}
                     >
-                        上传高清参考图
+                        上传参考图
                     </Button>
-                    <span className="text-xs text-[var(--text-muted)]">同时用于多模态人脸匹配与生图角色一致性锚定</span>
+                    <Button
+                        loading={uploadImageMutation.isPending}
+                        onClick={() => {
+                            uploadAsPrimary.current = true
+                            fileInputRef.current?.click()
+                        }}
+                    >
+                        上传并设为主图
+                    </Button>
+                    <span className="text-xs text-[var(--text-muted)]">更换主图会保留旧参考图，之后出图优先使用新主图。</span>
                 </div>
 
                 {assetImagesLoading ? (
@@ -2280,9 +2304,12 @@ export default function ProjectDetail() {
                     <Empty description="暂无参考图，可上传角色立绘或漫画截图" />
                 ) : (
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                        {(assetImagesData?.items || []).map((img, idx) => {
-                            const isPrimary = Boolean((img.meta as Record<string, unknown> | undefined)?.is_primary) || (idx === 0 && img.kind === 'reference')
-                            const score = (img.meta as Record<string, unknown> | undefined)?.portrait_score
+                        {(assetImagesData?.items || []).map((img) => {
+                            const isPrimary = Boolean(img.meta?.manual_primary)
+                            const isAutomaticPrimary = !isPrimary && Boolean(img.meta?.is_primary)
+                            const score = img.meta?.portrait_score
+                            const sourceNote = typeof img.meta?.source_note === 'string' ? img.meta.source_note : ''
+                            const sourceUrl = typeof img.meta?.source_url === 'string' ? img.meta.source_url : ''
                             return (
                                 <div
                                     key={img.id}
@@ -2300,12 +2327,14 @@ export default function ProjectDetail() {
                                         <div className="flex items-center gap-1.5 shrink-0">
                                             <Tag size="small" color={isPrimary ? 'red' : img.kind === 'reference' ? 'indigo' : 'grey'}>
                                                 {isPrimary
-                                                    ? '主头像'
-                                                    : img.kind === 'reference'
-                                                      ? '设定图'
-                                                      : img.kind === 'turnaround'
-                                                        ? '三视图'
-                                                        : '候选图'}
+                                                    ? '主图'
+                                                    : isAutomaticPrimary
+                                                      ? '自动主图'
+                                                      : img.kind === 'reference'
+                                                        ? '设定图'
+                                                        : img.kind === 'turnaround'
+                                                          ? '三视图'
+                                                          : '候选图'}
                                             </Tag>
                                             {typeof score === 'number' && score > 0 && (
                                                 <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap">
@@ -2334,6 +2363,22 @@ export default function ProjectDetail() {
                                             />
                                         </div>
                                     </div>
+                                    {(sourceNote || sourceUrl) && (
+                                        <div className="space-y-0.5 text-xs text-[var(--text-muted)]">
+                                            {sourceNote && <div className="truncate" title={sourceNote}>{sourceNote}</div>}
+                                            {/^https?:\/\//i.test(sourceUrl) && (
+                                                <a
+                                                    className="block truncate text-[var(--accent)]"
+                                                    href={sourceUrl}
+                                                    rel="noreferrer"
+                                                    target="_blank"
+                                                    title={sourceUrl}
+                                                >
+                                                    查看来源
+                                                </a>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             )
                         })}

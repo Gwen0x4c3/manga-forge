@@ -17,6 +17,7 @@ const OP_LABELS: Record<string, string> = {
     novel_storyboard: '小说改编分镜',
     novel_design: '小说资产定稿',
     recognize_novel_illustration: '原著插图识别',
+    analyze_novel_style: '小说画风识别',
     novel_lettering: '漫画成稿换字',
     script: '分镜剧本生成',
     script_retry: '分镜审校重写',

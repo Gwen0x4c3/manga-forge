@@ -1,0 +1,157 @@
+import io
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from app.database import Base
+from app.dependencies import get_db
+from app.models.asset import Asset
+from app.models.asset_image import AssetImage
+from app.models.project import Project
+from app.routers import assets
+from app.services import asset_service, generation_service, novel_render, render_agent, storage_service
+from app.services.novel_adaptation import add_named_characters
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+from test_novel_source import AsyncSessionAdapter
+
+
+def png(color):
+    buffer = io.BytesIO()
+    Image.new("RGB", (16, 16), color).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def database(monkeypatch):
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    objects = {}
+    monkeypatch.setattr(storage_service, "upload_file", lambda _, key, data, *a, **kw: objects.update({key: data}))
+    monkeypatch.setattr(storage_service, "get_object_bytes", lambda _, key: objects.get(key))
+    with Session(engine, expire_on_commit=False) as session:
+        yield AsyncSessionAdapter(session)
+    engine.dispose()
+
+
+def test_agent_upload_provenance_and_replace_primary(database):
+    database.session.add(Project(id="project", title="Example", language="en"))
+    database.session.commit()
+    app = FastAPI()
+    app.include_router(assets.router, prefix="/api/v1/projects")
+    app.dependency_overrides[get_db] = lambda: database
+    with TestClient(app) as client:
+        root = "/api/v1/projects"
+        created = client.post(f"{root}/project/assets", json={"type": "character", "name": "Mira"})
+        assert created.status_code == 201
+        asset_id = created.json()["id"]
+        images_url = f"{root}/assets/{asset_id}/images"
+        missing_url = f"{root}/project/assets?type=character&missing_reference=true"
+        thumbnail = client.post(images_url, data={"kind": "thumbnail"}, files={"file": ("face.png", png("grey"))})
+        assert thumbnail.status_code == 201
+        assert client.get(missing_url).json()["total"] == 1
+        response = client.post(
+            images_url,
+            data={"set_primary": "true", "source_url": "https://example.org/character", "source_note": "Sheet"},
+            files={"file": ("a.png", png("red"))},
+        )
+        assert response.status_code == 201
+        first = response.json()
+        assert first["meta"]["source_url"] == "https://example.org/character"
+        assert first["meta"]["source_note"] == "Sheet"
+        assert first["meta"]["manual_primary"]
+        assert client.get(missing_url).json()["total"] == 0
+        second = client.post(
+            images_url, data={"set_primary": "true"}, files={"file": ("b.png", png("blue"))}
+        ).json()
+        items = client.get(images_url).json()["items"]
+        assert [item["id"] for item in items] == [second["id"], first["id"], thumbnail.json()["id"]]
+        assert items[0]["meta"]["manual_primary"] and not items[1]["meta"]["manual_primary"]
+        assert client.get(f"{root}/assets/{asset_id}").json()["preview_image_path"] == second["image_path"]
+        assert client.post(images_url, files={"file": ("fake.png", b"<html>not an image</html>")}).status_code == 400
+        restored = client.post(f"{root}/asset-images/{first['id']}/set-primary")
+        assert restored.json()["meta"]["manual_primary"]
+
+
+def test_project_characters_are_grounded_in_selected_source_paragraphs():
+    selected = {}
+    characters = [
+        Asset(id="mira", name="Mira", description="Blue coat"),
+        Asset(id="mir", name="Mir"),
+        Asset(id="luna", name="露娜"),
+    ]
+    paragraphs = [
+        SimpleNamespace(chapter_id="chapter", number=1, text="MIRA opens the door."),
+        SimpleNamespace(chapter_id="chapter", number=2, text="她看见露娜开门。"),
+    ]
+    add_named_characters(selected, characters, paragraphs)
+    assert list(selected) == ["mira", "luna"]
+    assert selected["mira"]["description"] == "Blue coat"
+    assert selected["mira"]["appearances"] == {"chapter": [1]}
+    assert selected["luna"]["appearances"] == {"chapter": [2]}
+
+
+@pytest.mark.asyncio
+async def test_manual_primary_overrides_book_illustration_and_invalidates_panel_resume(database, monkeypatch):
+    episode = SimpleNamespace(project_id="project", id="episode")
+    character = Asset(id="mira", project_id="project", type="character", name="Mira")
+    illustration = AssetImage(
+        asset_id="mira", kind="reference", image_path="book.png", meta={"source": "novel_illustration"}
+    )
+    database.add_all([Project(id="project", title="Example", language="en"), character, illustration])
+    await database.commit()
+    first = await asset_service.upload_asset_image(database, character, png("red"), "red.png", set_primary=True)
+    board = {
+        "novel_assets": [{"id": "mira", "name": "Mira", "type": "character", "description": "", "locked": False}],
+        "novel_visual_profile": {},
+    }
+    panels = [{"panel_id": "1-1", "prompt": "Mira opens the door", "novel_asset_ids": ["mira"]}]
+    backend = SimpleNamespace(generate=AsyncMock(return_value=SimpleNamespace(image_data=b"art", meta={})))
+    agent = SimpleNamespace(
+        backend=backend, db=database, episode=episode, run_id="run", image_backend_name="test",
+        image_model="test", panel_sizes={}, size=(1024, 1024), rendered={}, _compute_panel_sizes=Mock(),
+    )
+    receipts = []
+
+    async def save_image(*args, **kwargs):
+        receipt = SimpleNamespace(**kwargs)
+        receipts[:] = [receipt]
+        return receipt
+
+    monkeypatch.setattr(
+        novel_render, "resolve_role_config", lambda _: SimpleNamespace(provider_key="test", model="test")
+    )
+    monkeypatch.setattr(generation_service, "save_generated_image", save_image)
+    monkeypatch.setattr(generation_service, "get_generated_images", AsyncMock(return_value=receipts))
+    await novel_render.render_novel_panels(agent, board, panels)
+    assert receipts[0].meta["reference_image_ids"] == [first.id]
+    assert receipts[0].meta["source_illustration_image_ids"] == []
+    first_signature = receipts[0].meta["novel_signature"]
+    await novel_render.render_novel_panels(agent, board, panels, resume=True)
+    assert backend.generate.await_count == 1
+    second = await asset_service.upload_asset_image(database, character, png("blue"), "blue.png", set_primary=True)
+    await novel_render.render_novel_panels(agent, board, panels, resume=True)
+    assert backend.generate.await_count == 2
+    assert receipts[0].meta["reference_image_ids"] == [second.id]
+    assert receipts[0].meta["novel_signature"] != first_signature
+
+
+@pytest.mark.asyncio
+async def test_comic_render_uses_replacement_for_cast_reference(database, monkeypatch):
+    episode = SimpleNamespace(project_id="project", id="episode", number=1)
+    character = Asset(id="mira", project_id="project", type="character", name="Mira")
+    database.add_all([Project(id="project", title="Example", language="en"), character])
+    await database.commit()
+    await asset_service.upload_asset_image(database, character, png("red"), "red.png", set_primary=True)
+    current_bytes = png("blue")
+    await asset_service.upload_asset_image(database, character, current_bytes, "blue.png", set_primary=True)
+    backend = SimpleNamespace(generate=AsyncMock(return_value=SimpleNamespace(image_data=b"art", meta={}, seed=None)))
+    monkeypatch.setattr(render_agent, "get_image_backend", lambda **kw: backend)
+    monkeypatch.setattr(generation_service, "save_generated_image", AsyncMock())
+    agent = render_agent.RenderAgent(database, episode, "run", "test", "test", "1024x1024")
+    assert await agent._generate_panel("1-1", "Mira opens the door", reference_asset_ids=["mira"])
+    assert backend.generate.await_args.kwargs["reference_images"] == [(current_bytes, "image/png")]

@@ -273,6 +273,7 @@ def test_migration_bootstraps_or_adopts_existing_schema(initialized):
     revision = Path(__file__).parents[1] / "alembic" / "versions" / "20261129_novel_workspace.py"
     migration = run_path(str(revision))
     illustrations = run_path(str(revision.with_name("20261129_novel_illustrations.py")))
+    style_references = run_path(str(revision.with_name("20261129_novel_style_refs.py")))
     engine = create_engine("sqlite://")
     if initialized:
         Base.metadata.create_all(engine)
@@ -283,6 +284,7 @@ def test_migration_bootstraps_or_adopts_existing_schema(initialized):
         with Operations.context(MigrationContext.configure(conn)):
             migration["upgrade"]()
             illustrations["upgrade"]()
+            style_references["upgrade"]()
         schema = inspect(conn)
         assert set(schema.get_table_names()) >= set(Base.metadata.tables)
         assert [index["name"] for index in schema.get_indexes("novel_adaptations")] == [

@@ -21,6 +21,7 @@ from app.routers import (
     novel_adaptation,
     novel_lettering,
     novel_source,
+    novel_style,
     pits,
     projects,
     providers,
@@ -88,6 +89,7 @@ app.include_router(assets.router, prefix="/api/v1/projects", tags=["Assets"])
 app.include_router(pits.router, prefix="/api/v1/projects", tags=["Pits"])
 app.include_router(memory.router, prefix="/api/v1/projects", tags=["Memory"])
 app.include_router(novel_source.router, prefix="/api/v1/novels", tags=["Novels"])
+app.include_router(novel_style.router, prefix="/api/v1/novels", tags=["Novel Style"])
 app.include_router(novel_adaptation.router, prefix="/api/v1/novels", tags=["Novel Adaptation"])
 app.include_router(novel_lettering.router, prefix="/api/v1/novels", tags=["Novel Lettering"])
 app.include_router(generation.router, prefix="/api/v1/generation", tags=["Generation"])

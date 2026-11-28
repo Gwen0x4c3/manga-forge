@@ -16,8 +16,9 @@ from app.models.novel_adaptation import NovelAdaptation
 from app.models.project import Project
 from app.schemas.novel_adaptation import PlanEdit, PlanRequest, VisualProfile
 from app.services import episode_service, generation_service
-from app.services.novel_adaptation import load_source, make_plan, plan_key, validate_edit
+from app.services.novel_adaptation import add_named_characters, load_source, make_plan, plan_key, validate_edit
 from app.services.novel_illustrations import recognize_one
+from app.services.novel_style import resolve_style_references
 
 router = APIRouter(prefix="/series/{project_id}")
 
@@ -43,12 +44,14 @@ async def plan_row(db, project_id, plan_id):
 @router.get("/visual-profile")
 async def get_profile(project_id: str, db: AsyncSession = Depends(get_db)):
     row = await series_row(db, project_id)
-    return VisualProfile.model_validate(row.visual_profile or {})
+    return VisualProfile.from_saved(row.visual_profile)
 
 
 @router.put("/visual-profile")
 async def put_profile(project_id: str, profile: VisualProfile, db: AsyncSession = Depends(get_db)):
     row = await series_row(db, project_id)
+    if profile.style_reference_ids:
+        await resolve_style_references(db, project_id, profile.style_reference_ids)
     row.visual_profile = profile.model_dump()
     await db.commit()
     return profile
@@ -111,6 +114,12 @@ async def create_plan(project_id: str, request: PlanRequest, db: AsyncSession = 
             positions = entry["appearances"].setdefault(picture.chapter_id, [])
             if picture.paragraph_number not in positions:
                 positions.append(picture.paragraph_number)
+    characters = await db.scalars(
+        select(Asset)
+        .where(Asset.project_id == project_id, Asset.type == "character")
+        .order_by(Asset.created_at, Asset.id)
+    )
+    add_named_characters(selected, characters, paragraphs)
     payload["assets"] = list(selected.values())
     if selected:
         records = await db.scalars(select(Asset).where(Asset.project_id == project_id, Asset.id.in_(selected)))

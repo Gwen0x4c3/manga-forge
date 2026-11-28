@@ -103,3 +103,16 @@ class NovelIllustration(Base):
     error: Mapped[str | None] = mapped_column(Text)
     recognition_token: Mapped[str | None] = mapped_column(CHAR(36))
     recognition_lease_until: Mapped[datetime | None] = mapped_column(DateTime())
+
+
+class NovelStyleReference(Base):
+    __tablename__ = "novel_style_references"
+    __table_args__ = (UniqueConstraint("series_id", "digest", name="uq_novel_style_reference_digest"),)
+
+    id: Mapped[str] = mapped_column(CHAR(36), primary_key=True, default=novel_id)
+    series_id: Mapped[str] = mapped_column(CHAR(36), ForeignKey("novel_series.id", ondelete="CASCADE"))
+    filename: Mapped[str] = mapped_column(String(255))
+    object_key: Mapped[str] = mapped_column(String(500))
+    digest: Mapped[str] = mapped_column(CHAR(64))
+    mime_type: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), server_default=func.now())

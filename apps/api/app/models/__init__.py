@@ -17,6 +17,7 @@ from app.models.novel import (
     NovelIllustration,
     NovelParagraph,
     NovelSeries,
+    NovelStyleReference,
     NovelVolume,
 )
 from app.models.novel_adaptation import NovelAdaptation
@@ -34,5 +35,5 @@ __all__ = [
     "UsageRecord", "ModelProvider", "ModelRoleBinding",
     "FlowBrowser", "FlowBrowserJob", "FlowExtensionKey",
     "NovelAdaptation", "NovelChapter", "NovelFinding", "NovelIllustration",
-    "NovelParagraph", "NovelSeries", "NovelVolume",
+    "NovelParagraph", "NovelSeries", "NovelStyleReference", "NovelVolume",
 ]

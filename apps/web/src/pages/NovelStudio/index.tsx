@@ -9,6 +9,8 @@ import NovelOutputLanguage from '@/components/NovelOutputLanguage'
 import { defaultNovelLanguage, normalizeNovelLanguage } from '@/utils/novelLanguage'
 import NovelPlanning from './NovelPlanning'
 import Illustrations from './Illustrations'
+import StyleReferences from './StyleReferences'
+import { colorLabels, presetLabels } from './visualLabels'
 
 import { Field, panelClass } from './fields'
 
@@ -346,18 +348,30 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
                     </div>
                 </section>
             )}
-            <UploadVolume projectId={projectId} visible={showUpload} onClose={() => setShowUpload(false)} />
+            <UploadVolume projectId={projectId} visible={showUpload || params.get('import') === 'volume'} onClose={() => {
+                setShowUpload(false)
+                if (params.get('import') === 'volume') {
+                    const next = new URLSearchParams(params)
+                    next.delete('import')
+                    setParams(next, { replace: true })
+                }
+            }} />
         </div>
     )
 }
 
 function VisualForm({ projectId, profile }: { projectId: string; profile: NovelVisualProfile }) {
-    const [draft, setDraft] = useState({ ...profile, output_language: profile.output_language || defaultNovelLanguage })
+    const [draft, setDraft] = useState(() => ({
+        ...profile,
+        style_preset: profile.style_preset || (profile.style ? 'custom' : 'anime_cel'),
+        style_reference_ids: profile.style_reference_ids ?? [],
+        output_language: profile.output_language || defaultNovelLanguage,
+    }))
     const outputLanguage = normalizeNovelLanguage(draft.output_language)
     const [tags, setTags] = useState(profile.tags.join('，'))
     const client = useQueryClient()
     const save = useMutation({
-        mutationFn: () => novelService.saveVisual(projectId, { ...draft, output_language: outputLanguage, tags: tags.split(/[,，\n]/).map((tag) => tag.trim()).filter(Boolean) }),
+        mutationFn: (next: NovelVisualProfile) => novelService.saveVisual(projectId, next),
         onSuccess: (saved) => {
             client.setQueryData(['novel-visual', projectId], saved)
             Toast.success('视觉设定已保存')
@@ -377,12 +391,8 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
                         aria-labelledby="novel-color-mode"
                         value={draft.color_mode}
                         style={{ width: '100%' }}
-                        onChange={(color) => setDraft({ ...draft, color_mode: color as NovelVisualProfile['color_mode'] })}
-                        optionList={[
-                            { value: 'monochrome', label: '黑白' },
-                            { value: 'limited', label: '限定色' },
-                            { value: 'color', label: '全彩' },
-                        ]}
+                        onChange={(color) => setDraft((current) => ({ ...current, color_mode: color as NovelVisualProfile['color_mode'] }))}
+                        optionList={Object.entries(colorLabels).map(([value, label]) => ({ value, label }))}
                     />
                 </Field>
                 <NovelOutputLanguage value={draft.output_language} onChange={(output_language) => setDraft((current) => ({ ...current, output_language }))} />
@@ -399,10 +409,33 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
                     />
                 </Field>
             </div>
-            <Field label="画风"><TextArea maxCount={2000} value={draft.style} rows={3} onChange={(style) => setDraft({ ...draft, style })} /></Field>
+            <Field label="画风预设" labelId="novel-style-preset">
+                <Select
+                    aria-labelledby="novel-style-preset"
+                    value={draft.style_preset}
+                    style={{ width: '100%' }}
+                    onChange={(preset) => setDraft((current) => ({ ...current, style_preset: preset as NovelVisualProfile['style_preset'] }))}
+                    optionList={Object.entries(presetLabels).map(([value, label]) => ({ value, label }))}
+                />
+            </Field>
+            <StyleReferences
+                projectId={projectId}
+                selected={draft.style_reference_ids}
+                onChange={(style_reference_ids) => setDraft((current) => ({ ...current, style_reference_ids }))}
+                onApply={(suggestion) => {
+                    setDraft((current) => ({ ...current, style_preset: suggestion.style_preset, style: suggestion.style, style_reference_ids: suggestion.reference_ids }))
+                    setTags(suggestion.tags.join('，'))
+                }}
+                onApplyColor={(color_mode) => setDraft((current) => ({ ...current, color_mode }))}
+            />
+            <Field label="画风描述"><TextArea maxCount={2000} value={draft.style} rows={3} onChange={(style) => setDraft({ ...draft, style })} /></Field>
             <Field label="角色造型约束"><TextArea maxCount={2000} value={draft.cast_notes} rows={3} onChange={(cast_notes) => setDraft({ ...draft, cast_notes })} /></Field>
             <Field label="风格标签（以逗号分隔）"><Input value={tags} onChange={setTags} /></Field>
-            <Button theme="solid" loading={save.isPending} disabled={!outputLanguage} onClick={() => save.mutate()}>保存视觉设定</Button>
+            <Button theme="solid" loading={save.isPending} disabled={!outputLanguage} onClick={() => save.mutate({
+                ...draft,
+                output_language: outputLanguage,
+                tags: tags.split(/[,，\n]/).map((tag) => tag.trim()).filter(Boolean),
+            })}>保存视觉设定</Button>
         </section>
     )
 }
@@ -488,6 +521,7 @@ function Workspace({ projectId }: { projectId: string }) {
                     onChange={(key) => {
                         const next = new URLSearchParams(params)
                         next.set('tab', key)
+                        next.delete('import')
                         setParams(next, { replace: true })
                     }}
                     keepDOM={false}

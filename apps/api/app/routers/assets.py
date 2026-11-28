@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import HttpUrl
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db
@@ -22,9 +23,12 @@ async def list_assets(
     type: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=500),
+    missing_reference: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    items, total = await asset_service.list_assets(db, project_id, asset_type=type, page=page, page_size=page_size)
+    items, total = await asset_service.list_assets(
+        db, project_id, asset_type=type, page=page, page_size=page_size, missing_reference=missing_reference
+    )
     return {"items": [AssetResponse.model_validate(a) for a in items], "total": total}
 
 
@@ -113,14 +117,20 @@ async def upload_asset_image(
     asset_id: str,
     kind: str = Form("reference"),
     file: UploadFile = File(...),
+    set_primary: bool = Form(False),
+    source_url: HttpUrl | None = Form(None),
+    source_note: str | None = Form(None, max_length=1000),
     db: AsyncSession = Depends(get_db),
 ):
     asset = await asset_service.get_asset(db, asset_id)
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
-    content = await file.read()
+    limit = 20 * 1024 * 1024
+    content = await file.read(limit + 1)
     if not content:
         raise HTTPException(status_code=400, detail="Empty file")
+    if len(content) > limit:
+        raise HTTPException(status_code=413, detail="参考图不得超过 20 MiB")
     try:
         image = await asset_service.upload_asset_image(
             db,
@@ -128,7 +138,9 @@ async def upload_asset_image(
             content,
             file.filename or "reference.png",
             kind=kind,
-            content_type=file.content_type or "image/png",
+            source_url=str(source_url) if source_url else None,
+            source_note=source_note,
+            set_primary=set_primary,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -165,9 +177,10 @@ async def set_primary_asset_image(image_id: str, db: AsyncSession = Depends(get_
     image = await asset_service.get_asset_image(db, image_id)
     if not image:
         raise HTTPException(status_code=404, detail="Asset image not found")
-    if image.kind == "source_archive":
-        raise HTTPException(status_code=409, detail="这张插图的角色归属已更正")
-    updated = await asset_service.set_primary_asset_image(db, image)
+    try:
+        updated = await asset_service.set_primary_asset_image(db, image)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return AssetImageResponse.model_validate(updated)
 
 

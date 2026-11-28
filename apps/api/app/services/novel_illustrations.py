@@ -262,7 +262,7 @@ async def manually_assign(db: AsyncSession, illustration_id: str, asset_id: str 
     return row
 
 
-def _vision_image(data: bytes) -> str:
+def vision_image_data_url(data: bytes) -> str:
     with Image.open(BytesIO(data)) as source:
         corrected = ImageOps.exif_transpose(source)
         corrected.thumbnail((1536, 1536))
@@ -375,7 +375,7 @@ async def assess_image(
     data = await run_in_threadpool(storage_service.get_object_bytes, settings.MINIO_BUCKET, row.object_key)
     if not data:
         raise ValueError("无法读取保存的插图")
-    image_url = await run_in_threadpool(_vision_image, data)
+    image_url = await run_in_threadpool(vision_image_data_url, data)
     cfg = get_active_llm_config("vision_llm")
     prompt = json.dumps({
         "chapter": chapter.title,

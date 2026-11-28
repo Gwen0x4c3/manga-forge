@@ -7,11 +7,41 @@ import type { NovelPlan, NovelPlanEpisode, NovelSeries, NovelSourceRange } from 
 import { generationService } from '@/services/project'
 import { novelLanguageLabel } from '@/utils/novelLanguage'
 import { Field, panelClass } from './fields'
+import { colorLabels, presetLabels } from './visualLabels'
 
 const assetTypes: Record<string, string> = { character: '人物', location: '场景', item: '道具', outfit: '服装', style: '画风' }
 
 const runLabels: Record<string, string> = {
     queued: '已排队', running: '生成中', failed: '生成失败',
+}
+
+function ReadingReadiness({ series }: { series: NovelSeries }) {
+    const [params] = useSearchParams()
+    const chapters = series.volumes.flatMap((volume) => volume.chapters)
+    const understood = chapters.filter((chapter) => chapter.analysis_status === 'completed').length
+    const understoodVolumes = series.volumes.filter((volume) => volume.chapters.length > 0
+        && volume.chapters.every((chapter) => chapter.analysis_status === 'completed')).length
+    const missing = chapters.find((chapter) => chapter.analysis_status !== 'completed')
+    const importParams = new URLSearchParams(params)
+    importParams.set('tab', 'source')
+    importParams.set('import', 'volume')
+    const chapterParams = new URLSearchParams(importParams)
+    chapterParams.delete('import')
+    chapterParams.delete('paragraph')
+    chapterParams.delete('end')
+    if (missing) chapterParams.set('chapter', missing.id)
+
+    return (
+        <section className={`${panelClass} space-y-2`} aria-labelledby="novel-reading-readiness">
+            <h2 id="novel-reading-readiness" className="m-0 text-base">绘制前的原著准备</h2>
+            <p className="m-0 text-sm">已导入范围 · 已理解 {understood} / {chapters.length} 章 · 已完整理解 {understoodVolumes} / {series.volumes.length} 卷</p>
+            <p className="m-0 text-sm text-[var(--text-secondary)]">绘制前建议补齐相关卷章，便于核对人物关系和伏笔。已理解的章节可以先规划和绘制。</p>
+            <div className="flex flex-wrap gap-4 text-sm text-[var(--accent)]">
+                <Link to={{ search: importParams.toString() }}>导入缺少的卷</Link>
+                {missing && <Link to={{ search: chapterParams.toString() }}>继续理解未完成章节</Link>}
+            </div>
+        </section>
+    )
 }
 
 function splitEpisode(episode: NovelPlanEpisode): NovelPlanEpisode[] {
@@ -77,9 +107,6 @@ function CreatePlan({ projectId, series, open, onCreated }: {
                 <Select aria-labelledby="novel-source-selection" multiple filter max={250} style={{ width: '100%' }} optionList={choices} value={selected}
                     onChange={(value) => setSelected(value as string[])} placeholder="选择一章或多章已理解的原著" />
             </Field>
-            {choices.every((option) => option.disabled) && (
-                <Link to={`/projects/${projectId}/novel`} className="text-sm text-[var(--accent)]">前往原著目录理解章节</Link>
-            )}
             <div className="flex flex-wrap gap-3 items-end">
                 <Field label="目标漫画话数">
                     <InputNumber value={count} min={1} max={100} precision={0} onChange={(value) => setCount(Number(value))} />
@@ -220,6 +247,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
 }) {
     const [edits, setDraft] = useState<NovelPlan | null>(null)
     const draft = edits || plan
+    const visual = draft.visual_profile
     const dirty = edits !== null
     const isSubmitting = useIsMutating({ mutationKey: ['novel-generate', plan.id] }) > 0
     const hasGeneratedEpisode = draft.episodes.some((episode) => Boolean(episode.episode_id))
@@ -254,7 +282,10 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
             <div className={`${panelClass} flex flex-wrap items-center justify-between gap-3`}>
                 <div className="space-y-1">
                     <h2 className="m-0 text-base">分话方案 · {draft.episodes.length} 话 / 每话 {draft.pages_per_episode} 页</h2>
-                    <p className="m-0 text-xs text-[var(--text-secondary)]">成稿语言 · {novelLanguageLabel(draft.visual_profile?.output_language)}</p>
+                    <p className="m-0 text-xs text-[var(--text-secondary)]">成稿语言 · {novelLanguageLabel(visual?.output_language)}</p>
+                    {visual?.style_preset && <p className="m-0 text-xs text-[var(--text-secondary)]">
+                        {presetLabels[visual.style_preset]} · {colorLabels[visual.color_mode]} · {visual.style_reference_ids?.length ?? 0} 张画风参考图
+                    </p>}
                 </div>
                 {!hasGeneratedEpisode && <div className="flex gap-2">
                     {dirty && <Button size="small" onClick={() => setDraft(null)}>放弃更改</Button>}
@@ -275,7 +306,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                         <Link to={`/projects/${projectId}?view=assets`} className="text-sm text-[var(--accent)]">打开创作资产库</Link>
                     </div>
                     {draft.assets.length === 0 && <Empty description="此方案暂无关联资产。" />}
-                    {!hasGeneratedEpisode && draft.assets.length > 0 && <p className="m-0 text-sm text-[var(--text-secondary)]">出场的锁定资产会预先准备参考图。已确认原著插图的人物可直接使用该图，无需锁定或另画设计。</p>}
+                    {!hasGeneratedEpisode && draft.assets.length > 0 && <p className="m-0 text-sm text-[var(--text-secondary)]">画格优先使用在资产库手选的主图，其次采用已确认的原著插图。缺少参考图的锁定资产会在首次出场时生成定稿。</p>}
                     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-1 max-h-[42vh] overflow-auto">
                         {draft.assets.map((asset, index) => (
                             <div key={asset.id} className="rounded border border-[var(--border)] p-3 space-y-2">
@@ -388,6 +419,7 @@ export default function NovelPlanning({ projectId, series, openEditor }: {
     )
     return (
         <div className="space-y-4">
+            <ReadingReadiness series={series} />
             <CreatePlan
                 key={plan ? 'existing' : 'new'}
                 projectId={projectId}

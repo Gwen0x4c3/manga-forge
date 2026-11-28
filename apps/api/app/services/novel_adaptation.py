@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections import Counter
 from itertools import groupby
 
@@ -119,8 +120,36 @@ def make_plan(chapters, paragraphs, count, pages, profile):
         "pages_per_episode": pages,
         "episodes": episodes,
         "assets": list(assets.values()),
-        "visual_profile": VisualProfile.model_validate(profile or {}).model_dump(),
+        "visual_profile": VisualProfile.from_saved(profile).model_dump(),
     }
+
+
+def add_named_characters(selected, characters, paragraphs):
+    """Find project characters missing from the cached analysis of the selected text."""
+    names = {item["name"].casefold() for item in selected.values() if item["type"] == "character"}
+    for character in characters:
+        name = character.name.strip()
+        if character.id in selected or not name or name.casefold() in names:
+            continue
+        escaped = re.escape(name)
+        # Latin names need word boundaries. CJK text typically has no spaces between words.
+        if re.search(r"[a-zA-Z]", name) and not re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name):
+            escaped = rf"(?<!\w){escaped}(?!\w)"
+        pattern = re.compile(escaped, re.IGNORECASE)
+        appearances: dict[str, list[int]] = {}
+        for paragraph in paragraphs:
+            if pattern.search(paragraph.text):
+                appearances.setdefault(paragraph.chapter_id, []).append(paragraph.number)
+        if appearances:
+            selected[character.id] = {
+                "id": character.id,
+                "name": name,
+                "type": "character",
+                "description": character.description or "",
+                "locked": False,
+                "appearances": appearances,
+            }
+            names.add(name.casefold())
 
 
 def plan_key(payload):

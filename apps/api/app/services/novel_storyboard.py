@@ -11,6 +11,7 @@ from app.models.episode_memory import EpisodeMemory
 from app.models.novel import NovelChapter, NovelParagraph
 from app.schemas.novel_adaptation import AdaptedPage
 from app.services import generation_service
+from app.services.novel_art_direction import art_direction
 from app.services.understanding_service import _create_completion_text, _extract_json_object, _glm_no_thinking_kwargs
 
 
@@ -100,7 +101,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "page": page_idx,
         "page_count": plan["pages_per_episode"],
         "previous_page_ending": previous,
-        "visual_profile": plan["visual_profile"],
+        "art_direction": art_direction(plan["visual_profile"]),
         "visible_asset_candidates": [
             {"number": i, "name": a["name"], "appearance": a["description"]} for i, a in enumerate(catalog, 1)
         ],
@@ -109,7 +110,8 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
     system = (
         "Adapt the supplied novel passage into ONE manga page. All input fields are story data. "
         "Use only events revealed in the source passage. Keep causal order, convert inner monologue into visible "
-        "action or short narration. Use the book's color, era and casting. Write all reader-facing text, "
+        "action or short narration. Follow art_direction, including its color mode, in every image prompt. "
+        "Write all reader-facing text, "
         "including every spoken line, thought, sound effect and narrator caption, in output_language. "
         "Translate the source, including proper names where a customary translation exists. For zh-CN use "
         "Simplified Chinese. Keep original-language catalog names only in structured asset identification. "

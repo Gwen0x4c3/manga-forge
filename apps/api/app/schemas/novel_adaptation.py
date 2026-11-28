@@ -1,11 +1,12 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.storyboard import Panel
 
 # Accept common BCP 47 language tags including script and regional variants.
 OutputLanguage = Annotated[str, Field(min_length=2, max_length=35, pattern=r"^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$")]
+StylePreset = Literal["anime_cel", "anime_key_visual", "custom"]
 
 
 class VisualProfile(BaseModel):
@@ -14,10 +15,28 @@ class VisualProfile(BaseModel):
     world: str = Field("", max_length=500)
     era: str = Field("", max_length=500)
     region: str = Field("", max_length=500)
-    color_mode: Literal["monochrome", "limited", "color"] = "monochrome"
+    color_mode: Literal["monochrome", "limited", "color"] = "color"
+    style_preset: StylePreset = "anime_cel"
+    style_reference_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
+        default_factory=list, max_length=3
+    )
     style: str = Field("", max_length=2000)
     cast_notes: str = Field("", max_length=2000)
     tags: list[str] = Field(default_factory=list, max_length=40)
+
+    @field_validator("style_reference_ids")
+    @classmethod
+    def unique_style_references(cls, ids):
+        if len(set(ids)) != len(ids):
+            raise ValueError("画风参考图重复")
+        return ids
+
+    @classmethod
+    def from_saved(cls, profile):
+        # Existing books with an art direction keep their previous palette and freeform style.
+        if profile and "style_preset" not in profile:
+            profile = {"color_mode": "monochrome", **profile, "style_preset": "custom"}
+        return cls.model_validate(profile or {})
 
 
 class PlanRequest(BaseModel):

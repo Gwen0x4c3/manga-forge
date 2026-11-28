@@ -1,0 +1,41 @@
+"""The same book art direction guides the storyboard, reference sheets and final panels."""
+
+from app.schemas.novel_adaptation import VisualProfile
+
+_TECHNIQUE = {
+    "anime_cel": (
+        "Japanese TV anime frame: clean tapered contour lines, readable silhouettes, flat local colors, "
+        "two or three discrete cel-shaded shadow values, restrained highlights and hand-painted backgrounds."
+    ),
+    "anime_key_visual": (
+        "Japanese anime key visual: refined linework, layered costume detail, luminous rim lighting, "
+        "richly painted backgrounds and a polished promotional illustration finish."
+    ),
+}
+_PALETTE = {
+    "color": "Full color throughout. Give skin, hair, costumes, props and backgrounds their own local colors.",
+    "limited": "Use a deliberately limited palette with selective accent colors.",
+    "monochrome": "Black-and-white artwork. Express lighting through ink values and tones.",
+}
+
+
+def art_direction(profile: dict) -> str:
+    settings = VisualProfile.from_saved(profile)
+    notes = [_TECHNIQUE.get(settings.style_preset), settings.style, *settings.tags]
+    for label, value in (("World", settings.world), ("Era", settings.era), ("Region", settings.region),
+                         ("Cast", settings.cast_notes)):
+        if value:
+            notes.append(f"{label}: {value}.")
+    notes.append(_PALETTE[settings.color_mode])
+    return " ".join(n.strip() for n in notes if n and n.strip())
+
+
+def style_reference_note(count: int, offset: int = 0) -> str:
+    if count == 0:
+        return ""
+    numbers = ", ".join(str(i) for i in range(offset + 1, offset + count + 1))
+    return (
+        f"Style reference image(s) {numbers} guide line weight, shadow shapes, color handling and lighting. "
+        "Keep the scene and cast specified in the panel description. Omit logos, subtitles, lettering, "
+        "watermarks, borders and player overlays from every reference."
+    )
