@@ -166,6 +166,13 @@ def test_new_books_default_to_full_color_and_old_books_keep_their_art_direction(
     assert "promotional illustration" in art_direction({"style_preset": "anime_key_visual"})
 
 
+@pytest.mark.parametrize(("mode", "expected"), [("color", "Full color"), ("monochrome", "Black-and-white")])
+def test_manga_inking_preserves_the_selected_palette(mode, expected):
+    direction = art_direction({"style_preset": "manga_ink", "color_mode": mode})
+    assert "Japanese print manga" in direction
+    assert expected in direction
+
+
 @pytest.mark.asyncio
 async def test_design_and_panel_receive_style_bytes_in_their_distinct_roles(setup_style, monkeypatch):
     app, engine, _ = setup_style

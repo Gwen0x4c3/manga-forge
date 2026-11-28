@@ -6,7 +6,7 @@ from app.schemas.storyboard import Panel
 
 # Accept common BCP 47 language tags including script and regional variants.
 OutputLanguage = Annotated[str, Field(min_length=2, max_length=35, pattern=r"^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$")]
-StylePreset = Literal["anime_cel", "anime_key_visual", "custom"]
+StylePreset = Literal["manga_ink", "anime_cel", "anime_key_visual", "custom"]
 
 
 class VisualProfile(BaseModel):

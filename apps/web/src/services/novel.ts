@@ -89,7 +89,7 @@ export interface NovelVisualProfile {
     color_mode: 'monochrome' | 'limited' | 'color'
     image_backend: '' | 'codex_imagegen'
     output_language: string
-    style_preset: 'anime_cel' | 'anime_key_visual' | 'custom'
+    style_preset: 'manga_ink' | 'anime_cel' | 'anime_key_visual' | 'custom'
     style: string
     style_reference_ids: string[]
     cast_notes: string

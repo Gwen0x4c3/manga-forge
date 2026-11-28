@@ -166,7 +166,7 @@ cd apps/web && npm run build      # production bundle check
 
 Create a novel project in the library or open the novel workspace in an existing project. Import each volume as an EPUB, UTF-8 text file or Markdown file, or paste its text. EPUB imports preserve embedded illustrations and their positions. Chapters retain paragraph-level evidence. Characters, locations, props, and foreshadowing belong to the series. Reimporting a volume or reopening a completed analysis reuses the stored results.
 
-1. Choose the comic language and art direction in Visual Settings. New projects default to Simplified Chinese and full-color Japanese TV animation with cel shading. For cover-like artwork, choose the anime key visual preset. Select up to three book illustrations or uploaded samples to guide the drawing. Style analysis suggests editable tags and a palette, which you can apply separately. You can also specify the world, era, region and cast.
+1. Choose the comic language and art direction in Visual Settings. New projects default to Simplified Chinese and full-color Japanese TV animation with cel shading. For print-manga faces and reaction shots, choose the manga ink preset with full color or monochrome. For cover-like artwork, choose the anime key visual preset. Select up to three book illustrations or uploaded samples to guide the drawing. Style analysis suggests editable tags and a palette, which you can apply separately. You can also specify the world, era, region and cast.
 2. The planning view shows how many volumes and chapters have been analyzed. Importing related chapters first gives the adaptation more context for recurring characters and foreshadowing. You can also start with one analyzed chapter. Choose how many episodes and pages to make, then adjust the source ranges or combine chapters across volumes. Each new plan saves a snapshot of the current visual settings.
 3. During analysis, the vision model checks who appears in each illustration using its caption and surrounding text. Review matches in the chapter. In the asset library, create a character or set an uploaded picture as its primary reference. Panels use your chosen primary image first, followed by a confirmed book illustration. Locked assets without references get a design on first use. For an agent that supplies missing references and records their sources, see the [reference upload API](docs/character-reference-agent.md).
 4. Prepare one storyboard or batch several episodes. Open the storyboard review to inspect each page, its panel prompts and the ordered reference images. Pending designs are identified before drawing. Edit prompts and attachments, refresh the preview, and confirm the episode to render and letter it.
@@ -180,6 +180,14 @@ npx skills add gwen0x4c3/manga-forge
 
 Novel analysis uses `main_llm` for prose and `vision_llm` for illustrations. When upgrading, run `make install` and `make migrate`, then restart the API and Celery worker. To use Codex, run `codex login` as the operating-system user running the worker.
 
+### The same scene in two drawing styles
+
+Shigure introduces herself, Hiromichi mistakes her for Haruka, and he hesitates before speaking. Both editions use the same three lines in Simplified Chinese, panel layout and lettering. The redraw uses the manga ink preset, character references from Kakito Kato’s published adaptation and tighter framing. [Official manga preview of the doorstep scene](https://www.ganganonline.com/title/1552/chapter/65929)
+
+| Original cel-shaded page | Full-color manga ink redraw |
+| :---: | :---: |
+| [![Shigure stands with her luggage in front of a detailed street](docs/assets/showcase/novel_doorstep_p2.webp)](docs/assets/showcase/novel_doorstep_p2.webp) | [![The redraw focuses on Shigure’s greeting and Hiromichi’s reaction](docs/assets/showcase/novel_doorstep_ink.webp)](docs/assets/showcase/novel_doorstep_ink.webp) |
+
 ### From the Japanese preview · The smell of miso soup
 
 Hiromichi wakes to an unfamiliar smell and finds Shigure making miso soup. MangaForge imported three short Japanese paragraphs from the illustrated front matter of volume one of Riku Misora’s *I Kissed My Girlfriend’s Little Sister*. The storyboard reuses the series cast, assigns the book illustration by Sabamizore to Shigure, and uses it in the kitchen panel. The result is one new page with Simplified Chinese lettering. [Official SB Creative preview](https://ebook.sbcr.jp/sbv.17050.sbcr/main.html?cid=81560631JAAA01MBJE3X&lginbtn=false)
@@ -190,9 +198,13 @@ Hiromichi wakes to an unfamiliar smell and finds Shigure making miso soup. Manga
 
 Hiromichi and Haruka have just held hands for the first time. At home, he learns that his father has remarried. When his new stepsister arrives, she looks exactly like Haruka. These two pages adapt a Chinese retelling of the public premise of Riku Misora’s *I Kissed My Girlfriend’s Little Sister*, volume one. The dialogue and character designs were created for this demo. Codex ImageGen drew the six panels and MangaForge set the Simplified Chinese lettering. [Volume one synopsis](https://reading.udn.com/ebook/store/store_product.do?pid=106665)
 
+<details><summary>See the earlier two-page episode in its original cel-shaded style</summary>
+
 | Page 1 · His father's news | Page 2 · The girl at the door |
 | :---: | :---: |
 | [![Hiromichi and Haruka hold hands before his father breaks the news](docs/assets/showcase/novel_doorstep_p1.webp)](docs/assets/showcase/novel_doorstep_p1.webp) | [![Shigure arrives with a suitcase and Hiromichi recognizes Haruka’s face](docs/assets/showcase/novel_doorstep_p2.webp)](docs/assets/showcase/novel_doorstep_p2.webp) |
+
+</details>
 
 ## Image Backends
 

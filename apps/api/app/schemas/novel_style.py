@@ -2,6 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.schemas.novel_adaptation import StylePreset
+
 MAX_STYLE_REFERENCES = 3
 ReferenceId = Annotated[str, StringConstraints(min_length=1, max_length=36)]
 StyleTag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
@@ -23,7 +25,7 @@ class StyleAnalysisRequest(BaseModel):
 class StyleAssessment(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    style_preset: Literal["anime_cel", "anime_key_visual", "custom"]
+    style_preset: StylePreset
     style: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1200)]
     tags: list[StyleTag] = Field(min_length=1, max_length=12)
     color_mode: Literal["color", "limited", "monochrome"]

@@ -3,6 +3,13 @@
 from app.schemas.novel_adaptation import VisualProfile
 
 _TECHNIQUE = {
+    "manga_ink": (
+        "Japanese print manga, drawn in expressive pen lines. Design the face around the gaze: "
+        "shape the upper lashes, iris highlights, brows and small mouth to show the specific emotion. "
+        "Group hair into distinct locks and leave deliberate highlights in the ink. Vary the line weight "
+        "at overlaps; let cheek and nose marks stay light. In a reaction shot, bring the face or gesture "
+        "forward and simplify the space behind it. Establishing shots can carry the setting in detail."
+    ),
     "anime_cel": (
         "Japanese TV anime frame: clean tapered contour lines, readable silhouettes, flat local colors, "
         "two or three discrete cel-shaded shadow values, restrained highlights and hand-painted backgrounds."
@@ -35,7 +42,8 @@ def style_reference_note(count: int, offset: int = 0) -> str:
         return ""
     numbers = ", ".join(str(i) for i in range(offset + 1, offset + count + 1))
     return (
-        f"Style reference image(s) {numbers} guide line weight, shadow shapes, color handling and lighting. "
+        f"Style reference image(s) {numbers} guide line weight, facial stylization, shadow shapes and lighting. "
+        "Apply the book's selected color mode even when the reference uses a different palette. "
         "Keep the scene and cast specified in the panel description. Omit logos, subtitles, lettering, "
         "watermarks, borders and player overlays from every reference."
     )

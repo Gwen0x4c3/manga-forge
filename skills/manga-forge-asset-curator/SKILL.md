@@ -29,6 +29,7 @@ description: Curate the asset library for a MangaForge novel adaptation. Use whe
 
 - 先检查书内插图。核对图注、附近段落、画面主体和现有匹配。角色归属明确且用户要求保存时，使用 `PUT /api/v1/novels/illustrations/{illustration_id}/assignment` 传入 `{"asset_id":"..."}`，系统保留书内出处。候选匹配或置信度不足时交给用户判断。全书画风参考走小说的画风配置。
 - 需要站外查找时，以作品原名、角色原名或别名，加上卷号、服装或关键道具检索。优先查看出版社试读、作品官网和官方角色页。百科或图片搜索可帮助定位原始出处。打开来源页，核对造型所属的媒介和卷次，再把图与原文比对。小说、漫画与动画的造型冲突时，记录差异与各自出处。只能核实文字时，先补文字并留下图片缺口。
+- 作品已有正式漫画且用户希望贴近漫画时，打开出版社试读内页，挑同一角色的一张表情近景和一张叙事格，与当前样稿并看。人物档案记录可核实的脸型、刘海、眼色和标志配饰，眼色用彩页或书内彩图核对。画风设定记录眼睫、发束、用线和背景取舍。已有 AI 设定图时也做这一步，把可见冲突和出处告诉用户。黑白内页可用于核对造型，成稿色彩沿用项目设置。
 - 书内图缺失或画面不足以作为设定时，从用户提供的照片、可使用的官方图或获授权素材中补充。生成新设定须在请求范围内，并在来源备注中写明生成方式和有出处的参考。来源备注可记录作者、授权、版次、裁切或改绘。作品、实体、服装和版本需要一致。
 - `missing_reference=true` 只用于初筛，表示资产没有 `reference` 或 `turnaround`。查看图集和 `meta` 区分书内图、手选图、以前生成的图和已上传候选。保留可用的书内图和旧参考，避免重复上传。已有文件可直接设主图。
 - `POST /api/v1/projects/assets/{asset_id}/images` 使用 multipart 字段 `file`、`kind=reference` 和可选的 `source_url`、`source_note`。上传 PNG、JPEG、WebP 或 GIF 文件，最大 20 MiB。来源 URL 作为出处，上传文件由 Agent 提供。已确认要替换时可传 `set_primary=true`，或调用 `POST /api/v1/projects/asset-images/{image_id}/set-primary`。手选主图优先参与画格生成，确认后再切换。
