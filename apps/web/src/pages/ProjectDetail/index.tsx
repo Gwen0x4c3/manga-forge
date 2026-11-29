@@ -1,3 +1,4 @@
+import { CONTINUE_PAGE_ART } from '@/utils/renderArt'
 import { formatEpisodeLabel } from '@/utils/episode'
 import { useState, useRef, useMemo, useEffect } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
@@ -2044,7 +2045,7 @@ export default function ProjectDetail() {
                     <Banner
                         type="info"
                         closeIcon={null}
-                        description="将自动组装「主线脉络 + 上话结尾桥接 + 角色累积状态与原声样本 + 道具场景设定 + 未解伏笔」，依次执行：分镜编剧 → 一致性审校 → 参考图一致生图 → 气泡排版 → 记忆回写。"
+                        description={`系统会根据上话结尾、角色状态和未解伏笔等资料编写并审校分镜。${CONTINUE_PAGE_ART}`}
                     />
                     <div>
                         <label className="block text-sm font-medium mb-1">接续自哪一话（严格截断未来剧透）</label>
@@ -2142,15 +2143,14 @@ export default function ProjectDetail() {
                             </Select>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">单格画幅</label>
+                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">整页画幅</label>
                             <Select
                                 value={continueForm.image_size}
                                 onChange={(v) => setContinueForm({ ...continueForm, image_size: String(v || '1024x1024') })}
                                 style={{ width: '100%' }}
                             >
-                                <Select.Option value="1024x1024">1024x1024</Select.Option>
+                                <Select.Option value="1024x1024">自动 · 竖版漫画页</Select.Option>
                                 <Select.Option value="1024x1536">1024x1536 (竖构图)</Select.Option>
-                                <Select.Option value="1536x1024">1536x1024 (横构图)</Select.Option>
                             </Select>
                         </div>
                     </div>

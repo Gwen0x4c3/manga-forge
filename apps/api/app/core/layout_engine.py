@@ -132,9 +132,16 @@ class LayoutEngine:
         page_number: int,
         writing_mode: str = "horizontal",
         reading_direction: str = "ltr",
+        page_art: bytes | None = None,
+        art_boxes: list[dict] | None = None,
     ) -> ComposedPage:
         mode = "vertical" if (writing_mode or "").lower() == "vertical" else "horizontal"
-        canvas = Image.new("RGBA", (self.PAGE_WIDTH, self.PAGE_HEIGHT), (255, 255, 255, 255))
+        size = (self.PAGE_WIDTH, self.PAGE_HEIGHT)
+        if page_art:
+            with Image.open(io.BytesIO(page_art)) as source:
+                canvas = source.convert("RGBA").resize(size, Image.Resampling.LANCZOS)
+        else:
+            canvas = Image.new("RGBA", size, "white")
         if not panels:
             rgb = canvas.convert("RGB")
             buf = io.BytesIO()
@@ -146,22 +153,30 @@ class LayoutEngine:
                 writing_mode=mode,
             )
 
-        bounding_boxes = self.panel_boxes(layout, len(panels), reading_direction)
+        if page_art and art_boxes:
+            bounding_boxes = [
+                (round(b["x_pct"] * self.PAGE_WIDTH), round(b["y_pct"] * self.PAGE_HEIGHT),
+                 round(b["w_pct"] * self.PAGE_WIDTH), round(b["h_pct"] * self.PAGE_HEIGHT))
+                for b in art_boxes
+            ]
+        else:
+            bounding_boxes = self.panel_boxes(layout, len(panels), reading_direction)
         draw = ImageDraw.Draw(canvas)
         panel_boxes_meta: list[dict] = []
         bubble_layouts_meta: list[dict] = []
 
         for panel, (px, py, pw, ph) in zip(panels, bounding_boxes):
-            panel_img = Image.open(io.BytesIO(panel.image_data)).convert("RGB")
-            fitted = self._fit_image_to_area(panel_img, pw, ph)
-            canvas.paste(fitted, (px, py))
+            if not page_art:
+                panel_img = Image.open(io.BytesIO(panel.image_data)).convert("RGB")
+                fitted = self._fit_image_to_area(panel_img, pw, ph)
+                canvas.paste(fitted, (px, py))
 
-            # Crisp manga ink border around each panel
-            draw.rectangle(
-                [px, py, px + pw - 1, py + ph - 1],
-                outline=(18, 18, 22, 255),
-                width=self.PANEL_BORDER_WIDTH,
-            )
+                # Crisp manga ink border around each panel
+                draw.rectangle(
+                    [px, py, px + pw - 1, py + ph - 1],
+                    outline=(18, 18, 22, 255),
+                    width=self.PANEL_BORDER_WIDTH,
+                )
 
             panel_boxes_meta.append(self.relative_box(panel.panel_id, (px, py, pw, ph)))
 

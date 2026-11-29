@@ -43,7 +43,7 @@
 
 ### 从分镜到下一话
 
-选择起始章节，在分镜中指定角色和伏笔。生图时按格带入参考图；需要调整表情或动作时，可以只重画那一格。定稿后拖动气泡、选择横排或竖排，再导出 PDF、CBZ 或长条 PNG。
+选择起始章节，在分镜中指定角色和伏笔。每页只提交一次生图请求，模型按照格框、阅读顺序和每格的人物参考画出整页。对白和气泡在本地排版。需要调整一个表情时，可以只重画那一格。完成后导出 PDF、CBZ 或长条 PNG。
 
 | 查阅剧情依据 | 编辑气泡与排字 |
 | :---: | :---: |
@@ -57,13 +57,13 @@
 
 ## 小说转漫画
 
-按卷导入 EPUB、TXT 或 Markdown。人物设定和书内插图可跨卷复用；一章可以拆成几话，几章也可以合成一话。先选成稿语言、画风和页数，再逐格检查对白、绘制提示词和参考图，确认后开始绘制。
+按卷导入 EPUB、TXT 或 Markdown。人物设定和书内插图可跨卷复用；一章可以拆成几话，几章也可以合成一话。先选成稿语言、画风和页数，再预览整页生图提示词、编辑各格镜头与对白、核对参考图，确认后按页绘制。
 
 | 绘制前的分镜与人物参考 | 全彩成稿《门口的新家人》 |
 | :---: | :---: |
 | <a href="docs/assets/showcase/novel_storyboard_review.jpg"><img src="docs/assets/showcase/novel_storyboard_review.jpg" width="365" alt="门口相遇一页的三格分镜、原文段落和逐格人物参考图"></a> | <a href="docs/assets/showcase/novel_doorstep_ink.webp"><img src="docs/assets/showcase/novel_doorstep_ink.webp" width="365" alt="时雨在门口自我介绍，博道愣住，把她认成了晴香"></a> |
 
-这页取材于海空りく《我和女友的妹妹接吻了。》第一卷的故事设定。人物造型参考加藤かきと绘制的漫画，三格画面由 Codex ImageGen 绘制，简体中文对白由 MangaForge 排入。[官方漫画试读](https://www.ganganonline.com/title/1552/chapter/65929)
+这页取材于海空りく《我和女友的妹妹接吻了。》第一卷的故事设定。人物造型参考加藤かきと绘制的漫画，Codex ImageGen 按「登场近景 → 眼神反应 → 双人镜头」一次绘制整页，MangaForge 在本地排入简体中文对白。[官方漫画试读](https://www.ganganonline.com/title/1552/chapter/65929)
 
 ## 技术栈与模型
 

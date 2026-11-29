@@ -1,3 +1,4 @@
+import { CONTINUE_PAGE_ART, describePageArt, getSourcePageArt } from '@/utils/renderArt'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -19,7 +20,7 @@ import type { TagColor } from '@douyinfe/semi-ui/lib/es/tag'
 import { IconBolt, IconForward, IconArrowLeft, IconRefresh, IconEdit, IconImage } from '@douyinfe/semi-icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { assetService, episodeService, generationService, storageFileUrl } from '@/services/project'
-import type { EpisodeMemory, EpisodePage, GenerationRun } from '@/services/project'
+import type { EpisodeMemory, EpisodePage, GenerationRun, Storyboard } from '@/services/project'
 import PageCropModal from '@/components/PageCropModal'
 import EpisodeFlowVideo from '@/components/EpisodeFlowVideo'
 import { formatEpisodeLabel } from '@/utils/episode'
@@ -158,7 +159,7 @@ export default function EpisodeDetail() {
     const renderMutation = useMutation({
         mutationFn: () => generationService.triggerRender({ episode_id: episodeId! }),
         onSuccess: () => {
-            Toast.success('角色一致原画渲染已启动')
+            Toast.success('整页绘制任务已启动')
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
         onError: () => {},
@@ -262,6 +263,16 @@ export default function EpisodeDetail() {
     const consistencyMemory = (memories?.filter((m: EpisodeMemory) => m.type === 'consistency_report') || []).pop()
     const storyboardMemories = memories?.filter((m: EpisodeMemory) => m.type === 'storyboard_json') || []
     const storyboardMemory = storyboardMemories[storyboardMemories.length - 1]
+    const board = storyboardMemory?.content as unknown as Storyboard | undefined
+    const orderedPanels = board?.pages?.flatMap(page => page.panels ?? []) ?? []
+    const panelOrder = new Map(orderedPanels.map((panel, index) => [panel.panel_id, index]))
+    const studioImages = [...(generatedImages?.items ?? [])].sort((a, b) =>
+        (panelOrder.get(a.panel_id ?? '') ?? Infinity) - (panelOrder.get(b.panel_id ?? '') ?? Infinity))
+    const rawPages = new Map<string, string>()
+    for (const image of studioImages) {
+        const source = getSourcePageArt(image)
+        if (source) rawPages.set(source.path, source.label)
+    }
     const statusInfo = STATUS_META[episode.status] || { label: episode.status, color: 'grey' as TagColor }
 
     return (
@@ -322,11 +333,22 @@ export default function EpisodeDetail() {
                         <Button
                             size="small"
                             icon={<IconBolt />}
-                            loading={renderMutation.isPending || activeStages.has('render')}
-                            disabled={activeStages.has('render') || activeStages.has('novel_adapt')}
-                            onClick={() => renderMutation.mutate()}
+                            loading={renderMutation.isPending || imagesLoading || activeStages.has('render')}
+                            disabled={imagesLoading || activeStages.has('render') || activeStages.has('novel_adapt')}
+                            onClick={() => {
+                                if (episode.source === 'novel' && typeof novelPlanId === 'string' && !studioImages.length) {
+                                    navigate(`${novelPlanUrl}&episode=${encodeURIComponent(episodeId ?? '')}`)
+                                    return
+                                }
+                                Modal.confirm({
+                                    title: '确认整页绘制',
+                                    content: describePageArt(storyboardMemory.content as unknown as Storyboard),
+                                    okText: '开始绘制',
+                                    onOk: () => renderMutation.mutateAsync(),
+                                })
+                            }}
                         >
-                            {activeStages.has('render') ? '原画渲染中...' : '渲染分镜图'}
+                            {activeStages.has('render') ? '整页绘制中…' : episode.source === 'novel' && typeof novelPlanId === 'string' && !studioImages.length ? '预览并确认绘制' : '整页绘制'}
                         </Button>
                     )}
 
@@ -338,7 +360,7 @@ export default function EpisodeDetail() {
                             disabled={activeStages.has('layout')}
                             onClick={() => layoutMutation.mutate()}
                         >
-                            {activeStages.has('layout') ? '排版合成中...' : '合成漫画页'}
+                            {activeStages.has('layout') ? '排版中…' : '排字出稿'}
                         </Button>
                     )}
 
@@ -569,7 +591,7 @@ export default function EpisodeDetail() {
                     <TabPane tab={`原作画面 (${pages?.length || 0})`} itemKey="pages">
                         {pagesLoading && <Spin />}
                         {!pagesLoading && (!pages || pages.length === 0) && (
-                            <Empty description={episode.source === 'generated' ? '本话为 AI 续画章节，请查看「分镜脚本」「分镜原画」或「成稿阅读」标签页' : episode.source === 'novel' ? '小说改编内容可在分镜脚本、分镜原画和成稿阅读中查看。' : '暂未上传漫画页面'} />
+                            <Empty description={episode.source === 'generated' ? '本话为 AI 续画章节，请查看「分镜脚本」「绘制原画」或「成稿阅读」标签页' : episode.source === 'novel' ? '小说改编内容可在分镜脚本、绘制原画和成稿阅读中查看。' : '暂未上传漫画页面'} />
                         )}
                         {!pagesLoading && pages && pages.length > 0 && (
                             <div className="space-y-4 pt-2">
@@ -1073,36 +1095,54 @@ export default function EpisodeDetail() {
                     </TabPane>
 
                     {/* GENERATED PANEL IMAGES */}
-                    <TabPane tab={`分镜原画 (${generatedImages?.items?.length || 0})`} itemKey="generated">
+                    <TabPane tab="绘制原画" itemKey="generated">
                         {imagesLoading ? (
                             <Spin />
-                        ) : !generatedImages?.items || generatedImages.items.length === 0 ? (
-                            <Empty description="暂无已渲染分镜原画" />
+                        ) : studioImages.length === 0 ? (
+                            <Empty description="暂无绘制原画" />
                         ) : (
-                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 pt-3">
-                                {generatedImages.items.map((img) => {
-                                    const refs = (img.meta?.reference_assets as string[] | undefined) || []
-                                    return (
-                                        <div key={img.id} className="border border-[var(--border)] bg-[var(--bg-elevated)] rounded-[6px] p-2.5 space-y-2">
-                                            <div className="w-full h-64 overflow-hidden flex items-center justify-center bg-[var(--bg-canvas)] rounded-[4px] p-1">
-                                                <Image
-                                                    src={storageFileUrl(img.image_path)}
-                                                    alt={img.panel_id || ''}
-                                                    className="mf-manga-thumb"
-                                                    imgStyle={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }}
-                                                />
-                                            </div>
-                                            <div className="flex items-center justify-between text-xs">
-                                                <span className="font-mono font-semibold text-[var(--text-primary)]">Panel {img.panel_id || '-'}</span>
-                                                {refs.length > 0 && (
-                                                    <Tag size="small" color="green">
-                                                        锚定: {refs.join(', ')}
-                                                    </Tag>
-                                                )}
-                                            </div>
+                            <div className="space-y-4 pt-3">
+                                {rawPages.size > 0 && (
+                                    <section>
+                                        <h3 className="mb-2 text-sm font-semibold">未排字的整页原画（{rawPages.size} 张）</h3>
+                                        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+                                            {Array.from(rawPages, ([path, label]) => (
+                                                <div key={path} className="space-y-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-2.5">
+                                                    <div className="flex h-64 items-center justify-center overflow-hidden rounded-[4px] bg-[var(--bg-canvas)] p-1">
+                                                        <Image src={storageFileUrl(path)} alt={label} className="mf-manga-thumb"
+                                                            imgStyle={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }} />
+                                                    </div>
+                                                    <p className="m-0 text-xs font-semibold">{label}</p>
+                                                </div>
+                                            ))}
                                         </div>
-                                    )
-                                })}
+                                    </section>
+                                )}
+                                <section>
+                                    <h3 className="mb-2 text-sm font-semibold">画格图（{studioImages.length} 格）</h3>
+                                    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+                                        {studioImages.map((img) => {
+                                            const refs = Array.isArray(img.meta?.reference_assets) ? img.meta.reference_assets : []
+                                            const sourcePage = getSourcePageArt(img)
+                                            return (
+                                                <div key={img.id} className="space-y-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg-elevated)] p-2.5">
+                                                    <div className="flex h-64 items-center justify-center overflow-hidden rounded-[4px] bg-[var(--bg-canvas)] p-1">
+                                                        <Image src={storageFileUrl(img.image_path)} alt={img.panel_id || ''}
+                                                            className="mf-manga-thumb"
+                                                            imgStyle={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }} />
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                                                        <span className="font-mono font-semibold text-[var(--text-primary)]">Panel {img.panel_id || '-'}</span>
+                                                        <span className="text-[var(--text-secondary)]">
+                                                            {sourcePage ? `裁自${sourcePage.label}` : '单格原画'}
+                                                        </span>
+                                                        {refs.length > 0 && <Tag size="small" color="green">参考 · {refs.join(', ')}</Tag>}
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                </section>
                             </div>
                         )}
                     </TabPane>
@@ -1166,6 +1206,7 @@ export default function EpisodeDetail() {
                 width={480}
             >
                 <div className="space-y-4">
+                    <p className="m-0 text-sm text-[var(--text-secondary)]">{CONTINUE_PAGE_ART}</p>
                     <div>
                         <label className="block text-sm font-medium mb-1">叙事模式</label>
                         <Select

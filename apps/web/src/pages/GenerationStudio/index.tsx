@@ -1,3 +1,4 @@
+import { CONTINUE_PAGE_ART, describePageArt, getSourcePageArt } from '@/utils/renderArt'
 import NovelOutputLanguage from '@/components/NovelOutputLanguage'
 import { novelService } from '@/services/novel'
 import { defaultNovelLanguage, normalizeNovelLanguage, novelLanguageLabel } from '@/utils/novelLanguage'
@@ -77,6 +78,7 @@ export default function GenerationStudio() {
     const [rerenderPrompt, setRerenderPrompt] = useState('')
     const [rerenderNegPrompt, setRerenderNegPrompt] = useState('')
     const [rerenderRefIds, setRerenderRefIds] = useState<string[]>([])
+    const [rerenderSize, setRerenderSize] = useState('1024x1024')
     const [rerenderBackend, setRerenderBackend] = useState<string | undefined>(undefined)
 
     const [showContextModal, setShowContextModal] = useState(false)
@@ -265,7 +267,7 @@ export default function GenerationStudio() {
             })
         },
         onSuccess: () => {
-            Toast.success('Render Agent 已开始检索角色参考图并逐格生图')
+            Toast.success('整页绘制任务已启动')
             setManualStep(2)
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
@@ -285,7 +287,7 @@ export default function GenerationStudio() {
             })
         },
         onSuccess: () => {
-            Toast.success('漫画页面分格与对白气泡已实时合成')
+            Toast.success('漫画页排版完成')
             setManualStep(3)
             queryClient.invalidateQueries({ queryKey: ['layout-result', episodeId] })
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
@@ -303,7 +305,7 @@ export default function GenerationStudio() {
                 reference_asset_ids: rerenderRefIds.length > 0 ? rerenderRefIds : undefined,
                 image_backend: rerenderBackend || imageBackend || undefined,
                 image_model: imageModel || undefined,
-                image_size: imageSize,
+                image_size: rerenderSize,
             })
         },
         onSuccess: () => {
@@ -498,7 +500,12 @@ export default function GenerationStudio() {
                             theme="solid"
                             icon={<IconForward />}
                             loading={continueMutation.isPending}
-                            onClick={() => continueMutation.mutate()}
+                            onClick={() => Modal.confirm({
+                                title: '续画下一话',
+                                content: CONTINUE_PAGE_ART,
+                                okText: '启动续画',
+                                onOk: () => continueMutation.mutateAsync(),
+                            })}
                         >
                             续画下一话
                         </Button>
@@ -561,13 +568,13 @@ export default function GenerationStudio() {
                     />
                 ) : (
                     <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8">
-                        <Empty description="尚未合成漫画成稿页面" />
+                        <Empty description="暂无已排字的漫画页" />
                         <Button
                             theme="solid"
                             loading={layoutMutation.isPending || isLayoutRunning}
                             onClick={() => layoutMutation.mutate(writingMode)}
                         >
-                            立即合成漫画页
+                            排字出稿
                         </Button>
                     </div>
                 )
@@ -840,7 +847,7 @@ export default function GenerationStudio() {
                                             </Button>
                                         )}
                                         <Button theme="solid" onClick={() => setActiveStep(2)}>
-                                            确认分镜，下一步渲染原画 →
+                                            确认分镜，下一步整页绘制 →
                                         </Button>
                                     </div>
                                 </div>
@@ -849,12 +856,12 @@ export default function GenerationStudio() {
                     </div>
                 )}
 
-                {/* STEP 2: RENDER PANEL IMAGES */}
+                {/* STEP 2: RENDER PAGE ART */}
                 {activeStep === 2 && (
                     <div className="space-y-5 pt-2">
-                        {episode.source === 'novel' && generatedImages.length === 0 ? (
+                        {episode.source === 'novel' && typeof novelPlanId === 'string' && generatedImages.length === 0 ? (
                             <div className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
-                                <Link to={novelReviewUrl} className="text-sm font-medium text-[var(--accent)] underline">预览提示词与参考图，确认首次绘制</Link>
+                                <Link to={novelReviewUrl} className="text-sm font-medium text-[var(--accent)] underline">预览整页提示词与参考图，确认首次绘制</Link>
                             </div>
                         ) : <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-[var(--bg-elevated)] rounded-[6px] p-4 border border-[var(--border)] items-end">
                             <div>
@@ -888,25 +895,29 @@ export default function GenerationStudio() {
                                 </Select>
                             </div>
                             <div>
-                                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">分格尺寸</label>
+                                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">整页画幅</label>
                                 <Select
                                     value={imageSize}
                                     onChange={(v) => setImageSize(String(v || '1024x1024'))}
                                     style={{ width: '100%' }}
                                 >
-                                    <Select.Option value="1024x1024">1024x1024</Select.Option>
+                                    <Select.Option value="1024x1024">自动 · 竖版漫画页</Select.Option>
                                     <Select.Option value="1024x1536">1024x1536</Select.Option>
-                                    <Select.Option value="1536x1024">1536x1024</Select.Option>
                                 </Select>
                             </div>
                             <Button
                                 theme="solid"
                                 icon={<IconBolt />}
                                 loading={renderMutation.isPending || isRenderRunning}
-                                disabled={isRenderRunning}
-                                onClick={() => renderMutation.mutate()}
+                                disabled={isRenderRunning || !draftStoryboard?.pages?.length}
+                                onClick={() => Modal.confirm({
+                                    title: '确认整页绘制',
+                                    content: describePageArt(draftStoryboard),
+                                    okText: '开始绘制',
+                                    onOk: () => renderMutation.mutateAsync(),
+                                })}
                             >
-                                {isRenderRunning ? 'Render Agent 生图中...' : generatedImages.length > 0 ? '重新渲染全部分格' : '启动一致性渲染'}
+                                {isRenderRunning ? '整页绘制中…' : generatedImages.length > 0 ? '再次按整页绘制' : '开始整页绘制'}
                             </Button>
                         </div>}
 
@@ -914,7 +925,7 @@ export default function GenerationStudio() {
                             <div className="py-10 text-center space-y-2">
                                 <Spin size="large" />
                                 <div className="text-sm text-[var(--text-secondary)]">
-                                    Render Agent 正在检索角色设定图与画风基准并逐格生成画面（已完成 {generatedImages.length} 格）...
+                                    正在按各页版式绘制漫画原画…
                                 </div>
                             </div>
                         )}
@@ -925,6 +936,7 @@ export default function GenerationStudio() {
                                     {generatedImages.map((img) => {
                                         const pid = img.panel_id || img.id
                                         const candidates = candidatesByPanel.get(pid) || [img]
+                                        const sourcePage = getSourcePageArt(img)
                                         const refNames = Array.isArray(img.meta?.reference_assets)
                                             ? (img.meta?.reference_assets as string[])
                                             : []
@@ -951,6 +963,13 @@ export default function GenerationStudio() {
                                                         className="w-full mf-manga-img"
                                                         imgStyle={{ width: '100%', height: 'auto', display: 'block' }}
                                                     />
+                                                </div>
+                                                <div className="flex flex-wrap gap-x-2 text-xs text-[var(--text-secondary)]">
+                                                    <span>{sourcePage ? '整页切出的画格' : '单格原画'}</span>
+                                                    {sourcePage && (
+                                                        <a href={storageFileUrl(sourcePage.path)} target="_blank" rel="noreferrer"
+                                                            className="text-[var(--accent)] underline">查看{sourcePage.label}</a>
+                                                    )}
                                                 </div>
                                                 {refNames.length > 0 && (
                                                     <div className="flex flex-wrap gap-1">
@@ -1027,6 +1046,15 @@ export default function GenerationStudio() {
                 width={680}
             >
                 <div className="space-y-3.5 text-xs">
+                    <p className="m-0 text-[var(--text-secondary)]">本次生图只针对选中的画格。重绘后可重新排字出稿。</p>
+                    <div>
+                        <label className="block font-medium text-[var(--text-secondary)] mb-1">单格画幅</label>
+                        <Select value={rerenderSize} onChange={(value) => setRerenderSize(String(value || '1024x1024'))}>
+                            <Select.Option value="1024x1024">1024x1024</Select.Option>
+                            <Select.Option value="1024x1536">1024x1536</Select.Option>
+                            <Select.Option value="1536x1024">1536x1024</Select.Option>
+                        </Select>
+                    </div>
                     <div>
                         <label className="block font-medium text-[var(--text-secondary)] mb-1">本格生图 Prompt</label>
                         <TextArea rows={4} value={rerenderPrompt} onChange={setRerenderPrompt} />

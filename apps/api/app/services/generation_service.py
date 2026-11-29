@@ -183,6 +183,8 @@ async def save_generated_image(
     image_path: str,
     meta: dict | None = None,
     keep_history: bool = True,
+    *,
+    commit: bool = True,
 ) -> GeneratedImage:
     if panel_id:
         existing_rows = (
@@ -219,8 +221,9 @@ async def save_generated_image(
         meta=final_meta,
     )
     db.add(image)
-    await db.commit()
-    await db.refresh(image)
+    if commit:
+        await db.commit()
+        await db.refresh(image)
     return image
 
 

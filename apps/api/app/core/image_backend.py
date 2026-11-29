@@ -157,6 +157,8 @@ class OpenAIImageBackend(ImageBackend):
         if require_refs and (not reference_images or not self._edits_supported):
             raise RuntimeError("The selected image model cannot render without the required reference images")
 
+        generation_prompt = full_prompt if (context or {}).get("render_unit") == "page" else full_prompt[:1800]
+
         # OpenRouter image models use /chat/completions with modalities=["image", "text"]
         if "openrouter.ai" in (self._base_url or "").lower():
             if require_refs and len(reference_images or []) > 6:
@@ -199,7 +201,7 @@ class OpenAIImageBackend(ImageBackend):
                             self._edits_supported = False
                             response = await self._client.images.generate(
                                 model=model,
-                                prompt=full_prompt[:1800],
+                                prompt=generation_prompt,
                                 size=size_str,
                                 n=1,
                             )
@@ -208,7 +210,7 @@ class OpenAIImageBackend(ImageBackend):
                 else:
                     response = await self._client.images.generate(
                         model=model,
-                        prompt=full_prompt[:1800],
+                        prompt=generation_prompt,
                         size=size_str,
                         n=1,
                     )

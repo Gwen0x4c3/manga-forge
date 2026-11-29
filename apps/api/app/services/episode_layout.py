@@ -2,20 +2,50 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
+import logging
+import uuid
+from datetime import datetime
 
 from PIL import Image, ImageDraw
+from sqlalchemy import delete, select
 
 from app.config import settings
 from app.core.layout_engine import LayoutEngine, PanelImage
+from app.models.generated_image import GeneratedImage
 from app.services import storage_service
+
+logger = logging.getLogger(__name__)
+
+
+def selected_art_map(images) -> dict[str, str | GeneratedImage]:
+    return {
+        image.panel_id: image if (getattr(image, "meta", None) or {}).get("page_art_path") else image.image_path
+        for image in images if image.panel_id
+    }
+
+
+def _matching_page_art(engine, panels, image_map, layout, direction):
+    page_path = None
+    art_boxes = []
+    for panel, box in zip(panels, engine.panel_boxes(layout, len(panels), direction), strict=True):
+        pid = panel["panel_id"]
+        meta = getattr(image_map.get(pid), "meta", None) or {}
+        path = meta.get("page_art_path")
+        if not path or (page_path and path != page_path) or meta.get("page_box") != engine.relative_box(pid, box):
+            return None, []
+        art_boxes.append(meta.get("art_box") or meta["page_box"])
+        page_path = path
+    data = storage_service.get_object_bytes(settings.MINIO_BUCKET, page_path) if page_path else None
+    return data, art_boxes
 
 
 def compose_episode_pages(
     episode_id: str,
     source: str,
     storyboard: dict,
-    image_map: dict[str, str],
+    image_map: dict[str, str | GeneratedImage],
     template_override: dict | None = None,
     writing_mode: str = "horizontal",
 ) -> list[dict]:
@@ -23,8 +53,8 @@ def compose_episode_pages(
     engine = LayoutEngine()
     composed_pages_data: list[dict] = []
 
-    for page_data in pages:
-        page_number = page_data.get("page_number", 1)
+    for index, page_data in enumerate(pages, 1):
+        page_number = page_data.get("page_number") or index
         layout = page_data.get("layout", "2x2")
         if template_override:
             override = template_override.get(page_number) or template_override.get(str(page_number))
@@ -34,11 +64,16 @@ def compose_episode_pages(
         panels = page_data.get("panels", [])
         panel_images: list[PanelImage] = []
 
+        direction = storyboard.get("reading_direction", "ltr")
+        page_art, art_boxes = _matching_page_art(engine, panels, image_map, layout, direction) if panels else (None, [])
         for panel in panels:
             panel_id = panel.get("panel_id", "")
-            image_path = image_map.get(panel_id)
-            image_data = storage_service.get_object_bytes(settings.MINIO_BUCKET, image_path) if image_path else None
-            if not image_data:
+            entry = image_map.get(panel_id)
+            image_path = entry if isinstance(entry, str) else getattr(entry, "image_path", None)
+            image_data = b""
+            if not page_art and image_path:
+                image_data = storage_service.get_object_bytes(settings.MINIO_BUCKET, image_path)
+            if not page_art and not image_data:
                 if source == "novel":
                     raise ValueError(f"分格 {panel_id} 的原画尚未生成或无法读取")
                 img = Image.new("RGB", (1024, 1024), color=(235, 236, 240))
@@ -72,7 +107,7 @@ def compose_episode_pages(
 
         composed = engine.compose_page(
             layout, panel_images, page_number, writing_mode=writing_mode,
-            reading_direction=storyboard.get("reading_direction", "ltr"),
+            reading_direction=direction, page_art=page_art, art_boxes=art_boxes,
         )
 
         object_key = storage_service.generate_object_key(f"layout/{episode_id}", f"page_{page_number}.png")
@@ -92,3 +127,102 @@ def compose_episode_pages(
         )
 
     return composed_pages_data
+
+
+async def run_layout(
+    db,
+    self_task,
+    run_id: str,
+    episode_id: str,
+    template_override: dict | None,
+    trigger_writeback: bool = True,
+    writing_mode: str = "horizontal",
+    *,
+    storyboard: dict | None = None,
+) -> list[dict]:
+    from app.models.episode import Episode
+    from app.models.episode_memory import EpisodeMemory
+    from app.models.generation_run import GenerationRun
+    from app.services import generation_service
+
+    result = await db.execute(select(GenerationRun).where(GenerationRun.id == run_id).limit(1))
+    run = result.scalar_one_or_none()
+    if run:
+        run.status = "running"
+        await db.commit()
+
+    try:
+        result = await db.execute(select(Episode).where(Episode.id == episode_id).limit(1))
+        episode = result.scalar_one_or_none()
+        if not episode:
+            raise ValueError(f"Episode {episode_id} not found")
+        project_id = episode.project_id
+
+        if storyboard is None:
+            storyboard_memory = await generation_service.get_latest_storyboard(db, episode_id)
+            if storyboard_memory is None:
+                raise ValueError(f"No storyboard found for episode {episode_id}")
+            storyboard = storyboard_memory.content
+
+        generated_images = await generation_service.get_generated_images(db, episode_id)
+        image_map = selected_art_map(generated_images)
+
+        composed_pages_data = await asyncio.to_thread(
+            compose_episode_pages, episode_id, episode.source, storyboard, image_map, template_override, writing_mode,
+        )
+
+        await db.execute(
+            delete(EpisodeMemory).where(
+                EpisodeMemory.episode_id == episode_id,
+                EpisodeMemory.type == "layout_result",
+            )
+        )
+        layout_memory = EpisodeMemory(
+            id=str(uuid.uuid4()),
+            episode_id=episode_id,
+            type="layout_result",
+            content={"pages": composed_pages_data},
+        )
+        db.add(layout_memory)
+        await db.commit()
+
+        await generation_service.update_episode_status(db, episode_id, "published")
+
+        if run:
+            run.status = "succeeded"
+            run.finished_at = datetime.now()
+            await db.commit()
+
+        if self_task:
+            self_task.update_state(
+                state="SUCCESS",
+                meta={"episode_id": episode_id, "run_id": run_id, "page_count": len(composed_pages_data)},
+            )
+
+        # Trigger standalone writeback ONLY when requested AND episode has not been understood yet
+        if trigger_writeback:
+            has_summary = (
+                await db.execute(
+                    select(EpisodeMemory.id)
+                    .where(EpisodeMemory.episode_id == episode_id, EpisodeMemory.type == "summary")
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if not has_summary:
+                try:
+                    from workers.pipelines.writeback_pipeline import run_writeback
+
+                    run_writeback.delay(episode_id=episode_id, project_id=project_id)
+                except Exception:
+                    logger.debug("Celery broker unavailable for async writeback dispatch", exc_info=True)
+
+        return composed_pages_data
+
+    except Exception as e:
+        logger.exception("Episode layout failed")
+        if run:
+            run.status = "failed"
+            run.error = str(e)
+            run.finished_at = datetime.now()
+            await db.commit()
+        raise

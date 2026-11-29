@@ -3,7 +3,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.layout_engine import LayoutEngine
 from app.dependencies import get_db
 from app.models.asset import Asset
 from app.models.episode import Episode
@@ -71,21 +70,7 @@ async def preview_episode_render(
             if saved is None:
                 raise HTTPException(409, "请先生成分镜")
             board = PreviewStoryboard.model_validate(saved.content)
-        preview = await preview_novel_panels(db, episode.project_id, board.model_dump())
-        engine = LayoutEngine()
-        preview["pages"] = [
-            {
-                "page_number": page.page_number or idx,
-                "boxes": [
-                    engine.relative_box(panel.panel_id, box)
-                    for panel, box in zip(
-                        page.panels, engine.panel_boxes(page.layout, len(page.panels), board.reading_direction)
-                    )
-                ],
-            }
-            for idx, page in enumerate(board.pages, 1)
-        ]
-        return preview
+        return await preview_novel_panels(db, episode.project_id, board.model_dump())
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 

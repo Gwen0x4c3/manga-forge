@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 from typing import TYPE_CHECKING, Any
@@ -26,9 +27,10 @@ logger = logging.getLogger(__name__)
 
 MAX_AGENT_STEPS = 40
 MAX_REFERENCES_PER_PANEL = 8
+DEFAULT_PANEL_NEGATIVE = "speech bubble, text, dialogue balloon, watermark, signature, blurry"
 
 RENDER_AGENT_SYSTEM_PROMPT = """You are the rendering director agent of a manga continuation pipeline. \
-You turn an approved storyboard into visually consistent manga panel illustrations.
+You plan visually consistent panels for a manga page illustrator.
 
 Workflow for every episode:
 1. RESEARCH FIRST — before generating anything, inspect story and visual assets:
@@ -36,16 +38,16 @@ Workflow for every episode:
    - call list_open_pits to know which foreshadowing details must stay visually accurate
    - call search_assets for every character, location, key item, and style appearing in the panels
    - call get_asset_references for matched assets to check available reference sheets / thumbnails
-2. THEN GENERATE — call generate_panel once for every panel in the storyboard, in order:
+2. THEN PLAN — call plan_panel once for every requested panel in the storyboard, in order:
    - Pass relevant character/item/location/style asset IDs in `reference_asset_ids` to anchor visuals.
    - Build a rich English `prompt` combining the storyboard's base `prompt`, exact character appearance/outfit \
 from assets, key props/locations, camera angle, lighting, and the series' manga art style.
    - Keep raw artwork free of speech bubbles or text (`negative_prompt`: "speech bubble, text, watermark, blurry").
 
 Rules:
-- Every panel_id must be generated exactly once. Never invent panel ids.
+- Every requested panel_id must be planned exactly once. Never invent panel ids.
 - Prefer attaching reference_asset_ids whenever an asset exists.
-- Act directly through tools without verbose commentary; finish with a one-line summary once all panels are rendered."""
+- Act directly through tools without verbose commentary; finish with a one-line summary once all panels are planned."""
 
 TOOL_DEFINITIONS = [
     {
@@ -114,10 +116,9 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
-            "name": "generate_panel",
+            "name": "plan_panel",
             "description": (
-                "Generate one storyboard panel image. Attaches reference images of the given "
-                "assets and character/style context to keep visuals consistent, then saves the result."
+                "Record the artwork prompt and relevant asset IDs for one panel of a whole manga page."
             ),
             "parameters": {
                 "type": "object",
@@ -146,7 +147,7 @@ TOOL_DEFINITIONS = [
 
 class RenderAgent:
     """Tool-calling agent that researches story context and asset references,
-    then renders every storyboard panel through the configured image backend."""
+    then renders each complete storyboard page through the configured image backend."""
 
     def __init__(
         self,
@@ -167,6 +168,7 @@ class RenderAgent:
         self.size = (int(w), int(h))
         self.panel_sizes: dict[str, tuple[int, int]] = {}
         self.rendered: dict[str, str] = {}
+        self.page_image_requests = 0
         self.last_generated_image: GeneratedImage | None = None
         self.trace: list[dict] = []
         self.art_style: str = ""
@@ -214,19 +216,134 @@ class RenderAgent:
                         self.panel_sizes[pid] = (1024, 1024)
 
     async def run(self, storyboard: dict) -> dict:
-        panels = [p for page in storyboard.get("pages", []) for p in page.get("panels", [])]
+        pages = [
+            {**page, "page_number": page.get("page_number") or index}
+            for index, page in enumerate(storyboard.get("pages", []), 1) if page.get("panels")
+        ]
+        panels = [panel for page in pages for panel in page["panels"]]
         if not panels:
             raise ValueError("Storyboard has no panels")
 
         if self.episode.source == "novel" and "novel_visual_profile" in storyboard:
-            from app.services.novel_render import render_novel_panels
+            from app.services.novel_render import render_novel_pages
 
-            return await render_novel_panels(self, storyboard, panels, resume=True)
+            return await render_novel_pages(self, storyboard)
 
-        self._compute_panel_sizes(storyboard)
+        from app.services.page_render import PageArt, draw_page
+
         await self._load_style_context()
+        direction = storyboard.get("reading_direction", "ltr")
+        existing = {
+            image.panel_id: image
+            for image in await generation_service.get_generated_images(self.db, self.episode.id)
+        }
+        assets = await self._project_assets()
+        pending = []
+        for page in pages:
+            auto_ids = {panel["panel_id"]: self._matched_asset_ids(panel, assets) for panel in page["panels"]}
+            previous = [existing.get(panel["panel_id"]) for panel in page["panels"]]
+            page_paths = {(image.meta or {}).get("page_art_path") if image else None for image in previous}
+            if len(page_paths) == 1 and None not in page_paths:
+                signature = await self._page_signature(
+                    page,
+                    direction,
+                    [asset_id for ids in auto_ids.values() for asset_id in ids]
+                    + [
+                        asset_id
+                        for image in previous
+                        for asset_id in (image.meta or {}).get("reference_asset_ids", [])
+                    ],
+                )
+                if all((image.meta or {}).get("page_signature") == signature for image in previous):
+                    self.rendered.update({image.panel_id: image.image_path for image in previous})
+                    continue
+            pending.append((page, auto_ids))
+
+        plans = await self._plan_panels(storyboard, [panel for page, _ in pending for panel in page["panels"]])
+        fallback = []
+        for page, auto_ids in pending:
+            art = PageArt(page, direction, self.size)
+            metas = []
+            for panel in page["panels"]:
+                panel_id = panel["panel_id"]
+                plan = plans.get(panel_id)
+                if plan is None:
+                    fallback.append(panel_id)
+                    plan = {}
+                prompt = plan.get("prompt") or self._mechanical_prompt(panel)
+                negative = plan.get("negative_prompt") or panel.get("negative_prompt") or DEFAULT_PANEL_NEGATIVE
+                automatic_ids = auto_ids[panel_id]
+                supplied_ids = plan.get("reference_asset_ids") or []
+                reference_ids, reference_images, context, names, image_labels = await self._reference_context(
+                    panel_id, [*automatic_ids, *supplied_ids],
+                )
+                context_parts = [
+                    self.art_style,
+                    ", ".join(context["style_tags"]),
+                    "; ".join(f"image {index} shows {label}" for index, label in enumerate(image_labels, 1)),
+                    *(
+                        f"{entry['name']}: {entry.get('appearance') or entry.get('description') or ''}"
+                        for key in ("characters", "items", "locations")
+                        for entry in context[key]
+                    ),
+                ]
+                prompt = ". ".join(part for part in [prompt, *context_parts] if part)
+                art.add_panel(panel, prompt, negative, reference_images)
+                metas.append({
+                    "prompt": prompt,
+                    "negative_prompt": negative,
+                    "reference_assets": names,
+                    "reference_asset_ids": reference_ids,
+                    "rendered_by": "agent" if panel_id in plans else "fallback",
+                })
+            signature = await self._page_signature(
+                page, direction, [asset_id for meta in metas for asset_id in meta["reference_asset_ids"]],
+            )
+            await draw_page(self, art, metas=metas, signature=signature)
+
+        return {
+            "rendered": self.rendered,
+            "agent_rendered": [pid for pid in self.rendered if pid not in fallback],
+            "fallback_rendered": fallback,
+            "total": len(panels),
+            "trace": self.trace,
+        }
+
+    async def _page_signature(self, page: dict, direction: str, asset_ids: list[str]) -> str:
+        assets, images = await self._load_reference_assets(sorted(set(asset_ids)))
+        asset_state = [
+            {
+                "id": asset.id,
+                "name": asset.name,
+                "type": asset.type,
+                "description": asset.description,
+                "tags": asset.tags,
+                "images": [
+                    [image.id, image.image_path, image.kind, image.meta]
+                    for image in sorted(images.get(asset.id, []), key=lambda image: image.id)
+                ],
+            }
+            for asset in assets
+        ]
+        page_art_inputs = {
+            **page,
+            "panels": [{k: v for k, v in panel.items() if k not in {"dialogue", "on_screen_text"}}
+                       for panel in page["panels"]],
+        }
+        signature_data = [
+            "continuation-page-v1", page_art_inputs, direction, self.size,
+            getattr(self.backend, "_backend_name", self.image_backend_name),
+            getattr(self.backend, "_default_model", self.image_model),
+            self.art_style, asset_state,
+        ]
+        return hashlib.sha256(json.dumps(signature_data, sort_keys=True).encode()).hexdigest()
+
+    async def _plan_panels(self, storyboard: dict, panels: list[dict]) -> dict[str, dict]:
+        if not panels:
+            return {}
+        panel_ids = {panel["panel_id"] for panel in panels}
+        plans: dict[str, dict] = {}
         brief = self._build_brief(storyboard, panels)
-        client = get_raw_openai_client()
         messages: list[dict] = [
             {"role": "system", "content": RENDER_AGENT_SYSTEM_PROMPT},
             {"role": "user", "content": brief},
@@ -235,10 +352,10 @@ class RenderAgent:
         from app.core.llm import get_active_llm_config
         from app.core.telemetry import usage_context
 
-        llm_cfg = get_active_llm_config("main_llm")
-        fallback: list[str] = []
         nudged_missing = False
         try:
+            client = get_raw_openai_client()
+            llm_cfg = get_active_llm_config("main_llm")
             for step in range(MAX_AGENT_STEPS):
                 with usage_context(
                     project_id=self.episode.project_id,
@@ -256,7 +373,7 @@ class RenderAgent:
                 tool_calls = getattr(message, "tool_calls", None) or []
 
                 if not tool_calls:
-                    remaining_ids = [p.get("panel_id") for p in panels if p.get("panel_id") not in self.rendered]
+                    remaining_ids = [p.get("panel_id") for p in panels if p.get("panel_id") not in plans]
                     if remaining_ids and not nudged_missing:
                         nudged_missing = True
                         messages.append({"role": "assistant", "content": message.content or ""})
@@ -264,8 +381,8 @@ class RenderAgent:
                             {
                                 "role": "user",
                                 "content": (
-                                    f"Incomplete: {len(remaining_ids)} panel(s) still unrendered: {remaining_ids}. "
-                                    "Call generate_panel for each remaining panel_id now."
+                                    f"Incomplete: {len(remaining_ids)} panel(s) still unplanned: {remaining_ids}. "
+                                    "Call plan_panel for each remaining panel_id now."
                                 ),
                             }
                         )
@@ -291,7 +408,7 @@ class RenderAgent:
                 )
                 # Execute batched tool calls concurrently (DB access serialized via self._db_lock)
                 results = await asyncio.gather(
-                    *(self._execute(tc.function.name, tc.function.arguments) for tc in tool_calls)
+                    *(self._execute(tc.function.name, tc.function.arguments, panel_ids, plans) for tc in tool_calls)
                 )
                 for tc, result in zip(tool_calls, results):
                     self.trace.append({"tool": tc.function.name, "args": tc.function.arguments[:200]})
@@ -303,39 +420,20 @@ class RenderAgent:
                         }
                     )
 
-                if len(self.rendered) >= len(panels) and step >= 1:
+                if panel_ids == plans.keys():
                     break
         except Exception:
-            logger.warning("Render agent loop failed, using mechanical fallback", exc_info=True)
-
-        missing = [p for p in panels if p.get("panel_id") not in self.rendered]
-        for panel in missing:
-            ok = await self._generate_panel(
-                panel_id=panel.get("panel_id", ""),
-                prompt=self._mechanical_prompt(panel),
-                negative_prompt=panel.get("negative_prompt"),
-                reference_asset_ids=await self._auto_assets(panel),
-                mechanical=True,
-            )
-            if ok:
-                fallback.append(panel.get("panel_id"))
-
-        return {
-            "rendered": self.rendered,
-            "agent_rendered": [pid for pid in self.rendered if pid not in fallback],
-            "fallback_rendered": fallback,
-            "total": len(panels),
-            "trace": self.trace,
-        }
+            logger.warning("Render agent planning failed; using storyboard prompts", exc_info=True)
+        return plans
 
     def _build_brief(self, storyboard: dict, panels: list[dict]) -> str:
         lines = [
-            "Generate all panel images for this manga episode.",
+            "Plan the following panels for whole-page manga artwork.",
             f"Title: {storyboard.get('title', '')}",
             f"Synopsis: {storyboard.get('synopsis', '')}",
             f"Series Art Style: {self.art_style or 'Manga style, consistent character designs and ink linework'}",
             "",
-            "Panels to render (in order):",
+            "Panels to plan (in order):",
         ]
         for p in panels:
             chars = ", ".join(
@@ -356,18 +454,39 @@ class RenderAgent:
             )
         return "\n".join(lines)
 
-    async def _execute(self, name: str, arguments: str) -> Any:
+    async def _execute(self, name: str, arguments: str, panel_ids: set[str], plans: dict[str, dict]) -> Any:
         try:
             args = json.loads(arguments or "{}")
         except json.JSONDecodeError:
             return {"error": "invalid tool arguments"}
+
+        if not isinstance(args, dict):
+            return {"error": "invalid tool arguments"}
+
+        if name == "plan_panel":
+            panel_id = args.get("panel_id")
+            prompt = args.get("prompt")
+            if not isinstance(panel_id, str) or panel_id not in panel_ids:
+                return {"error": "unknown panel id"}
+            if not isinstance(prompt, str) or not prompt.strip():
+                return {"error": "a nonempty artwork prompt is required"}
+            if panel_id in plans:
+                return {"status": "already_planned"}
+            ref_ids = args.get("reference_asset_ids")
+            negative = args.get("negative_prompt")
+            ref_ids = [ref for ref in ref_ids if isinstance(ref, str)] if isinstance(ref_ids, list) else []
+            plans[panel_id] = {
+                "prompt": prompt.strip(),
+                "negative_prompt": negative if isinstance(negative, str) else None,
+                "reference_asset_ids": ref_ids,
+            }
+            return {"status": "planned"}
 
         handlers = {
             "search_assets": lambda: self._tool_search_assets(str(args.get("query", "")), args.get("asset_type")),
             "get_asset_references": lambda: self._tool_asset_references(str(args.get("asset_id", ""))),
             "search_story_memories": lambda: self._tool_search_memories(str(args.get("query", ""))),
             "list_open_pits": lambda: self._tool_open_pits(),
-            "generate_panel": lambda: self._tool_generate_panel(args),
         }
         handler = handlers.get(name)
         if handler is None:
@@ -456,35 +575,40 @@ class RenderAgent:
             )
         return [{"description": p.description or p.title, "trigger_hint": p.trigger_hint} for p in rows]
 
-    async def _tool_generate_panel(self, args: dict) -> dict:
-        panel_id = str(args.get("panel_id", ""))
-        if panel_id in self.rendered:
-            return {"status": "already_rendered", "image_path": self.rendered[panel_id]}
-        ok = await self._generate_panel(
-            panel_id=panel_id,
-            prompt=str(args.get("prompt", "")),
-            negative_prompt=args.get("negative_prompt"),
-            reference_asset_ids=[str(a) for a in args.get("reference_asset_ids", []) or []],
-        )
-        return {"status": "ok", "image_path": self.rendered.get(panel_id)} if ok else {"status": "failed"}
+    async def _load_reference_assets(self, effective_ids: list[str]) -> tuple[list[Asset], dict[str, list[AssetImage]]]:
+        if not effective_ids:
+            return [], {}
 
-    async def _generate_panel(
-        self,
-        panel_id: str,
-        prompt: str,
-        negative_prompt: str | None = None,
-        reference_asset_ids: list[str] | None = None,
-        mechanical: bool = False,
-        keep_history: bool = False,
-    ) -> bool:
-        if not prompt.strip() or not panel_id:
-            return False
+        async with self._db_lock:
+            rows = (
+                await self.db.execute(
+                    select(Asset).where(
+                        Asset.project_id == self.episode.project_id,
+                        Asset.id.in_(effective_ids),
+                    )
+                )
+            ).scalars().all()
+            by_id = {asset.id: asset for asset in rows}
+            assets = [by_id[asset_id] for asset_id in effective_ids if asset_id in by_id]
+            if not assets:
+                return [], {}
+            images_stmt = AssetImage.active().where(AssetImage.asset_id.in_(by_id))
+            images = (await self.db.execute(images_stmt)).scalars().all()
 
+        by_asset: dict[str, list[AssetImage]] = {}
+        for image in images:
+            by_asset.setdefault(image.asset_id, []).append(image)
+        return assets, by_asset
+
+    async def _reference_context(
+        self, panel_id: str, reference_asset_ids: list[str] | None,
+    ) -> tuple[list[str], list[tuple[bytes, str]], dict, list[str], list[str]]:
         effective_ids = list(dict.fromkeys(reference_asset_ids or []))
         if self.style_asset_id and self.style_asset_id not in effective_ids:
             effective_ids.append(self.style_asset_id)
 
         reference_images: list[tuple[bytes, str]] = []
+        image_labels: list[str] = []
         context: dict = {
             "episode_number": self.episode.number,
             "panel_id": panel_id,
@@ -496,37 +620,7 @@ class RenderAgent:
         }
         ref_names: list[str] = []
 
-        asset_images_map: dict[str, list[AssetImage]] = {}
-        async with self._db_lock:
-            if effective_ids:
-                assets_rows = (
-                    (
-                        await self.db.execute(
-                            select(Asset).where(
-                                Asset.project_id == self.episode.project_id,
-                                Asset.id.in_(effective_ids),
-                            )
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                by_id = {a.id: a for a in assets_rows}
-                assets = [by_id[aid] for aid in effective_ids if aid in by_id]
-                if assets:
-                    all_imgs = (
-                        (
-                            await self.db.execute(
-                                AssetImage.active().where(AssetImage.asset_id.in_([a.id for a in assets]))
-                            )
-                        )
-                        .scalars()
-                        .all()
-                    )
-                    for im in all_imgs:
-                        asset_images_map.setdefault(im.asset_id, []).append(im)
-            else:
-                assets = []
+        assets, asset_images_map = await self._load_reference_assets(effective_ids)
 
         for asset in assets:
             if asset.type != "style":
@@ -556,8 +650,26 @@ class RenderAgent:
                         else ("image/webp" if lower_p.endswith(".webp") else "image/jpeg")
                     )
                     reference_images.append((data, mime))
+                    image_labels.append(f"{asset.type} {asset.name}")
 
-        neg = negative_prompt or "speech bubble, text, dialogue balloon, watermark, signature, blurry"
+        return effective_ids, reference_images, context, ref_names, image_labels
+
+    async def _generate_panel(
+        self,
+        panel_id: str,
+        prompt: str,
+        negative_prompt: str | None = None,
+        reference_asset_ids: list[str] | None = None,
+        mechanical: bool = False,
+        keep_history: bool = False,
+    ) -> bool:
+        if not prompt.strip() or not panel_id:
+            return False
+
+        effective_ids, reference_images, context, ref_names, _ = await self._reference_context(
+            panel_id, reference_asset_ids,
+        )
+        neg = negative_prompt or DEFAULT_PANEL_NEGATIVE
         target_size = self.panel_sizes.get(panel_id, self.size)
 
         from app.core.telemetry import usage_context
@@ -618,19 +730,31 @@ class RenderAgent:
             parts.append(self.art_style)
         return ", ".join(p for p in parts if p)
 
-    async def _auto_assets(self, panel: dict) -> list[str]:
-        probe_names: list[str] = [c.get("name", "") for c in panel.get("characters", []) if c.get("name")]
-        if panel.get("location"):
-            probe_names.append(str(panel["location"]))
-        probe_names.extend(str(it) for it in (panel.get("items") or []) if it)
+    async def _project_assets(self) -> list[Asset]:
+        statement = select(Asset).where(Asset.project_id == self.episode.project_id).order_by(Asset.id)
+        return list((await self.db.execute(statement)).scalars().all())
 
-        assets = (
-            (await self.db.execute(select(Asset).where(Asset.project_id == self.episode.project_id))).scalars().all()
-        )
+    @staticmethod
+    def _matched_asset_ids(panel: dict, assets: list[Asset]) -> list[str]:
         from app.services.generation_service import _asset_matches_name
 
-        matched = [a.id for a in assets if a.type == "style" or any(_asset_matches_name(a, n) for n in probe_names)]
-        return matched
+        probe_names = [
+            str(character[key])
+            for character in panel.get("characters", [])
+            for key in ("name", "outfit")
+            if character.get(key)
+        ]
+        if panel.get("location"):
+            probe_names.append(str(panel["location"]))
+        probe_names.extend(str(item) for item in (panel.get("items") or []) if item)
+        return [
+            asset.id
+            for asset in assets
+            if asset.type == "style" or any(_asset_matches_name(asset, name) for name in probe_names)
+        ]
+
+    async def _auto_assets(self, panel: dict) -> list[str]:
+        return self._matched_asset_ids(panel, await self._project_assets())
 
 
 async def run_render_agent(
@@ -645,7 +769,8 @@ async def run_render_agent(
     if episode.source == "novel" and storyboard and not image_backend_name:
         image_backend_name = (storyboard.get("novel_visual_profile") or {}).get("image_backend") or None
     agent = RenderAgent(db, episode, run_id, image_backend_name, image_model, image_size)
-    return await agent.run(storyboard)
+    result = await agent.run(storyboard)
+    return {**result, "page_image_requests": agent.page_image_requests}
 
 
 async def render_single_panel(

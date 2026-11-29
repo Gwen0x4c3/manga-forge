@@ -178,10 +178,12 @@ async def _render_episode_with_db(
                     "agent_rendered": len(agent_result["agent_rendered"]),
                     "fallback_rendered": len(agent_result["fallback_rendered"]),
                     "tools_used": len(agent_result["trace"]),
+                    "page_image_requests": agent_result.get("page_image_requests"),
                 },
             }
 
-        await generation_service.update_episode_status(db, episode_id, "rendered")
+        if episode.status != "published" or agent_result.get("page_image_requests") != 0:
+            await generation_service.update_episode_status(db, episode_id, "rendered")
 
         if run:
             run.status = "succeeded"

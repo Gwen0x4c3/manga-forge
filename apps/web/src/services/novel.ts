@@ -155,7 +155,14 @@ export interface NovelPanelRenderPreview {
 }
 
 export interface NovelRenderPreview {
-    pages?: { page_number: number; boxes: { panel_id: string; x_pct: number; y_pct: number; w_pct: number; h_pct: number }[] }[]
+    pages?: {
+        page_number: number
+        boxes: { panel_id: string; x_pct: number; y_pct: number; w_pct: number; h_pct: number }[]
+        size?: [number, number]
+        prompt?: string
+        negative_prompt?: string | null
+        references?: NovelPanelReference[]
+    }[]
     panels: NovelPanelRenderPreview[]
     asset_options: {
         asset_id: string

@@ -5,13 +5,6 @@ from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
-from fastapi import FastAPI
-from PIL import Image
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
-from test_novel_source import AsyncSessionAdapter, ModelStub
-
 from app.database import Base
 from app.dependencies import get_db
 from app.models.asset import Asset
@@ -27,6 +20,12 @@ from app.routers.storage import router as storage_router
 from app.schemas.novel_adaptation import VisualProfile
 from app.services import novel_render, novel_style, storage_service
 from app.services.novel_art_direction import art_direction
+from fastapi import FastAPI
+from PIL import Image
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+from test_novel_source import AsyncSessionAdapter, ModelStub
 
 URL = "/api/v1/novels/series/novel"
 ASSESSMENT = {
@@ -287,6 +286,11 @@ async def test_render_preview_matches_confirmed_panel_and_leaves_saved_board_unt
         preview = result.json()["panels"][0]
         assert preview["prompt"].startswith("Hero runs\nImage 1:")
         assert preview["negative_prompt"] == "No blur"
+        page_preview = result.json()["pages"][0]
+        assert page_preview["page_number"] == 1
+        assert page_preview["boxes"][0]["panel_id"] == panel["panel_id"]
+        assert "Hero runs" in page_preview["prompt"]
+        assert page_preview["references"] == preview["references"]
         attached = preview["references"]
         assert [ref["kind"] for ref in attached] == ["asset", "style", "style"]
         assert [ref["style_reference_id"] for ref in attached[1:]] == [blue["id"], red["id"]]
@@ -297,6 +301,15 @@ async def test_render_preview_matches_confirmed_panel_and_leaves_saved_board_unt
             thumbnail = await client.get(ref["image_url"])
             assert thumbnail.status_code == 200
             assert thumbnail.content == expected
+        second_panel = {
+            "panel_id": "1-2", "prompt": "Hero stops", "novel_asset_ids": ["hero"],
+            "novel_style_reference_ids": [red["id"]],
+        }
+        multi_panel = {**board, "pages": [{"panels": [panel, second_panel]}]}
+        multi_preview = (await client.post(endpoint, json={"storyboard": multi_panel})).json()["pages"][0]
+        assert "Hero stops" in multi_preview["prompt"]
+        assert len(multi_preview["references"]) == 4
+        assert multi_preview["references"][3]["image_id"] == "primary"
         panel["novel_reference_assets"][0]["role"] = attached[0]["role"]
         with Session(engine) as db:
             db.get(AssetImage, "alternate").meta = {"manual_primary": True}
@@ -325,3 +338,71 @@ async def test_render_preview_matches_confirmed_panel_and_leaves_saved_board_unt
         (b"alternate", "image/png"), (png("blue"), "image/png"), (png("red"), "image/png"),
     ]
     assert save_image.await_args.kwargs["meta"]["reference_image_ids"] == ["alternate"]
+
+
+@pytest.mark.asyncio
+async def test_full_novel_render_retries_only_unfinished_or_changed_pages(setup_style, monkeypatch):
+    from app.services import page_render
+
+    _, engine, _ = setup_style
+    first = {"panel_id": "1-1", "prompt": "Hero enters"}
+    second = {"panel_id": "1-2", "prompt": "Hero turns"}
+    third = {"panel_id": "2-1", "prompt": "Hero leaves"}
+    board = {
+        "novel_assets": [],
+        "novel_visual_profile": {},
+        "pages": [
+            {"page_number": 1, "layout": "2x2", "panels": [first, second]},
+            {"page_number": 2, "layout": "2x2", "panels": [third]},
+        ],
+    }
+    receipts = {}
+    fail_second_page = True
+
+    async def save_page(agent, art, *, metas, signature):
+        if fail_second_page and art.page_number == 2:
+            raise RuntimeError("image backend unavailable")
+        for meta, panel in zip(metas, board["pages"][art.page_number - 1]["panels"], strict=True):
+            pid = panel["panel_id"]
+            path = f"/{signature}/{pid}.png"
+            receipts[pid] = SimpleNamespace(panel_id=pid, image_path=path, meta={**meta, "page_signature": signature})
+            agent.rendered[pid] = path
+
+    draw = AsyncMock(side_effect=save_page)
+    monkeypatch.setattr(page_render, "draw_page", draw)
+    monkeypatch.setattr(
+        novel_render, "resolve_role_config", lambda _: SimpleNamespace(provider_key="test", model="test"),
+    )
+    monkeypatch.setattr(
+        novel_render.generation_service, "get_generated_images",
+        AsyncMock(side_effect=lambda *args: list(receipts.values())),
+    )
+    with Session(engine, expire_on_commit=False) as session:
+        agent = SimpleNamespace(
+            db=AsyncSessionAdapter(session), episode=SimpleNamespace(project_id="novel", id="episode"),
+            run_id="run", image_backend_name="test", image_model="test",
+            _compute_panel_sizes=Mock(), panel_sizes={}, size=(1024, 1024), rendered={},
+        )
+        with pytest.raises(RuntimeError, match="image backend unavailable"):
+            await novel_render.render_novel_pages(agent, board)
+        assert draw.await_count == 2
+        saved_first_page = (agent.rendered[first["panel_id"]], agent.rendered[second["panel_id"]])
+        fail_second_page = False
+        agent.rendered.clear()
+        await novel_render.render_novel_pages(agent, board)
+        assert draw.await_count == 3
+        assert (agent.rendered[first["panel_id"]], agent.rendered[second["panel_id"]]) == saved_first_page
+        saved_second_page = agent.rendered[third["panel_id"]]
+
+        first["dialogue"] = [{"text": "Translated lettering"}]
+        agent.rendered.clear()
+        await novel_render.render_novel_pages(agent, board)
+        assert draw.await_count == 3
+
+        first["prompt"] = "Hero steps inside and looks back"
+        agent.rendered.clear()
+        await novel_render.render_novel_pages(agent, board)
+        assert draw.await_count == 4
+        assert agent.rendered[third["panel_id"]] == saved_second_page
+        assert agent.rendered[first["panel_id"]] != saved_first_page[0]
+        assert agent.rendered[second["panel_id"]] != saved_first_page[1]

@@ -51,6 +51,15 @@ celery_client = Celery(
 )
 
 
+# Workers may consume the storyboard, drawing and lettering queues independently.
+celery_client.conf.task_routes = {
+    "workers.pipelines.continue_pipeline.run_continue": {"queue": "script"},
+    "workers.tasks.script_gen.generate_script": {"queue": "script"},
+    "workers.tasks.render.render_episode": {"queue": "render"},
+    "workers.tasks.layout.layout_episode": {"queue": "layout"},
+}
+
+
 def _dispatch_task(task_name: str, *args):
     return celery_client.send_task(task_name, args=args)
 
@@ -668,6 +677,7 @@ async def inpaint_single_panel(
             result = await backend.inpaint(source_bytes, mask_bytes, request.prompt)
         object_key = storage_service.generate_object_key(f"generated/{episode.id}", f"{panel_id}_inpaint.png")
         storage_service.upload_file(settings.MINIO_BUCKET, object_key, result.image_data, content_type="image/png")
+        page_meta = {"page_art_path", "page_box", "art_box", "page_number", "page_signature", "submitted_prompt"}
         gen_image = await generation_service.save_generated_image(
             db,
             generation_run_id=run.id,
@@ -675,7 +685,7 @@ async def inpaint_single_panel(
             panel_id=panel_id,
             image_path=object_key,
             meta={
-                **(current.meta or {}),
+                **{k: v for k, v in (current.meta or {}).items() if k not in page_meta},
                 **result.meta,
                 "inpaint_prompt": request.prompt,
                 "rendered_by": "inpaint",
@@ -718,10 +728,10 @@ async def trigger_layout(request: LayoutRequest, db: AsyncSession = Depends(get_
     )
 
     if request.sync:
-        from workers.tasks.layout import _layout_episode_with_db
+        from app.services.episode_layout import run_layout
 
         try:
-            pages = await _layout_episode_with_db(
+            pages = await run_layout(
                 db=db,
                 self_task=None,
                 run_id=str(run.id),

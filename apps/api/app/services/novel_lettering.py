@@ -18,7 +18,7 @@ from app.models.episode_memory import EpisodeMemory
 from app.models.generation_run import GenerationRun
 from app.models.project import Project
 from app.services import generation_service
-from app.services.episode_layout import compose_episode_pages
+from app.services.episode_layout import compose_episode_pages, selected_art_map
 from app.services.understanding_service import _create_completion_text, _extract_json_object, _glm_no_thinking_kwargs
 
 logger = logging.getLogger(__name__)
@@ -229,7 +229,7 @@ async def change_episode_lettering(db: AsyncSession, episode_id: str, language: 
             pages = layout.content["pages"]
             templates = {page["page_number"]: page["layout"] for page in pages if page.get("layout")}
             images = await generation_service.get_generated_images(db, episode_id)
-            image_map = {image.panel_id: image.image_path for image in images if image.panel_id}
+            image_map = selected_art_map(images)
             try:
                 composed = await asyncio.to_thread(
                     compose_episode_pages, episode_id, episode.source, board, image_map,

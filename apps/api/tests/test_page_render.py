@@ -1,0 +1,85 @@
+import io
+from types import SimpleNamespace
+
+from app.core.layout_engine import LayoutEngine
+from app.services import episode_layout
+from app.services.page_render import PageArt
+from PIL import Image
+
+
+def png(color):
+    output = io.BytesIO()
+    Image.new("RGB", (32, 32), color).save(output, "PNG")
+    return output.getvalue()
+
+
+def test_many_references_fit_one_page_request_and_keep_panel_order():
+    panels = [{"panel_id": "a"}, {"panel_id": "b"}]
+    art = PageArt({"page_number": 1, "layout": "2_horizontal", "panels": panels}, "rtl", (768, 768))
+    refs = [(png((32 * i, 32, 32)), "image/png") for i in range(7)]
+    art.add_panel(panels[0], "Image 1 is the protagonist", "", refs[:4])
+    art.add_panel(panels[1], "Images 1, 3, 4 are by the door", "", refs[3:])
+    assert art.boxes[0]["x_pct"] > art.boxes[1]["x_pct"]
+    assert art.reference_images == refs
+    assert "reference R4, R6, R7" in art.prompt
+    sheets = art.attachments()
+    assert len(sheets) == 3  # Two labeled reference sheets and the wireframe.
+    assert Image.open(io.BytesIO(sheets[-1][0])).size == art.size
+
+
+def test_lettering_uses_the_intact_page_and_honors_replacement_panels(monkeypatch):
+    panels = [{"panel_id": "one"}, {"panel_id": "two"}]
+    page = {"page_number": 1, "layout": "2_vertical", "panels": panels}
+    board = {"pages": [page]}
+    monkeypatch.setattr(LayoutEngine, "PAGE_WIDTH", 600)
+    monkeypatch.setattr(LayoutEngine, "PAGE_HEIGHT", 850)
+    art = PageArt(page, "ltr", (768, 1024))
+    selected = [
+        SimpleNamespace(panel_id=p["panel_id"], image_path=p["panel_id"],
+                        meta={"page_art_path": "original", "page_box": b})
+        for p, b in zip(panels, art.boxes, strict=True)
+    ]
+    objects = {"original": png("red"), "one": png("green"), "two": png("blue")}
+    reads = []
+
+    def fetch(bucket, key):
+        reads.append(key)
+        return objects[key]
+
+    store = episode_layout.storage_service
+    monkeypatch.setattr(store, "get_object_bytes", fetch)
+    monkeypatch.setattr(store, "upload_file", lambda bucket, key, data, **kwargs: objects.update({key: data}))
+
+    def compose():
+        result, = episode_layout.compose_episode_pages("ep", "novel", board, episode_layout.selected_art_map(selected))
+        return Image.open(io.BytesIO(objects[result["image_path"]])).convert("RGB")
+
+    panels[0]["dialogue"] = [{"speaker": "小林", "text": "欢迎回来！"}]
+    assert compose().getpixel((0, 0)) == (255, 0, 0)
+    assert reads == ["original"]
+
+    # Selecting a single-panel repair changes the finished page, with no image model involved.
+    reads.clear()
+    selected[1].meta = {}
+    image = compose()
+    assert reads == ["one", "two"]
+    assert image.getpixel((0, 0)) == (255, 255, 255)
+    assert image.getpixel((300, 620)) == (0, 0, 255)
+
+
+def test_real_ink_rules_move_lettering_and_crops_off_the_gutter():
+    from app.services.page_render import measured_boxes
+    from PIL import ImageDraw
+
+    page = {"page_number": 1, "layout": "2_vertical", "panels": [{"panel_id": "a"}, {"panel_id": "b"}]}
+    art = PageArt(page, "ltr", (600, 850))
+    image = Image.new("RGB", (600, 850), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((16, 16, 584, 441), fill="silver", outline="black", width=2)
+    draw.rectangle((16, 450, 584, 823), fill="silver", outline="black", width=2)
+    # Place the planned rule in the gutter, close enough to either frame.
+    estimated = [{**art.boxes[0], "h_pct": 0.50}, {**art.boxes[1], "y_pct": 447 / 850, "h_pct": 0.44}]
+    top, bottom = measured_boxes(image, estimated)
+    assert abs((top["y_pct"] + top["h_pct"]) * 850 - 442) <= 2
+    assert abs(bottom["y_pct"] * 850 - 450) <= 2
+    assert measured_boxes(Image.new("RGB", (600, 850), "white"), estimated) == estimated

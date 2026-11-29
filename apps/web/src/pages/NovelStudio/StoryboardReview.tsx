@@ -3,11 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banner, Button, Modal, Select, Spin, TextArea, Toast } from '@douyinfe/semi-ui'
 import NovelSourceLinks from '@/components/NovelSourceLinks'
 import { novelService } from '@/services/novel'
-import type { NovelPanelRenderPreview, NovelRenderPreview } from '@/services/novel'
+import type { NovelPanelReference, NovelPanelRenderPreview, NovelRenderPreview } from '@/services/novel'
 import { episodeService, generationService } from '@/services/project'
 import type { PanelBoxItem, Storyboard, StoryboardPage, StoryboardPanel } from '@/services/project'
 import AssetReadiness from './AssetReadiness'
 import { Field } from './fields'
+import { describePageArt } from '@/utils/renderArt'
 
 const layoutLabels: Record<string, string> = {
     splash: '整页单格',
@@ -95,6 +96,32 @@ function PanelReferences({ panel, preview, options, onChange }: {
     )
 }
 
+function ReferenceImages({ references, emptyLabel }: { references: NovelPanelReference[]; emptyLabel: string }) {
+    return (
+        <div className="space-y-1">
+            <h6 className="m-0 text-sm font-medium">参考图</h6>
+            {references.length === 0 ? <p className="m-0 text-sm text-[var(--text-secondary)]">{emptyLabel}</p> : (
+                <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                    {references.map((ref, offset) => (
+                        <li className="max-w-36 text-xs" key={offset}>
+                            {ref.image_url ? (
+                                <a href={ref.image_url} target="_blank" rel="noreferrer" className="block space-y-1 text-[var(--accent)] underline">
+                                    <img src={ref.image_url} alt={ref.label} className="h-20 w-full rounded bg-[var(--bg-elevated)] object-contain" loading="lazy" />
+                                    <span>{ref.label}</span>
+                                </a>
+                            ) : (
+                                <span className="inline-block rounded border border-[var(--border)] p-2">
+                                    {ref.label}{ref.pending ? ' · 确认后绘制参考图' : ' · 暂无参考图'}
+                                </span>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    )
+}
+
 function ReviewPanel({ id, projectId, panel, index, preview, editable, onChange }: {
     id: string
     projectId: string
@@ -129,32 +156,13 @@ function ReviewPanel({ id, projectId, panel, index, preview, editable, onChange 
             {actual && preview && (
                 <>
                     <details open className="space-y-1">
-                        <summary className="cursor-pointer text-sm font-medium">完整绘制提示词</summary>
+                        <summary className="cursor-pointer text-sm font-medium">本格绘制描述</summary>
                         <p className="m-0 whitespace-pre-wrap break-words text-sm">{actual.prompt}</p>
                         {actual.negative_prompt && (
                             <p className="m-0 whitespace-pre-wrap break-words text-sm text-[var(--text-secondary)]">负面提示词 · {actual.negative_prompt}</p>
                         )}
                     </details>
-                    <div className="space-y-1">
-                        <h6 className="m-0 text-sm font-medium">参考图</h6>
-                        {actual.references.length === 0 && <p className="m-0 text-sm text-[var(--text-secondary)]">此格没有参考图。</p>}
-                        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-                            {actual.references.map((ref, offset) => (
-                                <li className="max-w-36 text-xs" key={offset}>
-                                    {ref.image_url ? (
-                                        <a href={ref.image_url} target="_blank" rel="noreferrer" className="block space-y-1 text-[var(--accent)] underline">
-                                            <img src={ref.image_url} alt={ref.label} className="h-20 w-full rounded bg-[var(--bg-elevated)] object-contain" loading="lazy" />
-                                            <span>{ref.label}</span>
-                                        </a>
-                                    ) : (
-                                        <span className="inline-block rounded border border-[var(--border)] p-2">
-                                            {ref.label}{ref.pending ? ' · 确认后绘制参考图' : ' · 暂无参考图'}
-                                        </span>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
+                    <ReferenceImages references={actual.references} emptyLabel="此格没有参考图。" />
                     {editable && <PanelReferences panel={panel} preview={actual} options={preview} onChange={onChange} />}
                 </>
             )}
@@ -247,13 +255,27 @@ function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, 
             {canRender && (!current || previewUnavailable) && (
                 <Button size="small" loading={previewLoading} disabled={busy} onClick={() => refresh.mutate(draft)}>更新绘制预览</Button>
             )}
-            <p className="m-0 text-sm text-[var(--text-secondary)]">共 {draft.pages.length} 页 · 同排画格从{draft.reading_direction === 'rtl' ? '右往左' : '左往右'}读</p>
+            <p className="m-0 text-sm text-[var(--text-secondary)]">{describePageArt(draft)}</p>
+            <p className="m-0 text-sm text-[var(--text-secondary)]">同排画格从{draft.reading_direction === 'rtl' ? '右往左' : '左往右'}读</p>
             {draft.pages.map((page, pageIndex) => {
-                const boxes = preview?.pages?.find((item) => item.page_number === page.page_number)?.boxes ?? []
+                const pagePreview = preview?.pages?.find((item) => item.page_number === page.page_number)
+                const boxes = pagePreview?.boxes ?? []
                 return (
                     <details key={page.page_number} open={pageIndex === 0}
                         className="space-y-2 rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
                         <summary className="cursor-pointer font-semibold">第 {page.page_number} 页 · {layoutLabels[page.layout] ?? page.layout} · {page.panels.length} 格</summary>
+                        {current && pagePreview?.prompt && (
+                            <details className="space-y-2 rounded border border-[var(--border)] p-3">
+                                <summary className="cursor-pointer text-sm font-medium">整页生图请求{pagePreview.size && ` · ${pagePreview.size.join(' × ')}`}</summary>
+                                <p className="m-0 whitespace-pre-wrap break-words text-sm">{pagePreview.prompt}</p>
+                                {pagePreview.negative_prompt && (
+                                    <p className="m-0 whitespace-pre-wrap break-words text-sm text-[var(--text-secondary)]">负面提示词 · {pagePreview.negative_prompt}</p>
+                                )}
+                                {pagePreview.references && (
+                                    <ReferenceImages references={pagePreview.references} emptyLabel="此页没有参考图。" />
+                                )}
+                            </details>
+                        )}
                         <div className="space-y-2 sm:flex sm:items-start sm:gap-3 sm:space-y-0">
                             {boxes.length > 0 && <PageMap page={page} boxes={boxes} sectionId={sectionId} />}
                             <div className="min-w-0 flex-1 space-y-2">
@@ -287,7 +309,7 @@ function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, 
             <Modal title="确认绘制并排版" visible={confirming} okText="开始绘制" cancelText="继续检查"
                 confirmLoading={render.isPending} okButtonProps={{ disabled: !canConfirm }} onOk={() => { if (canConfirm) render.mutate() }}
                 onCancel={() => { if (!render.isPending) setConfirming(false) }}>
-                将按预览中的提示词和参考图绘制本话 {draft.pages.length} 页，共 {draft.pages.reduce((count, page) => count + page.panels.length, 0)} 格。
+                {describePageArt(draft)}
             </Modal>
         </div>
     )

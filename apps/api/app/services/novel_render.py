@@ -1,4 +1,4 @@
-"""Render only the adopted designs visible in a novel panel."""
+"""Render novel pages and panel repairs with their adopted visual references."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -206,6 +206,11 @@ class PanelReference:
     attachment: bool
     confirmed_role: str | None = None
 
+    def key(self, profile):
+        if self.image:
+            return "asset_image", self.image.id
+        return "pending_design", self.asset["id"], design_key(self.asset, profile), self.confirmed_role is not None
+
     @property
     def role(self):
         if self.confirmed_role:
@@ -355,13 +360,16 @@ async def refresh_render_board(db, project_id, board):
     return {**board, "novel_assets": assets}
 
 
-async def preview_novel_panels(db, project_id, board):
+async def preview_novel_panels(db, project_id, board, size=(1024, 1024)):
+    from app.services.page_render import PageArt
+
     board = await refresh_render_board(db, project_id, board)
     panels = [panel for page in board["pages"] for panel in page["panels"]]
     inputs = await NovelRenderInputs.load(db, project_id, board, panels)
     style_options = [ref.response() for ref in await list_style_references(db, project_id)]
     styles_by_ids = {}
     previews = []
+    reference_tokens = {}
     for panel in panels:
         visible, profile, asset_refs = inputs.plan_panel(panel)
         style_ids = tuple(profile.get("style_reference_ids", []))
@@ -384,12 +392,43 @@ async def preview_novel_panels(db, project_id, board):
             }
             for ref in style_refs
         )
+        tokens = [ref.key(profile) for ref in asset_refs] + [("style_image", ref.id) for ref in style_refs]
+        for token, reference in zip(tokens, references, strict=True):
+            reference_tokens.setdefault(token, reference)
         previews.append({
             "panel_id": panel["panel_id"], "prompt": panel_prompt(panel, profile, asset_refs, len(style_refs), visible),
             "negative_prompt": panel.get("negative_prompt"), "references": references,
+            "tokens": tokens,
         })
+    by_panel = {preview["panel_id"]: preview for preview in previews}
+    pages = []
+    for index, page in enumerate(board["pages"], 1):
+        if not page["panels"]:
+            continue
+        page = {**page, "page_number": page.get("page_number") or index}
+        art = PageArt(page, board.get("reading_direction", "ltr"), size)
+        page_refs = {}
+        for panel in page["panels"]:
+            preview = by_panel[panel["panel_id"]]
+            refs = []
+            for token in preview["tokens"]:
+                # Stable placeholders let preview share page indexing without downloading reference originals.
+                ref = repr(token).encode(), "image/png"
+                refs.append(ref)
+                page_refs.setdefault(ref, reference_tokens[token])
+            art.add_panel(
+                panel, preview["prompt"], preview["negative_prompt"], refs, reference_keys=preview["tokens"],
+            )
+        pages.append({
+            "page_number": page["page_number"], "boxes": art.boxes, "size": art.size,
+            "prompt": art.prompt, "negative_prompt": art.negative_prompt,
+            "references": [page_refs[ref] for ref in art.reference_images],
+        })
+    for preview in previews:
+        preview.pop("tokens")
     return {
         "panels": previews,
+        "pages": pages,
         "asset_options": [
             {
                 "asset_id": asset_id, "label": asset["name"],
@@ -404,7 +443,95 @@ async def preview_novel_panels(db, project_id, board):
     }
 
 
-async def render_novel_panels(agent, board, panels, *, resume=False, keep_history=False):
+@dataclass
+class PlannedPanel:
+    panel: dict
+    visible: list
+    profile: dict
+    references: list[PanelReference]
+    size: tuple[int, int]
+    signature: str
+    source_ids: list[str]
+    attached_ids: list[str]
+
+    @classmethod
+    def prepare(cls, agent, inputs, panel, backend_key, model):
+        visible, profile, references = inputs.plan_panel(panel)
+        size = agent.panel_sizes.get(panel["panel_id"], agent.size)
+        attached = [ref.image for ref in references if ref.image and ref.attachment]
+        attached_ids = [image.id for image in attached]
+        source_ids = [image.id for image in attached if (image.meta or {}).get("source") == "novel_illustration"]
+        art = {k: v for k, v in panel.items() if k not in {"dialogue", "on_screen_text"}}
+        signature_inputs = [art, profile, visible, size, backend_key, model, attached_ids]
+        manual_ids = [ref.image.id for ref in references if ref.image and ref.role == "primary"]
+        if manual_ids:
+            signature_inputs.append(manual_ids)
+        return cls(panel, visible, profile, references, size, fingerprint(signature_inputs), source_ids, attached_ids)
+
+    def reusable(self, image, original_lettering, backend_key, model):
+        if image is None:
+            return False
+        meta = image.meta or {}
+        if meta.get("novel_signature") == self.signature:
+            return True
+        if meta.get("novel_art_version") or self.attached_ids:
+            return False
+        old_panel = dict(self.panel)
+        if original_lettering and "dialogue" in self.panel:
+            pid = self.panel["panel_id"]
+            old_panel["dialogue"] = [
+                {**line, "text": original_lettering.get(f"{pid}:dialogue:{i}", {}).get("text", line["text"])}
+                for i, line in enumerate(self.panel["dialogue"])
+            ]
+        return meta.get("novel_signature") == fingerprint(
+            [old_panel, self.profile, self.visible, self.size, backend_key, model]
+        )
+
+    async def prepare_draw(self, agent, style_images_by_ids, designs):
+        style_ids = self.profile.get("style_reference_ids", [])
+        style_key = tuple(style_ids)
+        if style_key not in style_images_by_ids:
+            style_images_by_ids[style_key] = await load_style_images(agent.db, agent.episode.project_id, style_ids)
+        style_images = style_images_by_ids[style_key]
+        ids, refs = [], []
+        for reference in self.references:
+            asset, image = reference.asset, reference.image
+            confirmed_pending = reference.confirmed_role is not None
+            cache_key = reference.key(self.profile)
+            if cache_key not in designs:
+                designs[cache_key] = (
+                    read_reference(image)
+                    if image
+                    else await design_image(
+                        agent.db, agent.episode, agent.run_id, agent.backend,
+                        asset, self.profile, agent.image_model, style_images, confirmed_pending=confirmed_pending,
+                    )
+                )
+            image_id, ref = designs[cache_key]
+            ids.append(image_id)
+            refs.append(ref)
+        prompt = panel_prompt(self.panel, self.profile, self.references, len(style_images), self.visible)
+        refs.extend(style_images)
+        meta = {
+            "prompt": self.panel["prompt"],
+            "reference_image_ids": ids,
+            "reference_asset_ids": [ref.asset["id"] for ref in self.references],
+            "source_illustration_image_ids": self.source_ids,
+            "style_reference_ids": style_ids,
+            "source_refs": self.panel.get("source_refs", []),
+            "novel_signature": self.signature,
+            "novel_art_version": 2,
+        }
+        keys = [ref.key(self.profile) for ref in self.references] + [("style_image", sid) for sid in style_ids]
+        return prompt, refs, meta, keys
+
+
+async def render_novel_pages(agent, board):
+    panels = [panel for page in board.get("pages", []) for panel in page.get("panels", [])]
+    return await render_novel_panels(agent, board, panels, resume=True, whole_page=True)
+
+
+async def render_novel_panels(agent, board, panels, *, resume=False, keep_history=False, whole_page=False):
     binding = resolve_role_config("image_gen")
     backend_key = agent.image_backend_name or binding.provider_key
     model = agent.image_model or (binding.model if not agent.image_backend_name else None)
@@ -428,98 +555,80 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
             )
             original_lettering = (saved.content if saved else {}).get("slots", {})
     agent._compute_panel_sizes(board)
-    for panel in panels:
-        pid = panel["panel_id"]
-        visible, profile, references = inputs.plan_panel(panel)
-        size = agent.panel_sizes.get(pid, agent.size)
-        style_ids = profile.get("style_reference_ids", [])
-        chosen = [ref.image for ref in references if ref.image and ref.attachment]
-        attached_ids = [image.id for image in chosen]
-        source_ids = [image.id for image in chosen if (image.meta or {}).get("source") == "novel_illustration"]
-        # The lettering layer can be translated and laid out over the same panel art.
-        art = {k: v for k, v in panel.items() if k not in {"dialogue", "on_screen_text"}}
-        signature_inputs = [art, profile, visible, size, backend_key, model, attached_ids]
-        manual_ids = [ref.image.id for ref in references if ref.image and ref.role == "primary"]
-        if manual_ids:
-            signature_inputs.append(manual_ids)
-        signature = fingerprint(signature_inputs)
-        if pid in existing:
-            meta = existing[pid].meta or {}
-            previous_key = meta.get("novel_signature")
-            reuse = previous_key == signature
-            if not reuse and not meta.get("novel_art_version") and not attached_ids:
-                old_panel = dict(panel)
-                if original_lettering and "dialogue" in panel:
-                    old_panel["dialogue"] = [
-                        {**line, "text": original_lettering.get(f"{pid}:dialogue:{i}", {}).get("text", line["text"])}
-                        for i, line in enumerate(panel["dialogue"])
-                    ]
-                reuse = previous_key == fingerprint([old_panel, profile, visible, size, backend_key, model])
-            if reuse:
+
+    def plan(panel):
+        return PlannedPanel.prepare(agent, inputs, panel, backend_key, model)
+
+    def reusable(panel_plan, *, page_signature=None):
+        existing_image = existing.get(panel_plan.panel["panel_id"])
+        if existing_image is None:
+            return False
+        saved_page_signature = (existing_image.meta or {}).get("page_signature")
+        if saved_page_signature and page_signature:
+            return saved_page_signature == page_signature
+        return panel_plan.reusable(existing_image, original_lettering, backend_key, model)
+
+    if whole_page:
+        from app.services.page_render import PageArt, draw_page
+
+        for index, page in enumerate(board.get("pages", []), 1):
+            plans = [plan(panel) for panel in page.get("panels", [])]
+            if not plans:
+                continue
+            page = {**page, "page_number": page.get("page_number") or index}
+            reading_direction = board.get("reading_direction", "ltr")
+            signature = fingerprint([
+                "novel_page_art", page["page_number"], page.get("layout"), reading_direction, agent.size,
+                [panel_plan.signature for panel_plan in plans],
+            ])
+            if all(reusable(panel_plan, page_signature=signature) for panel_plan in plans):
+                for panel_plan in plans:
+                    pid = panel_plan.panel["panel_id"]
+                    agent.rendered[pid] = existing[pid].image_path
+                continue
+            art = PageArt(page, reading_direction, agent.size)
+            metas = []
+            for panel_plan in plans:
+                prompt, refs, meta, keys = await panel_plan.prepare_draw(agent, style_images_by_ids, designs)
+                panel = panel_plan.panel
+                art.add_panel(panel, prompt, panel.get("negative_prompt"), refs, reference_keys=keys)
+                metas.append(meta)
+            await draw_page(agent, art, metas=metas, signature=signature)
+    else:
+        for panel in panels:
+            panel_plan = plan(panel)
+            pid = panel["panel_id"]
+            if reusable(panel_plan):
                 agent.rendered[pid] = existing[pid].image_path
                 continue
-        style_key = tuple(style_ids)
-        if style_key not in style_images_by_ids:
-            style_images_by_ids[style_key] = await load_style_images(agent.db, agent.episode.project_id, style_ids)
-        style_images = style_images_by_ids[style_key]
-        ids, refs = [], []
-        for reference in references:
-            asset, image = reference.asset, reference.image
-            confirmed_pending = reference.confirmed_role is not None
-            cache_key = ("image", image.id) if image else (asset["id"], design_key(asset, profile), confirmed_pending)
-            if cache_key not in designs:
-                designs[cache_key] = (
-                    read_reference(image)
-                    if image
-                    else await design_image(
-                        agent.db, agent.episode, agent.run_id, agent.backend,
-                        asset, profile, agent.image_model, style_images, confirmed_pending=confirmed_pending,
-                    )
+            prompt, refs, meta, _ = await panel_plan.prepare_draw(agent, style_images_by_ids, designs)
+            with usage_context(
+                project_id=agent.episode.project_id,
+                episode_id=agent.episode.id,
+                generation_run_id=agent.run_id,
+                operation="image_generate",
+                panel_id=pid,
+            ):
+                result = await agent.backend.generate(
+                    prompt=prompt,
+                    negative_prompt=panel.get("negative_prompt"),
+                    size=panel_plan.size,
+                    model=agent.image_model or None,
+                    reference_images=refs or None,
+                    context={"require_reference_images": bool(refs)},
                 )
-            image_id, ref = designs[cache_key]
-            ids.append(image_id)
-            refs.append(ref)
-        prompt = panel_prompt(panel, profile, references, len(style_images), visible)
-        refs.extend(style_images)
-        context = {"require_reference_images": bool(refs)}
-        with usage_context(
-            project_id=agent.episode.project_id,
-            episode_id=agent.episode.id,
-            generation_run_id=agent.run_id,
-            operation="image_generate",
-            panel_id=pid,
-        ):
-            result = await agent.backend.generate(
-                prompt=prompt,
-                negative_prompt=panel.get("negative_prompt"),
-                size=size,
-                model=agent.image_model or None,
-                reference_images=refs or None,
-                context=context,
+            path = storage_service.generate_object_key(f"generated/{agent.episode.id}", "panel.png")
+            storage_service.upload_file(settings.MINIO_BUCKET, path, result.image_data, "image/png")
+            agent.last_generated_image = await generation_service.save_generated_image(
+                agent.db,
+                generation_run_id=agent.run_id,
+                episode_id=agent.episode.id,
+                panel_id=pid,
+                image_path=path,
+                meta={**result.meta, **meta, "submitted_prompt": result.meta.get("prompt", prompt)},
+                keep_history=keep_history,
             )
-        path = storage_service.generate_object_key(f"generated/{agent.episode.id}", "panel.png")
-        storage_service.upload_file(settings.MINIO_BUCKET, path, result.image_data, "image/png")
-        agent.last_generated_image = await generation_service.save_generated_image(
-            agent.db,
-            generation_run_id=agent.run_id,
-            episode_id=agent.episode.id,
-            panel_id=pid,
-            image_path=path,
-            meta={
-                **result.meta,
-                "prompt": panel["prompt"],
-                "submitted_prompt": result.meta.get("prompt", prompt),
-                "reference_image_ids": ids,
-                "reference_asset_ids": [ref.asset["id"] for ref in references],
-                "source_illustration_image_ids": source_ids,
-                "style_reference_ids": style_ids,
-                "source_refs": panel.get("source_refs", []),
-                "novel_signature": signature,
-                "novel_art_version": 2,
-            },
-            keep_history=keep_history,
-        )
-        agent.rendered[pid] = path
+            agent.rendered[pid] = path
     return {
         "rendered": agent.rendered,
         "agent_rendered": list(agent.rendered),

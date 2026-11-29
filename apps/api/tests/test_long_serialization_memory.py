@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import types
 import uuid
 from decimal import Decimal
@@ -8,12 +9,14 @@ from decimal import Decimal
 import pytest
 from app.database import Base
 from app.models.asset import Asset
+from app.models.asset_image import AssetImage
 from app.models.branch import Branch
 from app.models.episode import Episode
 from app.models.episode_memory import EpisodeMemory
 from app.models.pit import Pit
 from app.models.project import Project
 from app.services import memory_service, render_agent, understanding_service
+from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -284,8 +287,8 @@ def test_tiered_world_rules_preserve_foundational_canon_past_60_rules() -> None:
     asyncio.run(_run())
 
 
-def test_render_agent_alias_search_and_completion_guardrail(monkeypatch: pytest.MonkeyPatch) -> None:
-    """RenderAgent finds assets by alias and nudges the LLM when a turn ends with unrendered panels."""
+def test_render_agent_alias_search_and_page_planning_guardrail(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A missing LLM panel plan triggers a nudge before the single page image request."""
     db = _make_memory_db()
 
     async def _run() -> None:
@@ -315,9 +318,19 @@ def test_render_agent_alias_search_and_completion_guardrail(monkeypatch: pytest.
                 tags={"aliases": ["高文", "Takafumi"], "visual_tags": ["glasses"]},
             )
         )
+        db.add(AssetImage(asset_id=char_id, kind="reference", image_path="reference.png"))
         await db.commit()
 
-        monkeypatch.setattr(render_agent.storage_service, "upload_file", lambda *a, **kw: None)
+        reference = io.BytesIO()
+        Image.new("RGB", (16, 16), "blue").save(reference, format="PNG")
+        reference_bytes = reference.getvalue()
+        monkeypatch.setattr(render_agent.storage_service, "get_object_bytes", lambda *a, **kw: reference_bytes)
+        uploads = {}
+
+        def upload(bucket, key, data, content_type=None):
+            uploads[key] = data
+
+        monkeypatch.setattr(render_agent.storage_service, "upload_file", upload)
 
         call_step = 0
 
@@ -326,30 +339,31 @@ def test_render_agent_alias_search_and_completion_guardrail(monkeypatch: pytest.
                 nonlocal call_step
                 call_step += 1
                 if call_step == 1:
-                    # Step 1: only renders panel 1-1, forgets 1-2!
+                    # Plan one panel and leave the second pending.
                     tc = types.SimpleNamespace(
                         id="tc1",
                         function=types.SimpleNamespace(
-                            name="generate_panel",
+                            name="plan_panel",
                             arguments='{"panel_id": "1-1", "prompt": "panel 1-1 art"}',
                         ),
                     )
                     msg = types.SimpleNamespace(content="", tool_calls=[tc])
                 elif call_step == 2:
-                    # Step 2: prematurely stops without rendering 1-2 -> triggers Completion Guardrail!
+                    # Ending the turn early triggers the planning nudge.
                     msg = types.SimpleNamespace(content="Done!", tool_calls=[])
                 elif call_step == 3:
-                    # Step 3: after guardrail nudge, renders missing 1-2!
+                    assert "Call plan_panel for each remaining panel_id" in kwargs["messages"][-1]["content"]
+                    # Complete the whole-page plan.
                     tc = types.SimpleNamespace(
                         id="tc2",
                         function=types.SimpleNamespace(
-                            name="generate_panel",
+                            name="plan_panel",
                             arguments='{"panel_id": "1-2", "prompt": "panel 1-2 art"}',
                         ),
                     )
                     msg = types.SimpleNamespace(content="", tool_calls=[tc])
                 else:
-                    msg = types.SimpleNamespace(content="All panels rendered.", tool_calls=[])
+                    msg = types.SimpleNamespace(content="All panels planned.", tool_calls=[])
                 return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
 
         fake_client = types.SimpleNamespace(chat=types.SimpleNamespace(completions=FakeCompletions()))
@@ -369,13 +383,45 @@ def test_render_agent_alias_search_and_completion_guardrail(monkeypatch: pytest.
                     "layout": "2_vertical",
                     "panels": [
                         {"panel_id": "1-1", "prompt": "p1"},
-                        {"panel_id": "1-2", "prompt": "p2"},
+                        {"panel_id": "1-2", "prompt": "p2", "characters": [{"name": "Takafumi"}]},
                     ],
                 }
             ],
         }
-        res = await agent.run(sb)
-        assert set(res["agent_rendered"]) == {"1-1", "1-2"}
-        assert res["fallback_rendered"] == []
+        image_calls = []
+        real_generate = agent.backend._inner.generate
+
+        async def generate(**kwargs):
+            image_calls.append(kwargs)
+            return await real_generate(**kwargs)
+
+        monkeypatch.setattr(agent.backend, "generate", generate)
+        result = await agent.run(sb)
+        assert set(result["agent_rendered"]) == {"1-1", "1-2"}
+        assert result["fallback_rendered"] == []
+        assert len(image_calls) == 1
+        assert "panel 1-1 art" in image_calls[0]["prompt"]
+        assert "panel 1-2 art" in image_calls[0]["prompt"]
+        assert "reference R1 shows character 敬文" in image_calls[0]["prompt"]
+        assert (reference_bytes, "image/png") in image_calls[0]["reference_images"]
+        assert image_calls[0]["size"][1] > image_calls[0]["size"][0]
+        assert set(result["rendered"].values()) <= set(uploads)
+        assert len(uploads) == 3  # full page plus both editable crops
+
+        retry = render_agent.RenderAgent(db, ep, "run-2", "mock", None, "1024x1024")
+        monkeypatch.setattr(retry.backend, "generate", generate)
+        assert (await retry.run(sb))["rendered"] == result["rendered"]
+        assert call_step == 3
+        assert len(image_calls) == 1
+
+        async def fail_generate(**kwargs):
+            image_calls.append(kwargs)
+            raise RuntimeError("provider error")
+
+        sb["pages"][0]["panels"][0]["prompt"] = "Changed page"
+        monkeypatch.setattr(retry.backend, "generate", fail_generate)
+        with pytest.raises(RuntimeError, match="provider error"):
+            await retry.run(sb)
+        assert len(image_calls) == 2
 
     asyncio.run(_run())

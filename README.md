@@ -43,7 +43,7 @@ The character map shows who appears together. The timeline traces a plot thread 
 
 ### Storyboard and draw the next chapter
 
-Choose a starting chapter and the cast and threads for your storyboard. Each panel can use its own references. Redraw a single expression or gesture, position the balloons, and choose vertical or horizontal lettering. Export the finished pages as PDF, CBZ or a vertical PNG strip.
+Choose a starting chapter and the cast and threads for your storyboard. The image model draws each complete page in one request, using its frame layout, reading order and character references for each shot. Set the lettering locally, move balloons or redraw a single expression. Export the finished pages as PDF, CBZ or a vertical PNG strip.
 
 | Look up a story detail | Edit balloons and lettering |
 | :---: | :---: |
@@ -57,13 +57,13 @@ Choose a starting chapter and the cast and threads for your storyboard. Each pan
 
 ## Adapt a novel
 
-Import EPUB, TXT or Markdown volumes. Character designs and book illustrations carry across volumes. Split a chapter into several episodes or combine chapters into one. Choose the comic language, art direction and page count, then review the dialogue, drawing prompt and references for each panel before rendering.
+Import EPUB, TXT or Markdown volumes. Character designs and book illustrations carry across volumes. Split a chapter into several episodes or combine chapters into one. Choose the comic language, art direction and page count, then preview the full-page prompt, edit individual shots and dialogue, and check the attached references before rendering.
 
 | Storyboard and character references | Finished page · A New Face at the Door |
 | :---: | :---: |
 | <a href="docs/assets/showcase/novel_storyboard_review.jpg"><img src="docs/assets/showcase/novel_storyboard_review.jpg" width="365" alt="Three-panel storyboard with paragraph evidence and assigned character images"></a> | <a href="docs/assets/showcase/novel_doorstep_ink.webp"><img src="docs/assets/showcase/novel_doorstep_ink.webp" width="365" alt="Shigure introduces herself at the door and Hiromichi mistakes her for Haruka"></a> |
 
-This scene draws on the premise of volume one of Riku Misora’s *I Kissed My Girlfriend’s Little Sister*. Kakito Kato’s manga adaptation supplied the character references. Codex ImageGen drew the three panels and MangaForge added the Simplified Chinese lettering. [Official manga preview](https://www.ganganonline.com/title/1552/chapter/65929)
+This scene draws on the premise of volume one of Riku Misora’s *I Kissed My Girlfriend’s Little Sister*. Kakito Kato’s manga adaptation supplied the character references. Codex ImageGen drew the greeting, the reaction close-up and the two-shot in a single page request. MangaForge added the Simplified Chinese lettering locally. [Official manga preview](https://www.ganganonline.com/title/1552/chapter/65929)
 
 ## Stack and models
 
