@@ -113,4 +113,4 @@ make -j3 api web worker
 
 > **Google Flow** · 请勿使用 MangaForge 的 Flow 浏览器自动化上传素材或生成内容。测试期间 Google 显示了异常活动提醒。已连接的扩展可在弹窗中点「暂停接收任务」。
 
-[MIT 许可证](LICENSE)
+[最新版本](https://github.com/Gwen0x4c3/manga-forge/releases/latest) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE)

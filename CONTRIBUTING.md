@@ -1,0 +1,29 @@
+# Contributing to MangaForge
+
+Issues and pull requests are welcome in English or Chinese. [Open an issue](https://github.com/Gwen0x4c3/manga-forge/issues/new/choose)
+
+## Pull requests
+
+Set up the app using the [local quick start](README.md#run-locally). Open a PR against
+`main`, explain the change, and include the checks you ran. For UI work, include a
+screenshot or describe the route and actions reviewers should try.
+
+```sh
+make lint
+.venv/bin/python -m pytest apps/api/tests -q
+npm --prefix apps/web run build
+```
+
+Add a short entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) when a change
+affects users. Describe any database migration or configuration change in the PR.
+
+## Releasing
+
+1. Choose the next version. Move the notes from `Unreleased` to a dated section,
+   leave an empty `Unreleased` section above it, and update the comparison links.
+   Keep the API package, OpenAPI metadata, and Worker package at the release version.
+2. Merge the release changes and wait for CI on `main`. Tag that commit with an
+   annotated `vMAJOR.MINOR.PATCH` tag and push it.
+3. Publish a GitHub Release from the existing tag. Use the corresponding changelog
+   section as the release notes and mark stable releases as latest. Use `make migrate`
+   when upgrading an installation that needs a schema migration.

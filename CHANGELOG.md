@@ -1,0 +1,26 @@
+# Changelog
+
+This file records user-facing changes to MangaForge. New entries go under
+`Unreleased` until they ship.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-30
+
+First stable release of the self-hosted MangaForge workbench.
+
+### Added
+
+- Import local manga or MangaDex chapters, read right-to-left spreads, and extract recurring characters, props, relationships, and unresolved plot threads.
+- Draft new chapters using series memory and visual references, review each storyboard, and carry the finished chapter's events back into the series memory.
+- Adapt illustrated EPUB, TXT, and Markdown novels across volumes. Reuse character designs and illustrations, split or merge chapters by pacing, and review each page's source passages, prompt, and references before drawing.
+- Generate a complete page in one image request, then edit individual panels and dialogue balloons. Read finished chapters as a strip, right-to-left spreads, or a thumbnail gallery. Export to PDF, CBZ, or a vertical PNG strip.
+- Configure separate providers for writing, vision, image generation, and embeddings, with task progress and usage reporting.
+- Use a responsive workbench and chapter reader on desktop or mobile.
+
+### Known limitations
+
+- Keep the Google Flow browser connector paused. Google reported unusual activity during testing. See the [Flow note](README.md#google-flow).
+
+[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.1.0...main
+[0.1.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.1.0

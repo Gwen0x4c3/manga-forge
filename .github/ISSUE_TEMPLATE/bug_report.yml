@@ -1,0 +1,31 @@
+name: Bug report / 问题反馈
+description: Report a reproducible problem in MangaForge.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: MangaForge version / 版本
+      description: Enter the release tag or commit hash.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Include the workflow, relevant settings, and smallest input that triggers the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Actual and expected behavior / 实际与预期结果
+      description: Describe what happened and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and diagnostics / 环境与日志
+      description: Include relevant OS, browser, or model provider details. Logs and screenshots are useful after removing secrets and private content.

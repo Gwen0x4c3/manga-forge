@@ -1,0 +1,23 @@
+name: Feature request / 功能建议
+description: Suggest a change to the app or its workflows.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use case / 使用场景
+      description: What are you trying to do, and where does the current workflow get in your way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior / 建议的行为
+      description: Describe what should happen in that workflow and how you would know the change works.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context / 补充信息
+      description: Add relevant examples, mockups, or workarounds.

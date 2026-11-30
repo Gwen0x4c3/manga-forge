@@ -113,4 +113,4 @@ To have your own agent find character references and upload them to the asset li
 
 > **Google Flow** · Please avoid MangaForge’s Flow browser automation for uploads or generation. Google flagged unusual activity during testing. If the extension is connected, choose **暂停接收任务** in its popup to pause incoming tasks.
 
-[MIT license](LICENSE)
+[Latest release](https://github.com/Gwen0x4c3/manga-forge/releases/latest) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
