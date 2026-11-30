@@ -1,14 +1,39 @@
+import io
 import re
+from functools import lru_cache
+from threading import BoundedSemaphore
 from typing import Annotated
 
-from fastapi import APIRouter, File, Header, UploadFile
+from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
+from PIL import Image
 
 from app.config import settings
 from app.services import storage_service
 
 router = APIRouter()
 RangeHeader = Annotated[str | None, Header(alias="Range")]
+_thumbnail_slots = BoundedSemaphore(2)
+
+
+@lru_cache(maxsize=128)
+def _layout_thumbnail(key: str) -> bytes:
+    # Relettering saves a new object key. Existing finished chapters can share this cache too.
+    with _thumbnail_slots:
+        data = storage_service.get_object_bytes(settings.MINIO_BUCKET, f"layout/{key}")
+        if data is None:
+            raise HTTPException(404, "找不到成稿页面")
+        with Image.open(io.BytesIO(data)) as page:
+            page.thumbnail((320, 452), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            page.convert("RGB").save(out, "WEBP", quality=82)
+            return out.getvalue()
+
+
+@router.get("/thumbnails/layout/{key:path}")
+def get_layout_thumbnail(key: str):
+    return Response(content=_layout_thumbnail(key), media_type="image/webp",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 
 def _stream_video(client, bucket: str, key: str, requested: str | None):

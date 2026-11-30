@@ -1,4 +1,5 @@
 import EpisodeSourceTag from '@/components/EpisodeSourceTag'
+import FinishedPageThumbnails from './FinishedPageThumbnails'
 import { CONTINUE_PAGE_ART, describePageArt, getSourcePageArt } from '@/utils/renderArt'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
@@ -75,7 +76,7 @@ export default function EpisodeDetail() {
     const [showContinue, setShowContinue] = useState(false)
     const [continueTone, setContinueTone] = useState('main')
     const [continueInstructions, setContinueInstructions] = useState('')
-    const [readerMode, setReaderMode] = useState<'scroll' | 'spread' | 'grid'>('scroll')
+    const [readingLayout, setReadingLayout] = useState<'scroll' | 'spread' | 'grid'>('scroll')
     const [spreadIndex, setSpreadIndex] = useState(0)
     const [searchParams, setSearchParams] = useSearchParams()
     const activeTab = searchParams.get('view')
@@ -196,6 +197,7 @@ export default function EpisodeDetail() {
     const hasComposedPages = (layoutResult?.pages || []).length > 0
     const defaultTab = hasComposedPages ? 'layout' : (pages && pages.length > 0 ? 'pages' : 'summary')
     const currentTab = activeTab ?? defaultTab
+    const readerMode = currentTab === 'layout' && searchParams.get('reader') === 'thumbnails' ? 'thumbnails' : readingLayout
     const activeSpreadPageCount =
         currentTab === 'layout' ? (layoutResult?.pages?.length || 0) : (pages?.length || 0)
     const totalSpreads = Math.max(1, Math.ceil(activeSpreadPageCount / 2))
@@ -453,13 +455,20 @@ export default function EpisodeDetail() {
                                     type="button"
                                     value={readerMode}
                                     onChange={(e) => {
-                                        setReaderMode(e.target.value as 'scroll' | 'spread' | 'grid')
+                                        const next = e.target.value
+                                        setSearchParams((params) => {
+                                            if (next === 'thumbnails') params.set('reader', 'thumbnails')
+                                            else params.delete('reader')
+                                            return params
+                                        }, { replace: true })
+                                        if (next !== 'thumbnails') setReadingLayout(next)
                                         setSpreadIndex(0)
                                     }}
                                     options={[
                                         { label: '沉浸条漫连读', value: 'scroll' },
                                         { label: '右开双页单行本 (RTL)', value: 'spread' },
                                         { label: '双栏网格预览', value: 'grid' },
+                                        { label: '缩略图总览', value: 'thumbnails' },
                                     ]}
                                 />
                                 <div className="flex flex-wrap gap-2">
@@ -490,6 +499,8 @@ export default function EpisodeDetail() {
 
                             {layoutLoading ? (
                                 <Spin />
+                            ) : readerMode === 'thumbnails' ? (
+                                <FinishedPageThumbnails key={episodeId} pages={layoutResult?.pages || []} />
                             ) : readerMode === 'scroll' ? (
                                 <div className="mf-canvas-grid rounded-[6px] border border-[var(--border)] p-4 md:p-8 flex flex-col items-center gap-6">
                                     {(layoutResult?.pages || []).map((page) => (
@@ -497,9 +508,10 @@ export default function EpisodeDetail() {
                                             <Image
                                                 src={storageFileUrl(page.image_path)}
                                                 alt={`第 ${page.page_number} 页`}
+                                                loading="lazy"
                                                 width="100%"
                                                 className="w-full mf-manga-img"
-                                                imgStyle={{ width: '100%', height: 'auto', display: 'block' }}
+                                                imgStyle={{ width: '100%', height: 'auto', aspectRatio: 'auto 2480 / 3508', display: 'block' }}
                                             />
                                         </div>
                                     ))}
@@ -599,7 +611,7 @@ export default function EpisodeDetail() {
                                         type="button"
                                         value={readerMode}
                                         onChange={(e) => {
-                                            setReaderMode(e.target.value as 'scroll' | 'spread' | 'grid')
+                                            setReadingLayout(e.target.value as 'scroll' | 'spread' | 'grid')
                                             setSpreadIndex(0)
                                         }}
                                         options={[
