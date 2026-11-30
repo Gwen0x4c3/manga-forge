@@ -30,6 +30,8 @@ async def refresh_visual_details(db, project_id, entries):
                 entry = {**entry, "aliases": aliases}
         details = tags.get("novel_visual_details")
         if isinstance(details, dict) and details:
-            entry = {**entry, **details, "curated_visual_details": True}
+            entry = {**entry, **details}
+            if "description" in details or "visual_tags" in details:
+                entry["curated_visual_details"] = True
         updated.append(entry)
     return updated

@@ -29,7 +29,7 @@ curl --fail-with-body -sS -H 'Content-Type: application/json' \
 
 **上传已有图片。** `POST gallery_url`，以 multipart 提交 `file`、`kind=reference`，以及 `source_url`（如有）和 `source_note`（出处、版本和使用依据）。支持 PNG、JPEG、WebP、GIF，最大 20 MiB。上传结果取 `data.id` 和 `data.image_path`；图片地址为实例下的 `/api/v1/storage/file/{image_path}`。可用图上传一次即可。用户明确要求替换主图时才传 `set_primary=true` 或调用 `POST /api/v1/projects/asset-images/{image_id}/set-primary`。
 
-**编辑已有档案。** 有新的原文依据时，用 `PATCH /api/v1/novels/series/{project_id}/assets/{asset_id}/visual-details` 更新 `description` 或 `visual_tags`。标签传完整的保留列表。生成原创图无需先改人物档案。用户要求新建、改名或编辑标签时，可用 `POST /api/v1/projects/{project_id}/assets` 创建，或通过 `GET` / `PUT /api/v1/projects/assets/{asset_id}` 读取、更新。创建字段为 `type`、`name`、`description`、`tags`，服装可附 `parent_asset_id`。写入 `tags` 时合并原值。核实的出场段号可记入 `tags.novel_source_appearances`，需要锁定的设计可设 `tags.novel_lock_design=true`。
+**编辑已有档案。** 有新的原文依据时，用 `PATCH /api/v1/novels/series/{project_id}/assets/{asset_id}/visual-details` 记录设定。发型、体型、服饰等常态特征写入 `description` 和 `visual_tags`，标签传完整的保留列表。角色在特定情境下的表演单独写入 `acting_notes`，例如「被问到心事时避开视线」。分镜按当前情节选用。生成原创图无需先改人物档案。用户要求新建、改名或编辑标签时，可用 `POST /api/v1/projects/{project_id}/assets` 创建，或通过 `GET` / `PUT /api/v1/projects/assets/{asset_id}` 读取、更新。创建字段为 `type`、`name`、`description`、`tags`，服装可附 `parent_asset_id`。写入 `tags` 时合并原值。核实的出场段号可记入 `tags.novel_source_appearances`，需要锁定的设计可设 `tags.novel_lock_design=true`。
 
 ## 没有网页清单时
 

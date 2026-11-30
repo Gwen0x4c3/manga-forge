@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models.asset import Asset
-from app.models.novel import NovelChapter, NovelParagraph, NovelVolume
+from app.models.novel import NovelChapter, NovelParagraph, NovelSeries, NovelVolume
 from app.schemas.novel_adaptation import VisualProfile
 from app.services.novel_asset_details import VISUAL_ASSET_TYPES, character_aliases
 from app.services.novel_pacing import SERIAL_TARGET, serial_episodes
@@ -19,6 +19,17 @@ from app.services.novel_pacing import SERIAL_TARGET, serial_episodes
 def fingerprint(data) -> str:
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True).encode()
     return hashlib.sha256(raw).hexdigest()
+
+
+async def episode_visual_profile(db, project_id, plan, episode):
+    if episode.get("episode_id"):
+        # A resumed draft must use the look its first pages were written for.
+        return episode.get("storyboard_visual_profile", plan["visual_profile"])
+    series = await db.get(NovelSeries, project_id)
+    if not series or not series.visual_profile:
+        return plan["visual_profile"]
+    direction = VisualProfile.from_saved(series.visual_profile).model_dump(exclude={"output_language", "image_backend"})
+    return {**plan["visual_profile"], **direction}
 
 
 async def load_source(db, project_id, chapter_ids):

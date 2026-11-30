@@ -44,6 +44,7 @@ scenes 中每项含 title、summary、evidence，记录关键动作、对话、�
 把对应档案的精确旧名列入 previous_names，并用一至三条证据支持新名和旧称所指为同一人。
 相似姓名、双胞胎、亲属或另一视角的同一称谓不能推断成同一人。普通关系称呼须带明所指，例如「主人公的女友」。
 人物 description 更新此前已经证实的身份和外观，保留仍然成立的识别特征。
+将某一刻的脸红、冒汗、咬唇或姿势记在对应场景的 summary，人物档案保留跨镜头仍可辨认的特征。
 findings 中每项含 kind、name、description、evidence，可含 stage、lock_design。
 kind 取 character（人物）、location（地点）、item（道具）、fact（跨场景需保持的时代、环境或世界规则）或
 foreshadow（需要在画面中保留、原文有明确依据的跨场景线索）。日常谈话、当下动作和一次性事件放进 scenes。

@@ -440,7 +440,8 @@ async def refresh_render_board(db, project_id, board):
     if "novel_assets" not in board:
         return board
     assets = await refresh_visual_details(db, project_id, board["novel_assets"])
-    return {**board, "novel_assets": assets}
+    # Acting notes are for writing the script. Exclude them from confirmed image requests and cache keys.
+    return {**board, "novel_assets": [{k: v for k, v in asset.items() if k != "acting_notes"} for asset in assets]}
 
 
 async def preview_novel_panels(db, project_id, board, size=(1024, 1024)):

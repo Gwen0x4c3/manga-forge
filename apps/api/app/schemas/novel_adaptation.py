@@ -100,6 +100,10 @@ class PlanEdit(BaseModel):
 
 
 class AdaptedPanel(Panel):
+    prompt: str = Field(description=(
+        "English shot brief for unlettered art: subject, framing, gesture, eyeline and focal detail. "
+        "Identity references and the book's drawing technique and palette are attached by the renderer."
+    ))
     source_numbers: list[int] = Field(min_length=1, description="Local source paragraph numbers supporting this panel")
     visible_asset_numbers: list[int] = Field(
         description="Numbers of visible characters, locations and props from the supplied catalog"
@@ -157,8 +161,9 @@ class PanelRenderEdits(BaseModel):
 class AssetVisualDetails(BaseModel):
     description: Annotated[str, Field(max_length=4000)] | None = None
     visual_tags: list[Annotated[str, Field(max_length=160)]] | None = Field(default=None, max_length=40)
+    acting_notes: Annotated[str, Field(max_length=1000)] | None = None
 
-    @field_validator("description")
+    @field_validator("description", "acting_notes")
     @classmethod
     def trim_description(cls, description):
         return description.strip() if description is not None else None

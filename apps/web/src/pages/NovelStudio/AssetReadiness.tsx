@@ -38,9 +38,9 @@ function agentInstruction(projectId: string, scope: AssetScope, suggestions: Nov
     const context = 'chapterId' in scope ? { chapter_id: scope.chapterId } : 'planId' in scope
         ? { plan_id: scope.planId, episode_number: scope.index + 1 }
         : { episode_id: scope.episodeId }
-    const assets = suggestions.map(({ asset_id, name, type, description, visual_tags, priority, issues, panel_ids,
+    const assets = suggestions.map(({ asset_id, name, type, description, visual_tags, acting_notes, priority, issues, panel_ids,
         source_refs, reference_status, reference_image_id, reference_image_url, reference_prompt }) => ({
-        asset_id, name, type, description, visual_tags, priority, issues, panel_ids, source_refs,
+        asset_id, name, type, description, visual_tags, acting_notes, priority, issues, panel_ids, source_refs,
         reference_status, reference_image_id, reference_prompt,
         ...(reference_image_url ? { current_image: new URL(reference_image_url, window.location.origin).href } : {}),
         gallery_url: `${api}/projects/assets/${asset_id}/images`,
@@ -59,7 +59,7 @@ function agentInstruction(projectId: string, scope: AssetScope, suggestions: Nov
         `书内没有可用图，再用「书名＋角色名或别名」做一轮网络图片搜索。书名可从 GET ${api}/projects/${projectId} 的 data.title 读取。只核对最相关候选的身份和来源。找到可用图就 POST 到 gallery_url，multipart 字段为 file、kind=reference、source_url、source_note。`,
         '这一轮仍无可以确认并使用的图，就停止查找。已有查找结果直接接着用。无需查有没有漫画、翻漫画试读或逐页找人，也无需阅读 MangaForge 源码或查询数据库。',
         '对需要固定形象的角色，现在直接 POST 对应的 original_design_url（application/json）。例如 {"framing":"half_body","reason":"书内插图和图片搜索均未找到可用图，需跨镜头辨认"}。按实际情况填写理由；靠脸和上衣辨认选 half_body，身形、整套服装或装备重要时选 full_body。可在 design_notes 中写原创特征。',
-        `只有需要纠正原文视觉信息时才 PATCH ${series}/assets/{asset_id}/visual-details，可传 description 或完整的 visual_tags 数组。生成设定图无需先修改角色资料。`,
+        `只有需要纠正原文视觉信息时才 PATCH ${series}/assets/{asset_id}/visual-details，常态外貌写在 description 和 visual_tags（完整数组）。人物在特定情境下的反应单独写在 acting_notes，只供分镜选用。生成设定图无需先修改角色资料。`,
         '接口按作品设置作图并保存，data.status 为 created 或 reused 后记录 data.image_id 和 data.image_url 即完成，不必再上传或设主图。接口报错时记录 HTTP 状态和返回消息；如连接中断，先查图集再决定是否重试。',
         '逐项汇报「角色或资产｜找图结果及出处｜已沿用、上传、原创定稿、临场绘制或待办｜图片链接」。原创图写明构图，查不到只写查过哪些来源。',
         '',
@@ -73,8 +73,9 @@ function AssetEditor({ projectId, asset, onClose, onChange }: {
     onClose: () => void
     onChange: () => Promise<void>
 }) {
-    const [saved, setSaved] = useState({ description: asset.description, visual_tags: asset.visual_tags })
+    const [saved, setSaved] = useState({ description: asset.description, visual_tags: asset.visual_tags, acting_notes: asset.acting_notes || '' })
     const [description, setDescription] = useState(saved.description)
+    const [acting, setActing] = useState(saved.acting_notes)
     const [tags, setTags] = useState(saved.visual_tags.join('，'))
     const [file, setFile] = useState<File>()
     const [fileVersion, setFileVersion] = useState(0)
@@ -88,6 +89,7 @@ function AssetEditor({ projectId, asset, onClose, onChange }: {
     const visualTags = [...new Set(tags.split(/[,，\n]/).map((tag) => tag.trim()).filter(Boolean))]
     const changes = {
         description: description.trim() !== saved.description ? description.trim() : undefined,
+        acting_notes: acting.trim() !== saved.acting_notes ? acting.trim() : undefined,
         visual_tags: JSON.stringify(visualTags) !== JSON.stringify(saved.visual_tags) ? visualTags : undefined,
     }
     const save = useMutation({
@@ -127,11 +129,15 @@ function AssetEditor({ projectId, asset, onClose, onChange }: {
                 <NovelSourceLinks projectId={projectId} sources={asset.source_refs} />
                 <Field label="视觉描述"><TextArea value={description} maxLength={4000} rows={4} disabled={pending} onChange={setDescription} /></Field>
                 <Field label="视觉标签（以逗号分隔）"><Input value={tags} disabled={pending} onChange={setTags} /></Field>
+                {asset.type === 'character' && <Field label="表演备注（分镜按情境选用）">
+                    <TextArea value={acting} maxLength={1000} rows={2} disabled={pending} onChange={setActing}
+                        placeholder="例如，被问到心事时会避开对方的视线" />
+                </Field>}
                 {asset.reference_prompt && <details className="space-y-2">
                     <summary className="cursor-pointer text-sm text-[var(--accent)]">查看参考图绘制提示词</summary>
                     <TextArea aria-label="参考图绘制提示词" value={asset.reference_prompt} readOnly rows={4} />
                 </details>}
-                <Button disabled={pending || changes.description === undefined && changes.visual_tags === undefined}
+                <Button disabled={pending || Object.values(changes).every((value) => value === undefined)}
                     loading={save.isPending} onClick={() => save.mutate()}>保存资产视觉设定</Button>
                 <div className="space-y-2 border-t border-[var(--border)] pt-3">
                     <h3 className="m-0 text-sm font-medium">参考图集</h3>

@@ -113,10 +113,15 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
 
     patch = client.patch(
         f"{novels}/series/overlord/assets/lead/visual-details",
-        json={"description": "Black braid and red cloak", "visual_tags": [" gold clasp ", "gold clasp"]},
+        json={"description": "Black braid and red cloak", "visual_tags": [" gold clasp ", "gold clasp"],
+              "acting_notes": " Blushes when caught off guard "},
     )
     assert patch.status_code == 200, patch.text
     assert patch.json()["visual_tags"] == ["gold clasp"]
+    assert patch.json()["acting_notes"] == "Blushes when caught off guard"
+    assert next(a for a in client.get(planned).json()["suggestions"] if a["asset_id"] == "lead")[
+        "acting_notes"
+    ] == patch.json()["acting_notes"]
 
     file = BytesIO()
     Image.new("RGB", (4, 4)).save(file, format="PNG")
@@ -130,6 +135,7 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
     planned_preview = client.post(preview, json={"storyboard": board}).json()["panels"][0]
     assert planned_preview["references"][0]["pending"]
     assert "Black braid and red cloak, gold clasp" in planned_preview["prompt"]
+    assert "Blushes" not in planned_preview["prompt"]
     del panel["novel_reference_assets"]
     panel_preview = client.post(preview, json={"storyboard": board}).json()["panels"][0]
     assert {ref["image_id"] for ref in panel_preview["references"]} == {image_id, "book-image"}

@@ -7,8 +7,11 @@ _TECHNIQUE = {
         "Japanese print manga, drawn in expressive pen lines. Design the face around the gaze: "
         "shape the upper lashes, iris highlights, brows and small mouth to show the specific emotion. "
         "Group hair into distinct locks and leave deliberate highlights in the ink. Vary the line weight "
-        "at overlaps; let cheek and nose marks stay light. In a reaction shot, bring the face or gesture "
-        "forward and simplify the space behind it. Establishing shots can carry the setting in detail."
+        "at overlaps; draw the nose bridge and cheek with a few light strokes. Keep skin matte, with a "
+        "broad flat base and a small shadow under the fringe or chin. Reserve cheek hatching and sweat "
+        "marks for the beat that earns them. Let the darkest ink lead the eye to a single expression, "
+        "hand or prop. Show the setting in the establishing shot; a quiet reaction can sit against paper "
+        "or a flat field of tone."
     ),
     "anime_cel": (
         "Japanese TV anime frame: clean tapered contour lines, readable silhouettes, flat local colors, "

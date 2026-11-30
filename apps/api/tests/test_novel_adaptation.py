@@ -69,13 +69,19 @@ async def test_auto_serial_preview_edits_and_worker_use_the_same_page_counts(mon
 
         async def draw(episode, run, spec, page_plan, group, index, previous, language, **kwargs):
             assert page_plan["pages_per_episode"] == 43
+            assert page_plan["visual_profile"]["style_preset"] == "manga_ink"
+            assert language == "zh-CN"
+            if index > 1:
+                assert previous["recent_layouts"] == ["splash"] * min(3, index - 1)
             group_numbers.extend(p.number for p, _ in group)
             return {"page_number": index, "layout": "splash", "panels": [
                 {"panel_id": f"{index}-1", "scene": "山道", "source_refs": [], "novel_asset_ids": []},
             ]}
 
         monkeypatch.setattr(novel_storyboard, "draw_script_page", draw)
+        await routes.put_profile("p", VisualProfile(style_preset="manga_ink", output_language="en"), db)
         queued = await routes.generate("p", plan["id"], 1, False, db)
+        await routes.put_profile("p", VisualProfile(style_preset="anime_key_visual"), db)
         await worker.produce_with_db(db, queued["run_id"])
         run = await db.get(GenerationRun, queued["run_id"])
         assert run.params["pages_completed"] == run.params["page_count"] == 43
@@ -85,6 +91,7 @@ async def test_auto_serial_preview_edits_and_worker_use_the_same_page_counts(mon
         render = await routes.generate("p", plan["id"], 1, True, db, storyboard_memory_id=board.id)
         params = (await db.get(GenerationRun, render["run_id"])).params
         assert params["page_count"] == len(params["storyboard_snapshot"]["pages"]) == 43
+        assert params["storyboard_snapshot"]["novel_visual_profile"]["style_preset"] == "manga_ink"
     engine.dispose()
 
 

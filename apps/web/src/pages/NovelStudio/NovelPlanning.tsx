@@ -302,7 +302,10 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
     const queryClient = useQueryClient()
     const [edits, setDraft] = useState<NovelPlan | null>(null)
     const draft = edits || plan
-    const visual = draft.visual_profile
+    const hasUnstarted = draft.episodes.some((episode) => !episode.episode_id)
+    const visual = useQuery({
+        queryKey: ['novel-visual', projectId], queryFn: () => novelService.visual(projectId), enabled: hasUnstarted,
+    }).data
     const runs = useQueries({ queries: plan.episodes.map((episode) => novelRunOptions(episode.episode_id)) })
     const generatedPageCounts = runs.map((item) => item.data?.find((run) => run.status === 'succeeded')?.params?.page_count)
     const knownPageCounts = generatedPageCounts.filter((count): count is number => typeof count === 'number')
@@ -348,9 +351,9 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                     {knownPageCounts.length > 0 && (
                         <p className="m-0 text-sm">已完成 {knownPageCounts.length} / {draft.episodes.length} 话分镜 · 共 {generatedPages} 页</p>
                     )}
-                    <p className="m-0 text-xs text-[var(--text-secondary)]">成稿语言 · {novelLanguageLabel(visual?.output_language)}</p>
-                    {visual?.style_preset && <p className="m-0 text-xs text-[var(--text-secondary)]">
-                        {presetLabels[visual.style_preset]} · {colorLabels[visual.color_mode]} · {visual.style_reference_ids?.length ?? 0} 张画风参考图
+                    <p className="m-0 text-xs text-[var(--text-secondary)]">成稿语言 · {novelLanguageLabel(draft.visual_profile?.output_language)}</p>
+                    {hasUnstarted && visual?.style_preset && <p className="m-0 text-xs text-[var(--text-secondary)]">
+                        未开始分镜的话 · {presetLabels[visual.style_preset]} · {colorLabels[visual.color_mode]} · {visual.style_reference_ids?.length ?? 0} 张画风参考图
                     </p>}
                 </div>
                 {!hasGeneratedEpisode && <div className="flex gap-2">

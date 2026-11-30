@@ -83,3 +83,12 @@ def test_real_ink_rules_move_lettering_and_crops_off_the_gutter():
     assert abs((top["y_pct"] + top["h_pct"]) * 850 - 442) <= 2
     assert abs(bottom["y_pct"] * 850 - 450) <= 2
     assert measured_boxes(Image.new("RGB", (600, 850), "white"), estimated) == estimated
+
+    # Agy can stretch the first tier and leave paper white on both sides of each rule.
+    image = Image.new("RGB", (600, 850), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((16, 16, 584, 472), outline="black", width=2)
+    draw.rectangle((16, 486, 584, 823), outline="black", width=2)
+    top, bottom = measured_boxes(image, estimated)
+    assert abs((top["y_pct"] + top["h_pct"]) * 850 - 473) <= 2
+    assert abs(bottom["y_pct"] * 850 - 486) <= 2

@@ -18,6 +18,7 @@ from app.schemas.novel_adaptation import PlanEdit, PlanRequest, VisualProfile
 from app.services import episode_service, generation_service
 from app.services.novel_adaptation import (
     apply_series_asset_library,
+    episode_visual_profile,
     load_source,
     make_plan,
     plan_key,
@@ -236,6 +237,7 @@ async def generate(
         raise HTTPException(409, "分镜已更新，请重新预览后确认")
     if not board:
         ensure_llm_configured()
+        spec["storyboard_visual_profile"] = await episode_visual_profile(db, project_id, plan, spec)
 
     params = {"render": render, "plan_id": plan_id, "index": index}
     if "page_count" in spec:

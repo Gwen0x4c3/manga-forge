@@ -6,6 +6,7 @@ import asyncio
 import io
 import math
 import re
+from itertools import groupby
 
 from PIL import Image, ImageDraw, ImageOps
 
@@ -144,8 +145,26 @@ def _ink_edge(image, axis, expected, start, end, outside):
         line = (pos, start, pos + 1, end) if axis == "x" else (start, pos, end, pos + 1)
         return image.crop(line).histogram()
 
-    # Prefer the nearest qualifying edge. A gutter on the outward side distinguishes
-    # neighboring frames whose two rules fall within the same search window.
+    # Page generators sometimes enlarge an entire tier. A white channel bounded by two
+    # ink rules identifies both rows even when the panel backgrounds are also white.
+    if axis == "y" and radius < expected < extent - radius:
+        band = range(max(0, expected - 2 * radius), min(extent, expected + 2 * radius + 1))
+        rules = [pos for pos in band if sum(pixels(pos)[:96]) >= (end - start) * 0.83]
+        spans = []
+        for _, run in groupby(enumerate(rules), key=lambda pair: pair[1] - pair[0]):
+            strip = [pos for _, pos in run]
+            spans.append((strip[0], strip[-1]))
+        edges = []
+        for (_, upper), (lower, _) in zip(spans, spans[1:]):
+            gap = lower - upper
+            if 3 <= gap <= radius and all(
+                sum(pixels(upper + round(gap * step / 4))[224:]) >= (end - start) * 0.86 for step in (1, 2, 3)
+            ):
+                edges.append(lower if outside < 0 else upper + 1)
+        if edges:
+            return min(edges, key=lambda pos: abs(pos - expected))
+
+    # For single rules and outer margins prefer the closest edge with a white exterior.
     candidates = range(max(3, expected - radius), min(extent - 3, expected + radius + 1))
     for pos in sorted(candidates, key=lambda v: abs(v - expected)):
         if sum(pixels(pos)[:96]) >= (end - start) * 0.83:

@@ -72,6 +72,7 @@ async def produce_with_db(db, run_id):
         episode = await db.get(Episode, run.episode_id)
         plan = (await db.get(NovelAdaptation, run.params["plan_id"])).payload
         spec = plan["episodes"][run.params["index"]]
+        plan = {**plan, "visual_profile": spec.get("storyboard_visual_profile", plan["visual_profile"])}
         language = VisualProfile.model_validate(plan.get("visual_profile") or {}).output_language
         storyboard = run.params.get("storyboard_snapshot")
         if storyboard is None:

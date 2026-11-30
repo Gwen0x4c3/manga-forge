@@ -181,6 +181,7 @@ export interface NovelAssetSuggestion {
     type: string
     description: string
     visual_tags: string[]
+    acting_notes: string
     issues: ('missing_reference' | 'weak_reference' | 'missing_visual_details')[]
     reference_status: 'missing' | 'generated' | 'original_design' | 'user_primary' | 'book_illustration' | 'available' | 'selected' | 'pending_design'
     panel_ids: string[]
@@ -212,8 +213,8 @@ export const novelService = {
         api.get<NovelAssetReadiness>(`${base}/${projectId}/plans/${planId}/episodes/${index}/asset-readiness`),
     storyboardAssetReadiness: (episodeId: string, storyboard: Storyboard) =>
         api.post<NovelAssetReadiness>(`/novels/episodes/${episodeId}/asset-readiness`, { storyboard }),
-    saveAssetVisualDetails: (projectId: string, assetId: string, details: { description?: string; visual_tags?: string[] }) =>
-        api.patch<Pick<NovelAssetSuggestion, 'asset_id' | 'description' | 'visual_tags'>>(`${base}/${projectId}/assets/${assetId}/visual-details`, details),
+    saveAssetVisualDetails: (projectId: string, assetId: string, details: Partial<Pick<NovelAssetSuggestion, 'description' | 'visual_tags' | 'acting_notes'>>) =>
+        api.patch<Pick<NovelAssetSuggestion, 'asset_id' | 'description' | 'visual_tags' | 'acting_notes'>>(`${base}/${projectId}/assets/${assetId}/visual-details`, details),
     uploadIllustration: (chapterId: string, body: FormData) =>
         api.post<NovelIllustration>(`/novels/chapters/${chapterId}/illustrations`, body),
     assignIllustration: (illustrationId: string, assetId: string | null) =>

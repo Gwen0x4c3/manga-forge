@@ -382,6 +382,7 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
         mutationFn: (next: NovelVisualProfile) => novelService.saveVisual(projectId, next),
         onSuccess: (saved) => {
             client.setQueryData(['novel-visual', projectId], saved)
+            void client.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId, 'plan'] })
             Toast.success('视觉设定已保存')
         },
     })
@@ -389,7 +390,7 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
     return (
         <section className={`${panelClass} space-y-4 max-w-4xl`}>
             <h2 className="m-0 text-base">项目视觉设定</h2>
-            <p className="m-0 text-sm text-[var(--text-secondary)]">成稿语言独立于原著语言。创建分话方案时会保存当前的画风和成稿语言。</p>
+            <p className="m-0 text-sm text-[var(--text-secondary)]">创建分话方案时确定成稿语言。每话首次生成分镜时采用当时的作品画风，续跑时沿用。</p>
             <div className="grid gap-4 md:grid-cols-2">
                 <Field label="世界观"><Input maxLength={500} value={draft.world} onChange={(world) => setDraft({ ...draft, world })} /></Field>
                 <Field label="年代"><Input maxLength={500} value={draft.era} onChange={(era) => setDraft({ ...draft, era })} /></Field>

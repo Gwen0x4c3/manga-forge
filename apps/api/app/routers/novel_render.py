@@ -18,7 +18,7 @@ from app.schemas.novel_adaptation import (
     VisualProfile,
 )
 from app.services.generation_service import get_latest_storyboard
-from app.services.novel_adaptation import apply_series_asset_library
+from app.services.novel_adaptation import apply_series_asset_library, episode_visual_profile
 from app.services.novel_asset_details import VISUAL_ASSET_TYPES
 from app.services.novel_asset_readiness import outline_readiness, storyboard_readiness
 from app.services.novel_render import curate_original_design, preview_novel_panels
@@ -96,6 +96,8 @@ async def update_asset_visual_details(
     if asset is None:
         raise HTTPException(404, "小说资产不存在")
     updates = data.model_dump(exclude_none=True)
+    if "acting_notes" in updates and asset.type != "character":
+        raise HTTPException(422, "表演备注仅适用于人物")
     tags = dict(asset.tags or {})
     if "description" in updates:
         asset.description = updates["description"]
@@ -110,6 +112,7 @@ async def update_asset_visual_details(
         "asset_id": asset.id,
         "description": tags.get("novel_art_direction", asset.description or ""),
         "visual_tags": tags.get("visual_tags", []),
+        "acting_notes": tags.get("novel_visual_details", {}).get("acting_notes", ""),
     }
 
 
@@ -208,5 +211,6 @@ async def planned_episode_asset_readiness(
         if saved is not None:
             return await episode_readiness(db, episode_id, saved.content)
     return await outline_readiness(
-        db, project_id, plan.payload["assets"], episode["sources"], plan.payload["visual_profile"],
+        db, project_id, plan.payload["assets"], episode["sources"],
+        await episode_visual_profile(db, project_id, plan.payload, episode),
     )

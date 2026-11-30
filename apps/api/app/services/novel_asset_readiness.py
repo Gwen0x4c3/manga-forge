@@ -16,7 +16,6 @@ from app.services.novel_render import (
     is_manual_primary,
     library_reference,
     nearest_illustration,
-    refresh_render_board,
 )
 
 VISUAL_CUES = re.compile(
@@ -100,6 +99,7 @@ def suggestion(asset, occurrences, profile):
         "type": asset["type"],
         "description": asset.get("description", ""),
         "visual_tags": asset.get("visual_tags", []),
+        "acting_notes": asset.get("acting_notes", ""),
         "issues": issues,
         "reference_status": status,
         "reference_origin": image_origin(image),
@@ -180,7 +180,7 @@ async def outline_readiness(db, project_id, entries, sources, profile, *, basis=
 
 
 async def storyboard_readiness(db, project_id, board):
-    board = await refresh_render_board(db, project_id, board)
+    board = {**board, "novel_assets": await refresh_visual_details(db, project_id, board["novel_assets"])}
     panels = [panel for page in board["pages"] for panel in page["panels"]]
     inputs = await NovelRenderInputs.load(db, project_id, board, panels)
     occurrences = defaultdict(list)

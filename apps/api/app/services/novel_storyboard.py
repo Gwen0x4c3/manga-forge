@@ -186,6 +186,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
                 **({"aliases": a["aliases"]} if a.get("aliases") else {}),
                 "type": a["type"],
                 "appearance": a["description"],
+                **({"acting_notes": a["acting_notes"]} if a["type"] == "character" and a.get("acting_notes") else {}),
                 "evidence": "current passage" if i <= len(direct) else "chapter continuity only",
                 **({"visual_tags": a["visual_tags"]} if a.get("visual_tags") else {}),
             }
@@ -210,6 +211,11 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "a gesture or an object; a wide frame can hold both speakers and the setting. "
         "3_reaction_strip has a broad setup, a thin middle beat and a broad response. In 5_panels the middle "
         "tier is a wide anchor. Use a splash or 1-3 panels for an earned reveal, silence or genuinely short beat. "
+        "Look at recent_layouts. Repeating a grid suits a deliberately repeated rhythm; when the rhythm "
+        "changes, give the new beat a different amount of space. For an extended conversation build a "
+        "sequence of different subjects. Cut to the other speaker when their identity and situation are "
+        "established. If they must stay offstage, let their words play over a hand, an object or empty "
+        "space. A change in camera angle alone leaves the reader looking at the same face. "
         "Avoid giving routine movement half a page or inventing extra action to hit a panel count. "
         "Let a final image, discovery or change of expression carry a page turn where the material supports it. "
         "Leave dialogue empty when the image speaks. Preserve distinctive spoken lines and subtext, condensing "
@@ -220,7 +226,12 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "two short narrator boxes over the whole page. Spoken exchanges can carry more lines. "
         "Keep the balloons clear of faces and evidence; reserve only the space needed for the actual lines. "
         "Stage every shot according to art_direction. The renderer appends the book's art direction and palette "
-        "to each panel. Use the panel prompt for the action, eyeline, framing and what to emphasize. "
+        "to each panel. Omit medium, palette and style keywords from individual drawing prompts. "
+        "Use the panel prompt for the action, eyeline, framing and what to emphasize. Acting notes are "
+        "possible reactions. Use one when supported by this moment. Let a change around the eyes, a "
+        "closed mouth or a shift of grip carry a quiet beat; save the strongest expression for the turn. "
+        "Use a blush, sweat mark or popping vein on the specific beat where it adds information; repeated "
+        "signs across a page should reflect an explicit progression in the passage. "
         "Write the scene descriptions and mood in output_language so the editor can review them. "
         "Use English for the unlettered drawing prompt. Write all reader-facing text, "
         "including every spoken line, thought, sound effect and narrator caption, in output_language. "
@@ -372,6 +383,7 @@ async def build_storyboard(db, episode, run, spec, plan, language):
                 for asset_id in panel.get("novel_asset_ids", [])
             }
             previous = {
+                "recent_layouts": [page["layout"] for page in pages[-3:]],
                 "layout": last["layout"], "last_scene": last["panels"][-1]["scene"],
                 "last_camera": last["panels"][-1].get("camera"), "visible_character_ids": previous_ids,
             }
@@ -392,7 +404,8 @@ async def build_storyboard(db, episode, run, spec, plan, language):
         "output_language": language,
         "novel_visual_profile": {**plan["visual_profile"], "output_language": language},
         "novel_assets": [
-            {k: v for k, v in a.items() if k != "appearances"} for a in plan["assets"] if a["id"] in selected
+            {k: v for k, v in a.items() if k not in {"appearances", "acting_notes"}}
+            for a in plan["assets"] if a["id"] in selected
         ],
     }
     episode.status = "scripted"
