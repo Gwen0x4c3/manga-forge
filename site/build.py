@@ -13,7 +13,6 @@ IMAGES = (
     "novel_ch1_p10.webp",
     "novel_ch1_p26.webp",
     "story_atlas_timeline.jpg",
-    "bubble_studio.jpg",
     "novel_ch1_thumbnails.webp",
 )
 
@@ -25,7 +24,7 @@ def build(output: Path) -> None:
         shutil.copyfile(HERE / name, output / name)
     for name in IMAGES:
         shutil.copyfile(SHOWCASE / name, assets / name)
-    for name in ("continuation.webp", "mark.svg"):
+    for name in ("continuation.webp", "color_manga_editor.webp", "mark.svg"):
         shutil.copyfile(HERE / "assets" / name, assets / name)
     template = Template((HERE / "page.html").read_text(encoding="utf-8"))
     locales = json.loads((HERE / "locales.json").read_text(encoding="utf-8"))
