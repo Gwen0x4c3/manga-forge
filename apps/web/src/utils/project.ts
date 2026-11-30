@@ -5,6 +5,6 @@ export function projectWorkspace(project: Project) {
 }
 
 export function projectTypeLabel(project: Project) {
-    if (project.workspace_kind === 'mixed') return '漫画创作 · 小说改编'
+    if (project.workspace_kind === 'mixed') return '漫画创作 / 小说改编'
     return project.workspace_kind === 'novel' ? '小说改编' : '漫画创作'
 }

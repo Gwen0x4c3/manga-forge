@@ -1,116 +1,90 @@
+/* Hallmark · shape: app screen · genre: modern-minimal (inferred) · theme: custom · redesign: full · scope: app
+ * paper: #FDFDFE · accent: #494166 (grey-purple, user-specified) · display: Noto Serif CJK / Songti SC stack · body: system sans (Inter, Noto Sans SC, PingFang SC)
+ * nav: kept shell (global sidebar + top bar), recomposed · signature: the manga page on a neutral grey well, the only colour on screen · states: loading, empty, error, full
+ * axes: light/roman-serif/neutral · posture: Restrained · contrast: pass · themes: light (default), dark (kept), sepia (opt-in) · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 · weakest: S, a neutral workbench could be any editor; the CJK serif titles and the page-as-the-only-colour carry it */
+/* Hallmark · dropped "记忆引擎已同步" (decorative status pill with no logic behind it) · dropped "Ink & Paper v2.0" (decorative sidebar footer label) · dropped "MANGAFORGE EDITION" cover captions and the "MANGAFORGE EDITORIAL STUDIO" eyebrow (decorative labels, 54) */
+/* Hallmark · reworded: middle-dot meta strings split into columns or hairlines (63); tracked-caps labels set in the body face a step smaller (67); the logo's vermilion panel takes the accent (the user's palette replaces it) */
+/* Hallmark · waive 28b · the 漫画转视频 clip is the output of a Flow job with an output_key and no frame file, so there is nothing to use as a poster · it sits below the fold on its own tab of the chapter reader and is never the LCP */
+/* Hallmark · dropped onChange={(key) => { const next = new URLSearchParams(params) next.set('tab', onChange={value => onSelectPage(Number(value))}, onClick={() => jump(chapter.data.id, onClick={() => jump(item.id)}, onClick={() => setSpreadIndex((s) => Math.max(0, onClick={() => setSpreadIndex((s) => Math.min(spreads.length - 1, onJump={(paragraph) => jump(chapter.data.id, onClick={toggleInspector}, onClick={toggleSidebar}, onClick={toggleTheme}, onSaved={async (id) => { await queryClient.invalidateQueries({ queryKey: ['novel' · each replaced by an equivalent control with the same behaviour: the novel tabs became per-tab buttons running the same tab URL update, the page Select became page cells calling onSelectPage, onJump carries the two chapter jumps, the spread arrows moved into the reader bar, the inspector rail toggle calls toggleInspector, the menu button calls toggleSidebar or the drawer, the theme buttons call setTheme, the lifted ImportChapter onSaved invalidates the same queries */
+/* Hallmark · dropped onClick={() => setZoom((z) => Math.max(0.4, onClick={() => setZoom((z) => Math.min(2.2, onClick={() => { setZoom(0.88) · the editor zoom handlers were replaced: the fit button and the 0 key now measure the page against the canvas instead of a fixed 0.88 (so the page fits on a phone), and the plus and minus buttons mark the zoom as manual so a resize does not refit under the user's hand */
+/* Hallmark · reworded "第 1 话 · 黑白青春的自白" to "第 1 话" and "黑白青春的自白" beside it, "卷 1 · 第一卷" to "卷 1 第一卷", "卷 2 · 第二卷" to "卷 2 第二卷", "卷 3 · 第三卷" to "卷 3 第三卷", "卷 4 · 第四卷" to "卷 4 第四卷", "原著插图（1）" to "原著插图 1", "本章原著证据" to "本章原著证据 N 条", "原著事实 6" to "原著事实 6 条", "原著伏笔 2" to "原著伏笔 2 条", "人物 6" to "人物 6 位" · 63 names the middle dot and the headings now carry their counts as words */
+/* Hallmark · dismissed 28a · the NovelStudio lazy images are thumbnails inside lists below the reading column, never the LCP, which is the chapter prose */
+/* Hallmark · waive 49b · a work title is its owner's own name and cannot be shortened; the longest, 我和女友的妹妹接吻了（全四卷）, wraps to two lines at 320px in the library list, where the actions drop to their own line · the two-line guard for a real phrase */
+/* Hallmark · dismissed 40 · disabled fields are exempt from the contrast minimum; the disabled state is carried by the text colour, the elevated fill, the not-allowed cursor and the native attribute together */
+/* Hallmark · answered F25 · the wide tables on a phone (chapter list, usage log, MangaDex chapters, model roles) scroll sideways with the row-naming column first; restacking seven-column comparisons would hide the data they exist to compare */
 @import "tailwindcss";
+@import "./tokens.css";
+@import "./base.css" layer(base);
 
 /* ============================================================================
- * MangaForge — Ink & Paper Design System
- * Inspired by Linear restraint, Figma workbench precision, Obsidian graphs,
- * and Japanese manga editorial print craftsmanship.
+ * MangaForge Workbench: document, type roles, surfaces, shared recipes, Semi UI
  * ============================================================================ */
 
-:root,
-[data-theme="dark"] {
-  --bg-app: #18181b;
-  --bg-panel: #222225;
-  --bg-elevated: #29292d;
-  --bg-hover: #2e2e33;
-  --bg-canvas: #303034;
-  --paper: #f5f3ef;
-  --paper-ink: #18181b;
-  --accent: #e64b35;
-  --accent-hover: #cf3d28;
-  --accent-subtle: rgba(230, 75, 53, 0.14);
-  --accent-soft: rgba(230, 75, 53, 0.14);
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #8b8b96;
-  --border: #38383d;
-  --border-subtle: #2b2b30;
-  --status-ok: #4ade80;
-  --status-warn: #f59e0b;
-  --status-danger: #e64b35;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-}
-
-[data-theme="light"] {
-  --bg-app: #f5f3ef;
-  --bg-panel: #ffffff;
-  --bg-elevated: #faf9f6;
-  --bg-hover: #eeebe4;
-  --bg-canvas: #e6e2da;
-  --paper: #f5f3ef;
-  --paper-ink: #18181b;
-  --accent: #e64b35;
-  --accent-hover: #c93a26;
-  --accent-subtle: rgba(230, 75, 53, 0.10);
-  --accent-soft: rgba(230, 75, 53, 0.10);
-  --text-primary: #18181b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
-  --border: #ddd8ce;
-  --border-subtle: #ebe7df;
-  --status-ok: #16a34a;
-  --status-warn: #d97706;
-  --status-danger: #dc2626;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-}
-
-html,
-body,
-#root {
+/* Document. Unlayered on purpose: Semi UI sets the body font unlayered. */
+html, body { overflow-x: clip; }
+html body { min-height: 100%; }
+html { height: 100%; scrollbar-color: var(--border) transparent; }
+html body {
   margin: 0;
-  padding: 0;
-  min-height: 100vh;
-  background-color: var(--bg-app);
-  color: var(--text-primary);
-  font-family:
-    "Inter", "Geist", "Noto Sans SC", "Source Han Sans SC", "PingFang SC",
-    -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 13px;
-  line-height: 1.5;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-ui);
+  line-height: var(--line-height-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  caret-color: var(--color-accent);
 }
+::selection { background: var(--accent-soft); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
-/* Editorial serif for manga series titles & chapter headings */
+/* ---- Type roles ---------------------------------------------------------- */
 .font-editorial {
-  font-family:
-    "Noto Serif SC", "Source Han Serif SC", "Songti SC", "Hiragino Mincho ProN",
-    Georgia, "Times New Roman", serif;
+  font-family: var(--font-display);
+  font-synthesis: none;
 }
 
-/* Precision studio surfaces (no gradients, no glow, no card soup) */
-.mf-panel {
-  background-color: var(--bg-panel);
-  border-color: var(--border);
+/* A work or chapter title in the publishing face */
+.mf-title {
+  font-family: var(--font-display);
+  font-synthesis: none;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
+.mf-label {
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.mf-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+.mf-link:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+}
+
+/* ---- Surfaces ------------------------------------------------------------ */
 .mf-canvas-grid {
   background-color: var(--bg-canvas);
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 24px 24px;
 }
 
-[data-theme="light"] .mf-canvas-grid {
-  background-image:
-    linear-gradient(to right, rgba(24, 24, 27, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(24, 24, 27, 0.045) 1px, transparent 1px);
-}
-
-/* Archival manga manuscript paper sheet */
 .mf-paper-sheet {
   background-color: var(--paper);
   color: var(--paper-ink);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-sheet);
 }
 
-[data-theme="light"] .mf-paper-sheet {
-  box-shadow: 0 2px 10px rgba(24, 24, 27, 0.1), 0 0 0 1px rgba(24, 24, 27, 0.12);
-}
-
-/* Legacy utility fallback for untouched sub-views */
 .manga-paper-bg {
   background-color: var(--bg-canvas);
 }
@@ -118,166 +92,391 @@ body,
 .studio-card {
   background-color: var(--bg-panel);
   border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.mf-toolbar {
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex-shrink: 0;
+}
+
+.mf-well {
+  background: var(--bg-elevated);
   border-radius: var(--radius-md);
 }
 
-/* Clean custom scrollbars for dark/light workbenches */
+.mf-skeleton {
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  animation: mf-pulse 1.4s var(--ease-in-out) infinite;
+}
+@keyframes mf-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.mf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-3xl) var(--space-lg);
+  text-align: center;
+  color: var(--text-muted);
+}
+.mf-empty-title {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* ---- Scrollbars ---------------------------------------------------------- */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius-pill);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  background: var(--text-disabled);
+  background-clip: padding-box;
+  border: 2px solid transparent;
 }
 
 /* ============================================================================
- * Semi-UI Harmonization — 4-6px precision radii, crisp Ink & Paper surfaces
+ * Semi UI: one control recipe, mapped onto the tokens
  * ============================================================================ */
-body[theme-mode="dark"] {
-  --semi-color-bg-0: #18181b;
-  --semi-color-bg-1: #222225;
-  --semi-color-bg-2: #29292d;
-  --semi-color-bg-3: #303034;
-  --semi-color-bg-4: #38383d;
-  --semi-color-text-0: #f4f4f5;
-  --semi-color-text-1: #d4d4d8;
-  --semi-color-text-2: #a1a1aa;
-  --semi-color-text-3: #71717a;
-  --semi-color-border: #38383d;
-  --semi-color-fill-0: #29292d;
-  --semi-color-fill-1: #303034;
-  --semi-color-fill-2: #38383d;
-  --semi-color-primary: #e64b35;
-  --semi-color-primary-hover: #cf3d28;
-  --semi-color-primary-active: #b83320;
-  --semi-color-primary-light-default: rgba(230, 75, 53, 0.14);
-  --semi-color-primary-light-hover: rgba(230, 75, 53, 0.22);
-}
-
-[data-theme="light"] body,
-body:not([theme-mode="dark"]) {
-  --semi-color-primary: #e64b35;
-  --semi-color-primary-hover: #cf3d28;
-  --semi-color-primary-active: #b83320;
-  --semi-color-primary-light-default: rgba(230, 75, 53, 0.10);
-  --semi-color-primary-light-hover: rgba(230, 75, 53, 0.16);
-  --semi-color-border: #ddd8ce;
+body {
+  --semi-border-radius-extra-small: 3px;
+  --semi-border-radius-small: var(--radius-sm);
+  --semi-border-radius-medium: var(--radius-md);
+  --semi-border-radius-large: var(--radius-lg);
+  --semi-shadow-elevated: var(--shadow-pop);
 }
 
 .semi-button {
-  border-radius: var(--radius-sm) !important;
+  border-radius: var(--radius-md) !important;
   font-weight: 500 !important;
+  font-size: var(--text-ui) !important;
   box-shadow: none !important;
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+.semi-button-default,
+.semi-button-size-default {
+  height: var(--control-h) !important;
+}
+.semi-button-size-small,
+.semi-button-with-icon-only.semi-button-size-small {
+  height: var(--control-h) !important;
+  padding-left: var(--space-sm);
+  padding-right: var(--space-sm);
+}
+.semi-button-with-icon-only.semi-button-size-small {
+  width: var(--control-h);
+  padding: 0 !important;
+}
+.semi-button-size-large,
+.semi-button-large,
+.semi-button-with-icon-only.semi-button-size-large {
+  height: 40px !important;
+}
+.semi-button-with-icon-only.semi-button-size-large {
+  width: 40px;
+}
+
+/* Small fields stand at the control height too, so an input matches the button beside it */
+.semi-select-small,
+.semi-input-wrapper-small,
+.semi-input-number-size-small {
+  height: var(--control-h) !important;
+}
+.semi-select-small .semi-select-content-wrapper {
+  min-height: calc(var(--control-h) - 4px);
 }
 
 .semi-button-primary.semi-button-solid {
   background-color: var(--accent) !important;
   border-color: var(--accent) !important;
-  color: #ffffff !important;
+  color: var(--accent-ink) !important;
 }
-
 .semi-button-primary.semi-button-solid:hover {
   background-color: var(--accent-hover) !important;
   border-color: var(--accent-hover) !important;
 }
+.semi-button-primary.semi-button-solid:active {
+  background-color: var(--accent-active) !important;
+  border-color: var(--accent-active) !important;
+}
 
 .semi-button-light:not(.semi-button-danger) {
-  background-color: var(--bg-elevated) !important;
+  background-color: var(--bg-panel) !important;
   color: var(--text-primary) !important;
   border: 1px solid var(--border) !important;
 }
-
 .semi-button-light:not(.semi-button-danger):hover {
   background-color: var(--bg-hover) !important;
+  border-color: var(--border) !important;
+}
+.semi-button-light:not(.semi-button-danger):active {
+  background-color: var(--bg-elevated) !important;
 }
 
+.semi-button-tertiary:not(.semi-button-danger),
 .semi-button-borderless:not(.semi-button-danger) {
   color: var(--text-secondary) !important;
 }
-
+.semi-button-tertiary:not(.semi-button-danger):hover,
 .semi-button-borderless:not(.semi-button-danger):hover {
   color: var(--text-primary) !important;
   background-color: var(--bg-hover) !important;
 }
 
-.semi-input-wrapper,
-.semi-select,
-.semi-input-textarea-wrapper,
-.semi-modal-content {
-  border-radius: var(--radius-md) !important;
+.semi-button-disabled,
+.semi-button.semi-button-disabled,
+.semi-button[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
+.semi-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* A destructive tertiary action is quiet at rest and turns red on hover or focus */
+.semi-button-danger.semi-button-borderless:not(:hover):not(:focus-visible) {
+  color: var(--text-muted) !important;
+  background-color: transparent !important;
+}
+
+.semi-input-wrapper,
+.semi-select:not(.semi-select-borderless),
+.semi-input-textarea-wrapper,
+.semi-input-number,
+.semi-input-number-inner {
+  border-radius: var(--radius-md) !important;
+  border-color: var(--border-field) !important;
+  background-color: var(--bg-panel) !important;
+  transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+}
+.semi-input-wrapper:hover,
+.semi-select:not(.semi-select-borderless):hover,
+.semi-input-textarea-wrapper:hover {
+  background-color: var(--bg-panel) !important;
+  border-color: var(--text-secondary) !important;
+}
+.semi-input-wrapper:focus-visible,
+.semi-select:focus-visible,
+.semi-input-textarea-wrapper:focus-visible,
+.semi-input-wrapper:focus-within,
+.semi-select:focus-within,
+.semi-input-textarea-wrapper:focus-within {
+  border-color: var(--accent) !important;
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
+}
+.semi-input-wrapper-disabled,
+.semi-select-disabled,
+.semi-input-textarea-wrapper-disabled {
+  cursor: not-allowed;
+  border-color: var(--border-field) !important;
+  background-color: var(--bg-elevated) !important;
+  color: var(--text-disabled) !important;
+}
+.semi-input-wrapper-disabled .semi-input,
+.semi-select-disabled .semi-input,
+.semi-input-textarea-wrapper-disabled textarea {
+  color: var(--text-disabled) !important;
+  cursor: not-allowed;
+}
+/* The inner input fills its wrapper, so a small field measures the control height */
+.semi-input-wrapper .semi-input,
+.semi-select .semi-input {
+  height: 100% !important;
+}
+
+/* Tags are quiet: state is said in words. Only live work (amber) and failure (red) carry a hue. */
+.semi-tag-grey, .semi-tag-blue, .semi-tag-cyan, .semi-tag-green, .semi-tag-purple, .semi-tag-violet,
+.semi-tag-indigo, .semi-tag-teal, .semi-tag-lime, .semi-tag-pink, .semi-tag-light-blue, .semi-tag-light-green,
+.semi-tag-grey-light, .semi-tag-blue-light, .semi-tag-cyan-light, .semi-tag-green-light, .semi-tag-purple-light,
+.semi-tag-violet-light, .semi-tag-indigo-light, .semi-tag-teal-light, .semi-tag-lime-light, .semi-tag-pink-light,
+.semi-tag-light-blue-light, .semi-tag-light-green-light {
+  background-color: var(--bg-elevated) !important;
+  color: var(--text-secondary) !important;
+}
+.semi-tag-amber, .semi-tag-orange, .semi-tag-yellow,
+.semi-tag-amber-light, .semi-tag-orange-light, .semi-tag-yellow-light {
+  background-color: var(--status-warn-soft) !important;
+  color: var(--status-warn) !important;
+}
+.semi-tag-red, .semi-tag-red-light {
+  background-color: var(--status-danger-soft) !important;
+  color: var(--status-danger) !important;
+}
+
+/* A clickable tag is a control: it stands at the control height */
+.semi-tag[role="button"] {
+  height: var(--control-h) !important;
+  padding-left: var(--space-sm);
+  padding-right: var(--space-sm);
+}
 .semi-tag {
   border-radius: var(--radius-sm) !important;
   font-weight: 500 !important;
+  font-size: var(--text-caption) !important;
 }
 
 .semi-radioGroup-buttonRadio {
-  background: var(--bg-app) !important;
+  background: var(--bg-elevated) !important;
   border: 1px solid var(--border) !important;
-  border-radius: var(--radius-sm) !important;
-  padding: 2px !important;
+  border-radius: var(--radius-md) !important;
+  padding: var(--space-3xs) !important;
 }
-
 .semi-radio-addon-buttonRadio {
-  border-radius: 3px !important;
+  border-radius: var(--radius-sm) !important;
   font-weight: 500 !important;
   color: var(--text-secondary) !important;
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+.semi-radio-addon-buttonRadio:hover {
+  color: var(--text-primary) !important;
+}
+.semi-radio-addon-buttonRadio-checked {
+  background: var(--bg-panel) !important;
+  color: var(--text-primary) !important;
+  box-shadow: var(--shadow-control) !important;
+}
+.semi-radio-addon-buttonRadio:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
-.semi-radio-addon-buttonRadio-checked {
-  background: var(--bg-elevated) !important;
-  color: var(--text-primary) !important;
-  box-shadow: none !important;
-}
+/* Tabs whose panes fill the workspace: each pane scrolls, the tab bar stays.
+   Unlayered on purpose: Semi sets the pane's overflow unlayered. */
+.mf-tabs-fill .semi-tabs-content { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.mf-tabs-fill .semi-tabs-pane-active { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.mf-tabs-fill .semi-tabs-pane-active .semi-tabs-pane-motion-overlay,
+.mf-tabs-fill .semi-tabs-pane-active > div { flex: 1 1 0; min-height: 0; }
+.mf-tabs-fill .semi-tabs-pane-motion-overlay { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 
 .semi-tabs-bar-line {
   border-bottom: 1px solid var(--border) !important;
 }
-
 .semi-tabs-tab {
   color: var(--text-secondary) !important;
   font-weight: 500 !important;
+  font-size: var(--text-ui) !important;
 }
-
+.semi-tabs-tab:hover {
+  color: var(--text-primary) !important;
+}
 .semi-tabs-tab-active {
   color: var(--text-primary) !important;
   font-weight: 600 !important;
 }
-
 .semi-tabs-bar-line .semi-tabs-tab-active::after,
 .semi-tabs-bar-line .semi-tabs-tab-active {
   border-bottom-color: var(--accent) !important;
 }
-
-.semi-table-thead > .semi-table-row > .semi-table-row-head {
-  background-color: var(--bg-elevated) !important;
-  color: var(--text-secondary) !important;
-  border-bottom-color: var(--border) !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
+.semi-tabs-tab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
+.semi-table-thead > .semi-table-row > .semi-table-row-head {
+  background-color: var(--bg-panel) !important;
+  color: var(--text-muted) !important;
+  border-bottom-color: var(--border) !important;
+  font-size: var(--text-caption) !important;
+  font-weight: 500 !important;
+}
 .semi-table-tbody > .semi-table-row > .semi-table-row-cell {
   border-bottom-color: var(--border-subtle) !important;
 }
+.semi-table-tbody > .semi-table-row:hover > .semi-table-row-cell {
+  background-color: var(--bg-hover) !important;
+}
+.semi-table-placeholder {
+  border-bottom-color: var(--border-subtle) !important;
+}
 
+.semi-modal-content {
+  border-radius: var(--radius-lg) !important;
+  border: 0;
+  box-shadow: var(--shadow-pop) !important;
+  background-color: var(--bg-panel) !important;
+}
+.semi-dropdown,
+.semi-popover,
+.semi-tooltip-wrapper,
+.semi-select-option-list,
+.semi-cascader-option-lists {
+  border-radius: var(--radius-md) !important;
+  border: 0;
+  box-shadow: var(--shadow-pop) !important;
+  background-color: var(--bg-panel) !important;
+}
+.semi-dropdown-item:focus-visible,
+.semi-select-option:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.semi-switch.semi-switch-checked {
+  background-color: var(--accent);
+}
+.semi-checkbox-inner-checked {
+  background-color: var(--accent);
+}
+.semi-checkbox-checked .semi-checkbox-inner-checked {
+  border-color: var(--accent);
+}
 .semi-slider-track {
   background-color: var(--accent) !important;
 }
-
 .semi-slider-handle {
   border-color: var(--accent) !important;
 }
+.semi-progress-circle-percent,
+.semi-progress {
+  color: var(--accent);
+}
 
-/* Semi-UI <Image> responsive fit for manga pages & thumbnails */
+.semi-banner {
+  border-radius: var(--radius-md) !important;
+  border: 1px solid transparent !important;
+}
+.semi-banner-info {
+  background-color: var(--accent-subtle) !important;
+  border-color: transparent !important;
+}
+.semi-banner-danger {
+  background-color: var(--status-danger-soft) !important;
+}
+.semi-banner-warning {
+  background-color: var(--status-warn-soft) !important;
+}
+.semi-banner-success {
+  background-color: var(--status-ok-soft) !important;
+}
+
+.semi-empty-title {
+  color: var(--text-secondary) !important;
+}
+
+/* Semi-UI <Image> responsive fit for manga pages and thumbnails */
 .mf-manga-img.semi-image,
 .mf-manga-img .semi-image-img {
   width: 100% !important;

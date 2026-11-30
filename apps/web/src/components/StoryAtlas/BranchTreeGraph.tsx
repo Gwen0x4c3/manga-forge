@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router-dom'
-import { Button, Empty } from '@douyinfe/semi-ui'
+import { Link, useNavigate } from 'react-router-dom'
+import { Button } from '@douyinfe/semi-ui'
 import { storageFileUrl } from '@/services/project'
 import type { StoryBranchTreeNode } from '@/services/project'
 
@@ -14,7 +14,12 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
     const navigate = useNavigate()
 
     if (branches.length === 0) {
-        return <Empty description="暂无世界线分支" />
+        return (
+            <div className="mf-empty">
+                <div className="mf-empty-title text-[14px]">还没有分支</div>
+                <div className="text-[13px]">暂无世界线分支</div>
+            </div>
+        )
     }
 
     const branchById = new Map(branches.map((b) => [b.id, b]))
@@ -25,61 +30,50 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
 
     return (
         <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
-                <div>
-                    <h3 className="font-editorial text-base font-bold m-0" style={{ color: 'var(--text-primary)' }}>
-                        平行世界线分支树
-                    </h3>
-                    <p className="text-xs m-0 mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                        从任意章节分叉出的平行剧情线独立演化角色状态、伏笔与记忆
-                    </p>
-                </div>
-                <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
-                    {branches.length} 条分支
-                </span>
+            <div className="flex items-center justify-between gap-4 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                <p className="m-0">
+                    从任意章节分叉出的平行剧情线独立演化角色状态、伏笔与记忆
+                </p>
+                <span className="mf-num shrink-0">{`${branches.length} 条分支`}</span>
             </div>
 
-            <div className="space-y-3">
+            <ul className="m-0 p-0 list-none border-t" style={{ borderColor: 'var(--border)' }}>
                 {branches.map((branch) => {
                     const isActive = branch.id === activeBranchId
                     const parentBranch = branch.base_branch_id ? branchById.get(branch.base_branch_id) : null
                     const baseEpNo = branch.base_episode_id ? epNumberById.get(branch.base_episode_id) : null
 
                     return (
-                        <div
+                        <li
                             key={branch.id}
-                            className="rounded-md border p-4 space-y-3"
-                            style={{
-                                backgroundColor: 'var(--bg-panel)',
-                                borderColor: isActive ? 'var(--accent)' : 'var(--border)',
-                            }}
+                            aria-current={isActive ? 'true' : undefined}
+                            className="py-4 space-y-3 border-b"
+                            style={{ borderColor: 'var(--border)' }}
                         >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-2.5">
-                                    <span
-                                        className="w-2 h-2 rounded-full"
-                                        style={{ backgroundColor: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
-                                    />
-                                    <span className="font-mono text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                    <span className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                                         {branch.name}
                                     </span>
                                     {branch.is_default && (
                                         <span
-                                            className="text-[10px] font-mono px-1.5 py-0.5 rounded-[3px] border"
+                                            className="text-[12px] px-1.5 py-0.5 rounded-[4px] border"
                                             style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                                         >
-                                            MAIN
+                                            默认分支
                                         </span>
                                     )}
                                     {parentBranch && (
-                                        <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                                            Fork 自 {parentBranch.name}
-                                            {baseEpNo !== null ? ` · Ep.${baseEpNo}` : ''}
+                                        <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                                            {`分叉自 ${parentBranch.name}${baseEpNo !== null ? `，第 ${baseEpNo} 话` : ''}`}
                                         </span>
                                     )}
-                                    <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                                        {branch.episode_count} 话
+                                    <span className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
+                                        {`${branch.episode_count} 话`}
                                     </span>
+                                    {isActive && (
+                                        <span className="text-[12px]" style={{ color: 'var(--accent)' }}>当前分支</span>
+                                    )}
                                 </div>
                                 {!isActive && (
                                     <Button size="small" theme="light" onClick={() => onSelectBranch(branch.id)}>
@@ -89,7 +83,7 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
                             </div>
 
                             {branch.episodes.length === 0 ? (
-                                <div className="text-xs py-1" style={{ color: 'var(--text-muted)' }}>
+                                <div className="text-[13px] py-1" style={{ color: 'var(--text-muted)' }}>
                                     该分支暂无章节
                                 </div>
                             ) : (
@@ -97,20 +91,19 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
                                     {branch.episodes.map((ep, idx) => (
                                         <div key={ep.id} className="flex items-center gap-2 shrink-0">
                                             {idx > 0 && (
-                                                <div className="w-5 h-px" style={{ backgroundColor: 'var(--border)' }} />
+                                                <div aria-hidden="true" className="w-5 h-px" style={{ backgroundColor: 'var(--border)' }} />
                                             )}
-                                            <button
-                                                type="button"
+                                            <div
                                                 onClick={() => navigate(`/projects/${projectId}/episodes/${ep.id}`)}
-                                                className="w-40 rounded border p-2 flex items-center gap-2.5 text-left cursor-pointer transition-colors hover:border-[var(--accent)]"
+                                                className="w-44 rounded-lg border p-2 flex items-center gap-2.5 cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
                                                 style={{
-                                                    backgroundColor: 'var(--bg-app)',
-                                                    borderColor: 'var(--border-subtle)',
+                                                    backgroundColor: 'var(--bg-panel)',
+                                                    borderColor: 'var(--border)',
                                                 }}
                                             >
                                                 <div
-                                                    className="w-9 h-12 rounded-[3px] border overflow-hidden shrink-0"
-                                                    style={{ backgroundColor: 'var(--paper)', borderColor: 'var(--border)' }}
+                                                    className="w-9 h-12 rounded shrink-0 overflow-hidden"
+                                                    style={{ backgroundColor: 'var(--bg-elevated)' }}
                                                 >
                                                     {ep.cover_path ? (
                                                         <img
@@ -119,36 +112,43 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
                                                             className="w-full h-full object-cover"
                                                         />
                                                     ) : (
-                                                        <div className="w-full h-full flex items-center justify-center font-mono text-[10px] text-[#18181B]">
+                                                        <div
+                                                            className="w-full h-full flex items-center justify-center text-[12px] font-editorial"
+                                                            style={{ color: 'var(--text-secondary)' }}
+                                                        >
                                                             {ep.label}
                                                         </div>
                                                     )}
                                                 </div>
                                                 <div className="min-w-0 flex-1 space-y-0.5">
-                                                    <div className="flex items-center gap-1 font-mono text-[11px]">
-                                                        <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                                            Ep.{ep.label}
+                                                    <div className="flex items-center gap-2 text-[12px]">
+                                                        <span className="font-semibold mf-num" style={{ color: 'var(--text-primary)' }}>
+                                                            {`第 ${ep.label} 话`}
                                                         </span>
                                                         {ep.source === 'generated' && (
-                                                            <span style={{ color: 'var(--accent)', fontSize: 9 }}>续画</span>
+                                                            <span style={{ color: 'var(--text-muted)' }}>续画</span>
                                                         )}
                                                     </div>
-                                                    <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                                                    <Link
+                                                        to={`/projects/${projectId}/episodes/${ep.id}`}
+                                                        className="block truncate text-[13px] hover:text-[var(--accent)]"
+                                                        style={{ color: 'var(--text-secondary)' }}
+                                                    >
                                                         {ep.title}
-                                                    </div>
-                                                    <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                                                    </Link>
+                                                    <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                                                         {ep.status}
                                                     </div>
                                                 </div>
-                                            </button>
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
                             )}
-                        </div>
+                        </li>
                     )
                 })}
-            </div>
+            </ul>
         </div>
     )
 }

@@ -17,9 +17,9 @@ export default function FinishedPageThumbnails({ pages }: { pages: ComposedPage[
                         onClick={() => setOpenIndex(index)}
                         className="group cursor-pointer rounded-sm text-left focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
                         <img src={page.image_path.startsWith('layout/') ? `/api/v1/storage/thumbnails/${page.image_path}` : storageFileUrl(page.image_path)}
-                            alt="" loading="lazy" decoding="async" width={320} height={452}
-                            className="block aspect-[2480/3508] w-full rounded-sm border border-[var(--border)] bg-white object-contain transition-colors group-hover:border-[var(--accent)]" />
-                        <span className="mt-1 block text-center text-xs tabular-nums text-[var(--text-secondary)] group-hover:text-[var(--accent)]">
+                            alt="" loading={index === 0 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : undefined} decoding="async" width={320} height={452}
+                            className="block aspect-[2480/3508] w-full rounded bg-[var(--paper)] object-contain transition-colors group-hover:shadow-[var(--shadow-control)]" />
+                        <span className="mf-num mt-1 block text-center text-[var(--text-secondary)] group-hover:text-[var(--accent)]">
                             第 {page.page_number} 页
                         </span>
                     </button>

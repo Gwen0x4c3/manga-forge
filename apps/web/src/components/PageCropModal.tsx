@@ -93,13 +93,13 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
             width={820}
             footer={
                 <div className="flex items-center justify-between">
-                    <div className="text-xs text-[var(--text-muted)]">
+                    <div className="text-[12px] text-[var(--text-muted)]">
                         {bbox
-                            ? `已选区域：x=${(bbox[0] * 100).toFixed(0)}%–${(bbox[2] * 100).toFixed(0)}%, y=${(bbox[1] * 100).toFixed(0)}%–${(bbox[3] * 100).toFixed(0)}%`
+                            ? `已选区域：x=${(bbox[0] * 100).toFixed(0)}% 至 ${(bbox[2] * 100).toFixed(0)}%, y=${(bbox[1] * 100).toFixed(0)}% 至 ${(bbox[3] * 100).toFixed(0)}%`
                             : '在下方图片上按住鼠标左键拖动，即可框选角色特写或道具参考图'}
                     </div>
                     <div className="flex gap-2">
-                        <Button onClick={onClose}>取消</Button>
+                        <Button theme="light" onClick={onClose}>取消</Button>
                         <Button theme="solid" loading={saving} onClick={handleSubmit}>
                             裁切并存入资产库
                         </Button>
@@ -109,9 +109,9 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
         >
             {page && (
                 <div className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[var(--bg-elevated)] p-3 rounded-[6px] border border-[var(--border)]">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mf-well p-3">
                         <div className="md:col-span-2">
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">归属目标资产</label>
+                            <label className="mf-label mb-1">归属目标资产</label>
                             <Select
                                 filter
                                 style={{ width: '100%' }}
@@ -127,7 +127,7 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                             </Select>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">参考图用途</label>
+                            <label className="mf-label mb-1">参考图用途</label>
                             <Select style={{ width: '100%' }} value={kind} onChange={(v) => setKind(String(v))}>
                                 <Select.Option value="reference">主参考图 (Reference)</Select.Option>
                                 <Select.Option value="turnaround">设定视图 (Turnaround)</Select.Option>
@@ -136,7 +136,7 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                         </div>
                     </div>
 
-                    <div className="flex justify-center bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-3 max-h-[60vh] overflow-y-auto">
+                    <div className="flex justify-center mf-canvas-grid rounded-lg p-3 max-h-[60vh] overflow-y-auto">
                         <div
                             ref={containerRef}
                             onPointerDown={handlePointerDown}
@@ -159,7 +159,7 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                                         height: `${(bbox[3] - bbox[1]) * 100}%`,
                                     }}
                                 >
-                                    <span className="absolute -top-5 left-0 px-1.5 py-0.5 rounded-[4px] bg-[var(--accent)] text-white text-[10px] font-medium">
+                                    <span className="absolute -top-5 left-0 px-1.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] font-medium">
                                         裁切框
                                     </span>
                                 </div>

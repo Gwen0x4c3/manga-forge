@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { Empty, Select, Tooltip } from '@douyinfe/semi-ui'
+import { Select, Tooltip } from '@douyinfe/semi-ui'
 import type { StoryArcSummary, StoryBible, StoryPitSwimlane, StoryTimelineEpisode } from '@/services/project'
 import ResizableInspector from '@/components/ResizableInspector'
 import { IconExternal, IconZoomIn, IconZoomOut } from '@/components/StudioIcons'
@@ -11,9 +12,18 @@ interface Props {
     arcs: StoryArcSummary[]
     pits: StoryPitSwimlane[]
     storyBible: StoryBible
+    toolbarSlot?: HTMLElement | null
 }
 
-export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }: Props) {
+function SectionHead({ children }: { children: string }) {
+    return (
+        <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+            {children}
+        </div>
+    )
+}
+
+export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, toolbarSlot }: Props) {
     const navigate = useNavigate()
     const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all')
     const [priorityFilter, setPriorityFilter] = useState<'all' | 'high'>('all')
@@ -81,116 +91,150 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
     const openCount = pits.filter((p) => p.status !== 'resolved').length
     const resolvedCount = pits.filter((p) => p.status === 'resolved').length
 
-    return (
-        <div className="flex-1 min-h-0 flex overflow-hidden">
-            {/* LEFT + CENTER GANTT WORKSPACE */}
-            <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-                {/* Compact Timeline Toolbar */}
-                <div
-                    className="h-10 shrink-0 px-4 border-b flex items-center justify-between gap-3"
-                    style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
+    // Marker colour by state: resolved, open with high priority, open.
+    const strokeFor = (pit: StoryPitSwimlane) =>
+        pit.status === 'resolved'
+            ? 'var(--status-ok)'
+            : pit.priority >= 8
+              ? 'var(--status-warn)'
+              : 'var(--text-muted)'
+
+    const controls = (
+        <>
+            <Select
+                size="small"
+                value={statusFilter}
+                onChange={(v) => setStatusFilter(v as 'all' | 'open' | 'resolved')}
+                style={{ width: 118 }}
+            >
+                <Select.Option value="all">全部状态</Select.Option>
+                <Select.Option value="open">待回收 ({openCount})</Select.Option>
+                <Select.Option value="resolved">已回收 ({resolvedCount})</Select.Option>
+            </Select>
+            <Select
+                size="small"
+                value={priorityFilter}
+                onChange={(v) => setPriorityFilter(v as 'all' | 'high')}
+                style={{ width: 126 }}
+            >
+                <Select.Option value="all">全部优先级</Select.Option>
+                <Select.Option value="high">仅高优 (P8+)</Select.Option>
+            </Select>
+            <button
+                type="button"
+                aria-pressed={groupByStatus}
+                onClick={() => setGroupByStatus((v) => !v)}
+                className="h-8 shrink-0 whitespace-nowrap px-2.5 rounded-md border text-[13px] cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                    backgroundColor: groupByStatus ? 'var(--accent-subtle)' : 'transparent',
+                    borderColor: groupByStatus ? 'var(--accent)' : 'var(--border-field)',
+                    color: groupByStatus ? 'var(--accent)' : 'var(--text-primary)',
+                }}
+            >
+                按状态分组
+            </button>
+
+            {/* Legend + Zoom */}
+            <div className="hidden xl:flex items-center gap-4 pl-3 border-l text-[12px]" style={{ color: 'var(--text-secondary)', borderColor: 'var(--border)' }}>
+                <span className="inline-flex items-center gap-1.5">
+                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                        <circle cx="5" cy="5" r="3.5" fill="var(--text-muted)" />
+                    </svg>
+                    埋设
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                        <polygon points="5,1 9,5 5,9 1,5" fill="var(--bg-panel)" stroke="var(--text-primary)" strokeWidth="1.4" />
+                    </svg>
+                    线索推进
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                        <circle cx="5" cy="5" r="3.5" fill="none" stroke="var(--status-ok)" strokeWidth="1.5" />
+                        <circle cx="5" cy="5" r="1.4" fill="var(--status-ok)" />
+                    </svg>
+                    已回收
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                        <circle cx="5" cy="5" r="3.5" fill="var(--status-warn)" />
+                    </svg>
+                    高优先级
+                </span>
+            </div>
+
+            <div className="hidden xl:flex items-center gap-1 pl-3 border-l" style={{ borderColor: 'var(--border)' }}>
+                <button
+                    type="button"
+                    aria-label="缩小时间线"
+                    onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
+                    className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                    style={{ color: 'var(--text-secondary)' }}
                 >
-                    <div className="flex items-center gap-2">
-                        <Select
-                            size="small"
-                            value={statusFilter}
-                            onChange={(v) => setStatusFilter(v as 'all' | 'open' | 'resolved')}
-                            style={{ width: 118 }}
-                        >
-                            <Select.Option value="all">全部状态</Select.Option>
-                            <Select.Option value="open">待回收 ({openCount})</Select.Option>
-                            <Select.Option value="resolved">已回收 ({resolvedCount})</Select.Option>
-                        </Select>
-                        <Select
-                            size="small"
-                            value={priorityFilter}
-                            onChange={(v) => setPriorityFilter(v as 'all' | 'high')}
-                            style={{ width: 126 }}
-                        >
-                            <Select.Option value="all">全部优先级</Select.Option>
-                            <Select.Option value="high">仅高优 (P8+)</Select.Option>
-                        </Select>
-                        <button
-                            type="button"
-                            onClick={() => setGroupByStatus((v) => !v)}
-                            className="h-6 px-2.5 rounded border text-[11px] cursor-pointer transition-colors"
-                            style={{
-                                backgroundColor: groupByStatus ? 'var(--bg-elevated)' : 'transparent',
-                                borderColor: 'var(--border)',
-                                color: groupByStatus ? 'var(--text-primary)' : 'var(--text-secondary)',
-                            }}
-                        >
-                            按状态分组
-                        </button>
-                    </div>
+                    <IconZoomOut size={14} />
+                </button>
+                <span className="w-10 text-center text-[12px] mf-num" style={{ color: 'var(--text-primary)' }}>
+                    {Math.round(zoom * 100)}%
+                </span>
+                <button
+                    type="button"
+                    aria-label="放大时间线"
+                    onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
+                    className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                    style={{ color: 'var(--text-secondary)' }}
+                >
+                    <IconZoomIn size={14} />
+                </button>
+            </div>
+        </>
+    )
 
-                    {/* Semantic Legend + Zoom */}
-                    <div className="flex items-center gap-4 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                        <div className="hidden lg:flex items-center gap-3.5">
-                            <span className="inline-flex items-center gap-1.5">
-                                <svg width="10" height="10" viewBox="0 0 10 10">
-                                    <circle cx="5" cy="5" r="3.5" fill="#E64B35" />
-                                </svg>
-                                埋设
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                                <svg width="10" height="10" viewBox="0 0 10 10">
-                                    <polygon points="5,1 9,5 5,9 1,5" fill="var(--bg-panel)" stroke="var(--text-primary)" strokeWidth="1.4" />
-                                </svg>
-                                线索推进
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                                <svg width="10" height="10" viewBox="0 0 10 10">
-                                    <circle cx="5" cy="5" r="3.5" fill="none" stroke="var(--status-ok)" strokeWidth="1.5" />
-                                    <circle cx="5" cy="5" r="1.4" fill="var(--status-ok)" />
-                                </svg>
-                                已回收
-                            </span>
-                        </div>
+    // Zoom always reachable, including when the toolbar slot is narrower than xl.
+    const zoomFallback = (
+        <div className="absolute bottom-3.5 right-3.5 z-20 xl:hidden flex items-center gap-1 p-1 rounded-md border bg-[var(--bg-panel)] border-[var(--border)]">
+            <button
+                type="button"
+                aria-label="缩小时间线"
+                onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
+                className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                style={{ color: 'var(--text-secondary)' }}
+            >
+                <IconZoomOut size={14} />
+            </button>
+            <span className="w-10 text-center text-[12px] mf-num" style={{ color: 'var(--text-primary)' }}>
+                {Math.round(zoom * 100)}%
+            </span>
+            <button
+                type="button"
+                aria-label="放大时间线"
+                onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
+                className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                style={{ color: 'var(--text-secondary)' }}
+            >
+                <IconZoomIn size={14} />
+            </button>
+        </div>
+    )
 
-                        <div className="flex items-center gap-1 border-l pl-3" style={{ borderColor: 'var(--border)' }}>
-                            <button
-                                type="button"
-                                onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
-                                className="w-6 h-6 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
-                                style={{ color: 'var(--text-secondary)' }}
-                            >
-                                <IconZoomOut size={13} />
-                            </button>
-                            <span className="w-9 text-center font-mono text-[11px]" style={{ color: 'var(--text-primary)' }}>
-                                {Math.round(zoom * 100)}%
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
-                                className="w-6 h-6 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
-                                style={{ color: 'var(--text-secondary)' }}
-                            >
-                                <IconZoomIn size={13} />
-                            </button>
-                        </div>
-                    </div>
-                </div>
+    return (
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+            {/* TIMELINE WORKSPACE */}
+            {toolbarSlot && createPortal(controls, toolbarSlot)}
+            <div className="relative flex-1 min-w-0 min-h-[50vh] lg:min-h-0 flex flex-col overflow-hidden bg-[var(--bg-panel)]">
+                {!toolbarSlot && <div className="mf-toolbar overflow-x-auto">{controls}</div>}
 
-                {/* Compact Arc Digest Strip */}
+                {/* Arc digest */}
                 {arcs.length > 0 && (
                     <div
-                        className="px-4 py-2 border-b flex items-center gap-3 overflow-x-auto shrink-0 text-xs"
-                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+                        className="px-4 py-2 border-b flex items-center gap-4 overflow-x-auto shrink-0"
+                        style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
                     >
-                        <span className="text-[10px] font-semibold uppercase tracking-wider shrink-0" style={{ color: 'var(--text-muted)' }}>
-                            篇章区块
-                        </span>
                         {arcs.map((arc, i) => (
-                            <div
-                                key={arc.key || i}
-                                className="flex items-center gap-2 px-2.5 py-1 rounded border shrink-0 max-w-2xl"
-                                style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
-                            >
-                                <span className="font-mono text-[11px] font-semibold shrink-0" style={{ color: 'var(--accent)' }}>
-                                    Ep.{arc.start_episode}–{arc.end_episode}
+                            <div key={arc.key || i} className="flex items-center gap-2 shrink-0 max-w-xl text-[12px]">
+                                <span className="mf-num shrink-0" style={{ color: 'var(--text-muted)' }}>
+                                    {`第 ${arc.start_episode} 至 ${arc.end_episode} 话`}
                                 </span>
-                                <span className="truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                                <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
                                     {arc.summary}
                                 </span>
                             </div>
@@ -198,29 +242,32 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                     </div>
                 )}
 
-                {/* STRICTLY ALIGNED GANTT MATRIX */}
+                {/* Aligned matrix: frozen pit column + episode columns */}
                 {filteredPits.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center p-12">
-                        <Empty description="当前筛选条件下暂无伏笔记录" />
+                    <div className="flex-1 flex items-center justify-center p-6">
+                        <div className="mf-empty">
+                            <div className="mf-empty-title text-[14px]">没有符合条件的伏笔</div>
+                            <div className="text-[13px]">当前筛选条件下暂无伏笔记录</div>
+                        </div>
                     </div>
                 ) : (
                     <div className="flex-1 min-h-0 overflow-auto">
                         <div style={{ minWidth: 272 + trackWidth }}>
-                            {/* Sticky Header Row: Frozen Pit Column + Episode Columns */}
+                            {/* Sticky Header Row */}
                             <div
                                 className="sticky top-0 z-20 flex border-b"
                                 style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
                             >
                                 <div
-                                    className="w-[272px] shrink-0 sticky left-0 z-30 px-4 py-2.5 border-r text-[11px] font-semibold uppercase tracking-wider flex items-center justify-between"
+                                    className="w-[272px] shrink-0 sticky left-0 z-30 px-4 py-2 border-r text-[12px] flex items-center justify-between gap-2"
                                     style={{
                                         backgroundColor: 'var(--bg-panel)',
                                         borderColor: 'var(--border)',
                                         color: 'var(--text-muted)',
                                     }}
                                 >
-                                    <span>伏笔轨道 ({filteredPits.length})</span>
-                                    <span className="font-mono">PRIO</span>
+                                    <span className="mf-num">{`伏笔轨道 (${filteredPits.length})`}</span>
+                                    <span>优先级</span>
                                 </div>
                                 <div className="flex" style={{ width: trackWidth }}>
                                     {episodes.map((ep) => (
@@ -229,22 +276,19 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                                             type="button"
                                             onClick={() => navigate(`/projects/${projectId}/episodes/${ep.id}`)}
                                             style={{ width: colWidth, borderColor: 'var(--border-subtle)' }}
-                                            className="shrink-0 px-2.5 py-2 border-r text-left bg-transparent hover:bg-[var(--bg-hover)] border-0 border-r cursor-pointer transition-colors"
+                                            className="shrink-0 px-2.5 py-2 border-0 border-r text-left bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                                         >
                                             <div className="flex items-center justify-between gap-1">
-                                                <span className="font-mono text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                                    Ep.{ep.label}
+                                                <span className="text-[12px] font-semibold whitespace-nowrap" style={{ color: 'var(--text-primary)' }}>
+                                                    {`第 ${ep.label} 话`}
                                                 </span>
                                                 {ep.source === 'generated' && (
-                                                    <span
-                                                        className="text-[9px] font-mono px-1 rounded-[2px] border"
-                                                        style={{ color: 'var(--accent)', borderColor: 'var(--accent)' }}
-                                                    >
+                                                    <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                                                         续画
                                                     </span>
                                                 )}
                                             </div>
-                                            <div className="text-[10px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                                            <div className="text-[12px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
                                                 {ep.title}
                                             </div>
                                         </button>
@@ -252,7 +296,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                                 </div>
                             </div>
 
-                            {/* Grouped Gantt Rows */}
+                            {/* Grouped rows */}
                             {groups.map((grp) => {
                                 const collapsed = Boolean(collapsedGroups[grp.key])
                                 return (
@@ -260,18 +304,19 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                                         {groupByStatus && (
                                             <button
                                                 type="button"
+                                                aria-expanded={!collapsed}
                                                 onClick={() =>
                                                     setCollapsedGroups((prev) => ({ ...prev, [grp.key]: !prev[grp.key] }))
                                                 }
-                                                className="w-full flex items-center px-4 py-1.5 border-b text-left border-0 border-b cursor-pointer"
+                                                className="w-full flex items-center gap-2 px-4 py-1.5 border-0 border-b text-left cursor-pointer hover:bg-[var(--bg-hover)] transition-colors"
                                                 style={{
-                                                    backgroundColor: 'var(--bg-app)',
+                                                    backgroundColor: 'var(--bg-elevated)',
                                                     borderColor: 'var(--border-subtle)',
                                                     color: 'var(--text-secondary)',
                                                 }}
                                             >
-                                                <span className="font-mono text-[10px] mr-2">{collapsed ? '+' : '−'}</span>
-                                                <span className="text-[11px] font-semibold">{grp.label}</span>
+                                                <span aria-hidden="true" className="w-3 text-center text-[12px]">{collapsed ? '+' : '−'}</span>
+                                                <span className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>{grp.label}</span>
                                             </button>
                                         )}
 
@@ -284,11 +329,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                                                     isResolved ? pit.resolved_episode_number : episodes[episodes.length - 1]?.number,
                                                     Math.max(0, episodes.length - 1),
                                                 )
-                                                const lineStroke = isResolved
-                                                    ? 'var(--status-ok)'
-                                                    : pit.priority >= 8
-                                                      ? '#E64B35'
-                                                      : '#A1A1AA'
+                                                const lineStroke = strokeFor(pit)
 
                                                 return (
                                                     <div
@@ -297,53 +338,39 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                                                         className="flex border-b cursor-pointer transition-colors"
                                                         style={{
                                                             borderColor: 'var(--border-subtle)',
-                                                            backgroundColor: isSelected
-                                                                ? 'var(--accent-subtle)'
-                                                                : 'transparent',
+                                                            backgroundColor: isSelected ? 'var(--accent-subtle)' : 'transparent',
                                                         }}
                                                     >
                                                         {/* Frozen Left Label Cell */}
                                                         <div
                                                             className="w-[272px] shrink-0 sticky left-0 z-10 px-4 py-2.5 border-r flex items-center justify-between gap-2"
                                                             style={{
-                                                                backgroundColor: isSelected
-                                                                    ? 'var(--bg-elevated)'
-                                                                    : 'var(--bg-panel)',
+                                                                backgroundColor: isSelected ? 'var(--accent-subtle)' : 'var(--bg-panel)',
                                                                 borderColor: 'var(--border)',
                                                             }}
                                                         >
                                                             <div className="min-w-0 flex-1">
                                                                 <div
-                                                                    className="text-xs font-medium truncate"
-                                                                    style={{
-                                                                        color: isSelected
-                                                                            ? 'var(--text-primary)'
-                                                                            : 'var(--text-secondary)',
-                                                                    }}
+                                                                    className="text-[13px] font-medium truncate"
+                                                                    style={{ color: isSelected ? 'var(--accent)' : 'var(--text-primary)' }}
                                                                 >
                                                                     {pit.title}
                                                                 </div>
-                                                                <div className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                                                    Ep.{pit.introduced_episode_label || '?'}
-                                                                    {isResolved
-                                                                        ? ` → Ep.${pit.resolved_episode_label || '?'}`
-                                                                        : ' → 进行中'}
+                                                                <div className="text-[12px] mt-0.5 flex flex-wrap gap-x-2" style={{ color: 'var(--text-muted)' }}>
+                                                                    <span className="mf-num">{`第 ${pit.introduced_episode_label || '?'} 话埋设`}</span>
+                                                                    <span className="mf-num">
+                                                                        {isResolved ? `第 ${pit.resolved_episode_label || '?'} 话回收` : '进行中'}
+                                                                    </span>
                                                                 </div>
                                                             </div>
                                                             <span
-                                                                className="font-mono text-[10px] px-1.5 py-0.5 rounded-[3px] border shrink-0"
+                                                                className="text-[12px] px-1.5 py-0.5 rounded-[4px] shrink-0 border"
                                                                 style={{
-                                                                    borderColor:
-                                                                        !isResolved && pit.priority >= 8
-                                                                            ? 'var(--accent)'
-                                                                            : 'var(--border)',
-                                                                    color:
-                                                                        !isResolved && pit.priority >= 8
-                                                                            ? 'var(--accent)'
-                                                                            : 'var(--text-muted)',
+                                                                    borderColor: !isResolved && pit.priority >= 8 ? 'var(--status-warn)' : 'var(--border)',
+                                                                    color: !isResolved && pit.priority >= 8 ? 'var(--status-warn)' : 'var(--text-muted)',
                                                                 }}
                                                             >
-                                                                P{pit.priority}
+                                                                {`P${pit.priority}`}
                                                             </span>
                                                         </div>
 
@@ -365,6 +392,8 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                                                             <svg
                                                                 width={trackWidth}
                                                                 height={48}
+                                                                role="img"
+                                                                aria-label={`${pit.title}的伏笔时间线`}
                                                                 className="block relative z-10"
                                                             >
                                                                 {/* Horizontal lifecycle track */}
@@ -380,23 +409,23 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                                                                     />
                                                                 )}
 
-                                                                {/* Planted Node (Solid Circle) */}
+                                                                {/* Planted marker */}
                                                                 <circle
                                                                     cx={startX}
                                                                     cy={24}
                                                                     r={4.5}
                                                                     fill={lineStroke}
-                                                                    stroke="var(--bg-app)"
-                                                                    strokeWidth={1.5}
+                                                                    stroke={isSelected ? 'var(--accent)' : 'var(--bg-panel)'}
+                                                                    strokeWidth={isSelected ? 2 : 1.5}
                                                                 />
 
-                                                                {/* Clue Progression Nodes (Hollow Diamonds) */}
+                                                                {/* Clue progression markers */}
                                                                 {pit.clues.map((cl, ci) => {
                                                                     const cx = xForEpisodeNum(cl.episode_number, 0)
                                                                     return (
                                                                         <Tooltip
                                                                             key={ci}
-                                                                            content={`Ep.${cl.episode_number ?? '?'} 线索：${cl.text}`}
+                                                                            content={`${cl.episode_number ? `第 ${cl.episode_number} 话` : ''}线索：${cl.text}`}
                                                                         >
                                                                             <polygon
                                                                                 points={`${cx},18 ${cx + 5},24 ${cx},30 ${cx - 5},24`}
@@ -408,14 +437,14 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                                                                     )
                                                                 })}
 
-                                                                {/* Resolved Stop Marker (Double Ring) */}
+                                                                {/* Resolved stop marker */}
                                                                 {isResolved && endX >= startX && (
                                                                     <g>
                                                                         <circle
                                                                             cx={endX}
                                                                             cy={24}
                                                                             r={6}
-                                                                            fill="var(--bg-app)"
+                                                                            fill="var(--bg-panel)"
                                                                             stroke="var(--status-ok)"
                                                                             strokeWidth={1.6}
                                                                         />
@@ -433,141 +462,129 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits }:
                         </div>
                     </div>
                 )}
+                {zoomFallback}
             </div>
 
-            {/* RIGHT INSPECTOR: Pit Brief & Manuscript Source Traceability */}
-            <ResizableInspector
-                title="伏笔档案"
-                subtitle={selectedPit ? `P${selectedPit.priority}` : undefined}
-            >
-                {selectedPit ? (
-                    <div className="space-y-4">
-                        <div className="pb-3 border-b space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                                <span
-                                    className="px-1.5 py-0.5 rounded-[3px] border"
-                                    style={{
-                                        borderColor:
-                                            selectedPit.status === 'resolved' ? 'var(--status-ok)' : 'var(--accent)',
-                                        color:
-                                            selectedPit.status === 'resolved' ? 'var(--status-ok)' : 'var(--accent)',
-                                    }}
-                                >
-                                    {selectedPit.status === 'resolved' ? '已回收闭环' : '待回收'}
-                                </span>
-                                <span style={{ color: 'var(--text-muted)' }}>优先级 P{selectedPit.priority}</span>
-                            </div>
-                            <h3 className="font-editorial text-sm font-bold m-0 leading-snug" style={{ color: 'var(--text-primary)' }}>
-                                {selectedPit.title}
-                            </h3>
-                        </div>
-
-                        <div className="space-y-1.5 pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                            <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                伏笔详情
-                            </div>
-                            <p className="text-xs leading-relaxed m-0" style={{ color: 'var(--text-secondary)' }}>
-                                {selectedPit.description}
-                            </p>
-                        </div>
-
-                        {selectedPit.trigger_hint && (
-                            <div className="space-y-1 pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                    触发回收条件
+            {/* INSPECTOR */}
+            <div className="flex-1 lg:contents min-h-0 flex flex-col max-lg:[&>aside]:w-full!">
+                <ResizableInspector
+                    title="伏笔档案"
+                    subtitle={selectedPit ? `P${selectedPit.priority}` : undefined}
+                >
+                    {selectedPit ? (
+                        <div className="space-y-1">
+                            <div className="space-y-2">
+                                <div className="flex items-center gap-2 text-[12px]">
+                                    <span
+                                        className="px-1.5 py-0.5 rounded-[4px] border font-medium"
+                                        style={{
+                                            borderColor: selectedPit.status === 'resolved' ? 'var(--status-ok)' : 'var(--border)',
+                                            color: selectedPit.status === 'resolved' ? 'var(--status-ok)' : 'var(--text-secondary)',
+                                        }}
+                                    >
+                                        {selectedPit.status === 'resolved' ? '已回收闭环' : '待回收'}
+                                    </span>
+                                    <span className="mf-num" style={{ color: 'var(--text-muted)' }}>{`优先级 P${selectedPit.priority}`}</span>
                                 </div>
-                                <div className="text-xs leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                                    {selectedPit.trigger_hint}
-                                </div>
+                                <h3 className="mf-title text-[18px] m-0 leading-snug">
+                                    {selectedPit.title}
+                                </h3>
                             </div>
-                        )}
 
-                        {/* Manuscript Source Links */}
-                        <div className="space-y-2 pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                            <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                原稿溯源
+                            <div className="space-y-2 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                                <SectionHead>伏笔详情</SectionHead>
+                                <p className="text-[14px] leading-[1.7] m-0" style={{ color: 'var(--text-secondary)' }}>
+                                    {selectedPit.description}
+                                </p>
                             </div>
-                            <div className="space-y-1.5">
-                                {selectedPit.introduced_episode_number !== null &&
-                                    epByNum.get(selectedPit.introduced_episode_number) && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                navigate(
-                                                    `/projects/${projectId}/episodes/${
-                                                        epByNum.get(selectedPit.introduced_episode_number!)!.id
-                                                    }`,
-                                                )
-                                            }
-                                            className="w-full px-2.5 py-2 rounded border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
-                                            style={{
-                                                backgroundColor: 'var(--bg-app)',
-                                                borderColor: 'var(--border-subtle)',
-                                                color: 'var(--text-primary)',
-                                            }}
-                                        >
-                                            <span className="text-xs truncate">
-                                                埋设于第 {selectedPit.introduced_episode_label} 话
-                                            </span>
-                                            <IconExternal size={12} />
-                                        </button>
-                                    )}
-                                {selectedPit.resolved_episode_number !== null &&
-                                    epByNum.get(selectedPit.resolved_episode_number) && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                navigate(
-                                                    `/projects/${projectId}/episodes/${
-                                                        epByNum.get(selectedPit.resolved_episode_number!)!.id
-                                                    }`,
-                                                )
-                                            }
-                                            className="w-full px-2.5 py-2 rounded border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
-                                            style={{
-                                                backgroundColor: 'var(--bg-app)',
-                                                borderColor: 'var(--border-subtle)',
-                                                color: 'var(--status-ok)',
-                                            }}
-                                        >
-                                            <span className="text-xs truncate">
-                                                回收于第 {selectedPit.resolved_episode_label} 话
-                                            </span>
-                                            <IconExternal size={12} />
-                                        </button>
-                                    )}
-                            </div>
-                        </div>
 
-                        {/* Clue Progression List */}
-                        <div className="space-y-2">
-                            <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                线索推进节点 ({selectedPit.clues.length})
-                            </div>
-                            {selectedPit.clues.length === 0 ? (
-                                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                    尚未记录中途线索推进
-                                </div>
-                            ) : (
-                                <div className="space-y-2 border-l pl-3 ml-1" style={{ borderColor: 'var(--border)' }}>
-                                    {selectedPit.clues.map((c, idx) => (
-                                        <div key={idx} className="text-xs space-y-0.5">
-                                            <div className="font-mono text-[11px]" style={{ color: 'var(--accent)' }}>
-                                                {c.episode_number ? `Ep.${c.episode_number}` : '线索'}
-                                            </div>
-                                            <div className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                                                {c.text}
-                                            </div>
-                                        </div>
-                                    ))}
+                            {selectedPit.trigger_hint && (
+                                <div className="space-y-2 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                                    <SectionHead>触发回收条件</SectionHead>
+                                    <div className="text-[14px] leading-[1.7]" style={{ color: 'var(--text-primary)' }}>
+                                        {selectedPit.trigger_hint}
+                                    </div>
                                 </div>
                             )}
+
+                            {/* Manuscript Source Links */}
+                            <div className="space-y-2 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                                <SectionHead>原稿溯源</SectionHead>
+                                <ul className="m-0 p-0 list-none">
+                                    {selectedPit.introduced_episode_number !== null &&
+                                        epByNum.get(selectedPit.introduced_episode_number) && (
+                                            <li className="border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        navigate(
+                                                            `/projects/${projectId}/episodes/${
+                                                                epByNum.get(selectedPit.introduced_episode_number!)!.id
+                                                            }`,
+                                                        )
+                                                    }
+                                                    className="w-full -mx-2 px-2 py-2 rounded border-0 bg-transparent text-left flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-[var(--bg-hover)] text-[13px]"
+                                                    style={{ color: 'var(--accent)' }}
+                                                >
+                                                    <span className="truncate">{`埋设于第 ${selectedPit.introduced_episode_label} 话`}</span>
+                                                    <IconExternal size={12} />
+                                                </button>
+                                            </li>
+                                        )}
+                                    {selectedPit.resolved_episode_number !== null &&
+                                        epByNum.get(selectedPit.resolved_episode_number) && (
+                                            <li className="border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        navigate(
+                                                            `/projects/${projectId}/episodes/${
+                                                                epByNum.get(selectedPit.resolved_episode_number!)!.id
+                                                            }`,
+                                                        )
+                                                    }
+                                                    className="w-full -mx-2 px-2 py-2 rounded border-0 bg-transparent text-left flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-[var(--bg-hover)] text-[13px]"
+                                                    style={{ color: 'var(--accent)' }}
+                                                >
+                                                    <span className="truncate mf-num">{`回收于第 ${selectedPit.resolved_episode_label} 话`}</span>
+                                                    <IconExternal size={12} />
+                                                </button>
+                                            </li>
+                                        )}
+                                </ul>
+                            </div>
+
+                            {/* Clue Progression List */}
+                            <div className="space-y-2 py-3">
+                                <SectionHead>{`线索推进节点：${selectedPit.clues.length}`}</SectionHead>
+                                {selectedPit.clues.length === 0 ? (
+                                    <div className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                                        尚未记录中途线索推进
+                                    </div>
+                                ) : (
+                                    <ul className="m-0 p-0 list-none">
+                                        {selectedPit.clues.map((c, idx) => (
+                                            <li key={idx} className="space-y-0.5 py-2 border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                                                <div className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
+                                                    {c.episode_number ? `第 ${c.episode_number} 话` : '线索'}
+                                                </div>
+                                                <div className="text-[13px] leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>
+                                                    {c.text}
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
                         </div>
-                    </div>
-                ) : (
-                    <Empty description="选择左侧伏笔轨道查看详情与原稿溯源" />
-                )}
-            </ResizableInspector>
+                    ) : (
+                        <div className="mf-empty">
+                            <div className="mf-empty-title text-[14px]">尚未选择</div>
+                            <div className="text-[13px]">选择左侧伏笔轨道查看详情与原稿溯源</div>
+                        </div>
+                    )}
+                </ResizableInspector>
+            </div>
         </div>
     )
 }

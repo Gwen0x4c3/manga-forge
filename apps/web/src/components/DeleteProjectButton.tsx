@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Button, Modal, Toast } from '@douyinfe/semi-ui'
-import { IconDelete } from '@douyinfe/semi-icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { projectService, type Project } from '@/services/project'
+import { IconDelete } from "@/components/StudioIcons"
 
 export default function DeleteProjectButton({ project, onDeleted }: {
     project: Project
@@ -22,9 +22,7 @@ export default function DeleteProjectButton({ project, onDeleted }: {
     })
     return (
         <>
-            <Button size="small" type="danger" theme="borderless" icon={<IconDelete />} onClick={() => setOpen(true)}>
-                删除作品
-            </Button>
+            <Button size="small" type="danger" theme="borderless" icon={<IconDelete />} aria-label="删除作品" title="删除作品" onClick={() => setOpen(true)} />
             <Modal
                 title={`删除《${project.title}》？`}
                 visible={open}

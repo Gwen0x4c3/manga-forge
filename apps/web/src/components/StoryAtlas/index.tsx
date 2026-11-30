@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Spin, Empty, Select } from '@douyinfe/semi-ui'
+import { Button, Select } from '@douyinfe/semi-ui'
 import { memoryService } from '@/services/project'
 import { novelService } from '@/services/novel'
+import { IconRefresh } from '@/components/StudioIcons'
 import CharacterGraph from './CharacterGraph'
 import type { NovelCharacterSource } from './CharacterGraph'
 import PitSwimlaneTimeline from './PitSwimlaneTimeline'
@@ -19,10 +20,30 @@ interface Props {
     novelCharacters?: boolean
 }
 
+const MODE_TITLES: Record<AtlasMode, string> = {
+    characters: '人物关系图谱',
+    pits: '伏笔时间线',
+    qa: '剧情考据',
+    branches: '平行世界线分支树',
+}
+
+function Stat({ children }: { children: ReactNode }) {
+    return (
+        <span className="whitespace-nowrap text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+            {children}
+        </span>
+    )
+}
+
+function Hairline() {
+    return <span aria-hidden="true" className="h-3 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} />
+}
+
 export default function StoryAtlas({ projectId, defaultBranchId, mode, novelCharacters = false }: Props) {
     const [branchId, setBranchId] = useState<string | undefined>(defaultBranchId)
+    const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null)
 
-    const { data, isLoading, refetch, isFetching } = useQuery({
+    const { data, isLoading, refetch, isFetching, isError } = useQuery({
         queryKey: ['story-graph', projectId, branchId],
         queryFn: () => memoryService.getGraph(projectId, branchId),
         enabled: !!projectId,
@@ -35,19 +56,21 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
     const series = source.data
     const characterSources = useMemo(() => {
         const chapters = new Map(series?.volumes.flatMap((volume) => volume.chapters.map(
-            (chapter) => [chapter.id, `${volume.title} · ${chapter.title}`] as const,
+            (chapter) => [chapter.id, { volumeTitle: volume.title, chapterTitle: chapter.title }] as const,
         )))
         const sources = new Map<string, NovelCharacterSource[]>()
         for (const finding of series?.findings || []) {
             if (finding.kind !== 'character' || !finding.asset_id) continue
             const byChapter = new Map(sources.get(finding.asset_id)?.map((item) => [item.chapterId, item]))
             for (const evidence of finding.evidence) {
-                const label = chapters.get(evidence.chapter_id)
-                if (!label || byChapter.has(evidence.chapter_id)) continue
+                const chapter = chapters.get(evidence.chapter_id)
+                if (!chapter || byChapter.has(evidence.chapter_id)) continue
                 const params = new URLSearchParams({ tab: 'source', chapter: evidence.chapter_id, paragraph: String(evidence.paragraph_number) })
                 byChapter.set(evidence.chapter_id, {
                     chapterId: evidence.chapter_id,
-                    label: `${label} · 第 ${evidence.paragraph_number} 段`,
+                    volumeTitle: chapter.volumeTitle,
+                    chapterTitle: chapter.chapterTitle,
+                    paragraphNumber: evidence.paragraph_number,
                     href: `/projects/${projectId}/novel?${params}`,
                 })
             }
@@ -56,18 +79,53 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
         return sources
     }, [projectId, series])
 
+    const title = MODE_TITLES[mode]
+
     if (isLoading) {
         return (
-            <div className="flex-1 flex items-center justify-center py-20">
-                <Spin size="large" />
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="mf-toolbar">
+                    <span className="mf-skeleton h-4 w-28" />
+                </div>
+                <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+                    <div className="flex-1 min-w-0 min-h-[50vh] lg:min-h-0 mf-canvas-grid m-6 lg:m-8 rounded-lg p-6" aria-busy="true">
+                        <div className="mf-skeleton h-4 w-48" />
+                    </div>
+                    <div className="w-full lg:w-[340px] shrink-0 border-l p-4 space-y-3 bg-[var(--bg-panel)] border-[var(--border)]">
+                        <div className="flex gap-3">
+                            <div className="mf-skeleton w-24 h-24 rounded-lg" />
+                            <div className="flex-1 space-y-2 pt-1">
+                                <div className="mf-skeleton h-5 w-24" />
+                                <div className="mf-skeleton h-3 w-32" />
+                            </div>
+                        </div>
+                        <div className="mf-skeleton h-8 w-full" />
+                        <div className="mf-skeleton h-3 w-full" />
+                        <div className="mf-skeleton h-3 w-5/6" />
+                        <div className="mf-skeleton h-3 w-4/6" />
+                    </div>
+                </div>
             </div>
         )
     }
 
     if (!data) {
         return (
-            <div className="flex-1 flex items-center justify-center py-20">
-                <Empty description="无法加载故事数据" />
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="mf-toolbar">
+                    <span className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</span>
+                </div>
+                <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6">
+                    {isError && (
+                        <div role="alert" className="w-full max-w-[640px] rounded-lg px-4 py-3 flex items-center justify-between gap-4 bg-[var(--status-danger-soft)]">
+                            <span className="text-[14px]" style={{ color: 'var(--status-danger)' }}>故事数据加载失败，请稍后重试</span>
+                        </div>
+                    )}
+                    <div className="mf-empty">
+                        <div className="mf-empty-title text-[14px]">无法加载故事数据</div>
+                        <Button theme="light" icon={<IconRefresh size={14} />} onClick={() => void refetch()}>刷新</Button>
+                    </div>
+                </div>
             </div>
         )
     }
@@ -80,72 +138,74 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
     const novelClueCount = series?.findings.filter((item) => item.kind === 'foreshadow' && item.evidence.length).length
 
     return (
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {/* Compact Editorial Summary Strip (replaces KPI cards) */}
-            <div
-                className="h-10 shrink-0 px-4 border-b flex items-center justify-between gap-4 text-[13px]"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border)' }}
-            >
-                <div className="flex items-center gap-3 font-mono truncate" style={{ color: 'var(--text-secondary)' }}>
-                    <span className="font-sans font-semibold" style={{ color: 'var(--text-primary)' }}>
+        <div className="flex-1 min-h-0 flex flex-col lg:overflow-hidden overflow-y-auto">
+                <div className="mf-toolbar gap-3">
+                    <span className="text-[13px] font-semibold shrink-0" style={{ color: 'var(--text-primary)' }}>
+                        {title}
+                    </span>
+                    <span className="hidden md:inline text-[13px] truncate min-w-0" style={{ color: 'var(--text-muted)' }}>
                         {data.project_title}
                     </span>
-                    <span style={{ color: 'var(--border)' }}>|</span>
-                    <span>{data.character_graph.nodes.length} 人物</span>
-                    {novelCharacters ? (
-                        <>
-                            {series && <>
-                                <span>·</span>
-                                <Link to={`/projects/${projectId}/novel?tab=source`} className="hover:underline">{novelChapterCount} 章原著</Link>
-                                <span>·</span>
-                                <Link to={`/projects/${projectId}?view=pits`} className="hover:underline">{novelClueCount} 条原著伏笔</Link>
-                            </>}
-                            {source.isError && <span>原著证据加载失败</span>}
-                        </>
-                    ) : (
-                        <>
-                            <span>·</span>
-                            <span>{data.character_graph.edges.length} 关系</span>
-                            <span>·</span>
-                            <span>{data.timeline.episodes.length} 章节</span>
-                            <span>·</span>
-                            <span>伏笔 {openPits} 待填 / {resolvedPits} 已填</span>
-                        </>
-                    )}
+
+                    <div className="hidden min-[1680px]:flex items-center gap-3 min-w-0">
+                        <Hairline />
+                        <Stat>{data.character_graph.nodes.length} 人物</Stat>
+                        {novelCharacters ? (
+                            <>
+                                {series && <>
+                                    <Hairline />
+                                    <Link to={`/projects/${projectId}/novel?tab=source`} className="mf-link text-[13px]">{novelChapterCount} 章原著</Link>
+                                    <Hairline />
+                                    <Link to={`/projects/${projectId}?view=pits`} className="mf-link text-[13px]">{novelClueCount} 条原著伏笔</Link>
+                                </>}
+                            </>
+                        ) : (
+                            <>
+                                <Stat>{data.character_graph.edges.length} 关系</Stat>
+                                <Hairline />
+                                <Stat>{data.timeline.episodes.length} 章节</Stat>
+                                <Hairline />
+                                <Stat>伏笔 {openPits} 待填，{resolvedPits} 已填</Stat>
+                            </>
+                        )}
+                    </div>
+
+                    <div className="ml-auto flex items-center gap-2 min-w-0">
+                        <div ref={setToolbarSlot} className="flex items-center gap-2 empty:hidden min-w-0 overflow-x-auto" />
+                        <Select
+                            size="small"
+                            value={branchId || data.branch_id}
+                            onChange={(v) => setBranchId(v ? String(v) : undefined)}
+                            style={{ width: 150 }}
+                        >
+                            {data.branch_tree.map((b) => (
+                                <Select.Option key={b.id} value={b.id}>
+                                    {b.name}
+                                    {b.is_default ? ' (main)' : ''}
+                                </Select.Option>
+                            ))}
+                        </Select>
+                        <Button
+                            size="small"
+                            theme="light"
+                            icon={<IconRefresh size={14} />}
+                            onClick={() => {
+                                void refetch()
+                                if (novelCharacters) void source.refetch()
+                            }}
+                            disabled={isFetching || (novelCharacters && source.isFetching)}
+                        >
+                            {isFetching ? '刷新中' : '刷新'}
+                        </Button>
+                    </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                    <Select
-                        size="small"
-                        value={branchId || data.branch_id}
-                        onChange={(v) => setBranchId(v ? String(v) : undefined)}
-                        style={{ width: 150 }}
-                    >
-                        {data.branch_tree.map((b) => (
-                            <Select.Option key={b.id} value={b.id}>
-                                {b.name}
-                                {b.is_default ? ' (main)' : ''}
-                            </Select.Option>
-                        ))}
-                    </Select>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            void refetch()
-                            if (novelCharacters) void source.refetch()
-                        }}
-                        disabled={isFetching || (novelCharacters && source.isFetching)}
-                        className="h-6 px-2 rounded border text-[11px] cursor-pointer hover:bg-[var(--bg-hover)]"
-                        style={{
-                            backgroundColor: 'transparent',
-                            borderColor: 'var(--border)',
-                            color: 'var(--text-secondary)',
-                        }}
-                    >
-                        {isFetching ? '刷新中' : '刷新'}
-                    </button>
-                </div>
-            </div>
+                {novelCharacters && source.isError && (
+                    <div role="alert" className="shrink-0 px-4 py-2 flex items-center justify-between gap-4 bg-[var(--status-danger-soft)]">
+                        <span className="text-[13px]" style={{ color: 'var(--status-danger)' }}>原著证据加载失败</span>
+                        <Button size="small" theme="light" onClick={() => void source.refetch()}>重试</Button>
+                    </div>
+                )}
 
             {mode === 'characters' && (
                 <CharacterGraph
@@ -154,6 +214,7 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
                     novelCharacters={novelCharacters}
                     sources={series && novelCharacters ? characterSources : undefined}
                     onStatusUpdated={() => refetch()}
+                    toolbarSlot={toolbarSlot}
                 />
             )}
 
@@ -164,6 +225,7 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
                     arcs={data.timeline.arcs}
                     pits={data.timeline.pit_swimlanes}
                     storyBible={data.story_bible}
+                    toolbarSlot={toolbarSlot}
                 />
             )}
 
@@ -176,7 +238,7 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
             )}
 
             {mode === 'branches' && (
-                <div className="flex-1 overflow-y-auto p-6">
+                <div className="flex-1 min-h-0 overflow-y-auto p-6">
                     <div className="max-w-[1280px] mx-auto">
                         <BranchTreeGraph
                             projectId={projectId}
