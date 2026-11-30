@@ -47,7 +47,7 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 | 查阅剧情依据 | 编辑气泡与排字 |
 | :---: | :---: |
-| <a href="docs/assets/showcase/story_atlas_qa.jpg"><img src="docs/assets/showcase/story_atlas_qa.jpg" width="410" alt="剧情侦探的回答和可跳转的章节引证"></a> | <a href="docs/assets/showcase/bubble_studio.jpg"><img src="docs/assets/showcase/bubble_studio.jpg" width="410" alt="漫画页面上的气泡和右侧样式面板"></a> |
+| <a href="docs/assets/showcase/story_atlas_qa.jpg"><img src="docs/assets/showcase/story_atlas_qa.jpg" width="410" alt="剧情侦探的回答、关联角色与研究记录"></a> | <a href="docs/assets/showcase/bubble_studio.jpg"><img src="docs/assets/showcase/bubble_studio.jpg" width="410" alt="漫画页面上的气泡和右侧样式面板"></a> |
 
 **续画成稿** · 第 5 话接续第 4 话，第 6 话沿用上一话写回的剧情和线索。
 
@@ -57,7 +57,7 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 ## 小说转漫画
 
-导入 EPUB、TXT 或 Markdown，跨卷复用人物设定和书内插图。自动拆合章节后，可以在绘制前调整每页分镜、对白和参考图。[分镜预览界面](docs/assets/showcase/novel_storyboard_review.jpg)
+导入 EPUB、TXT 或 Markdown，跨卷复用人物设定和书内插图。自动拆合章节后，可以在绘制前调整每页分镜、对白和参考图。[分镜审校界面](docs/assets/showcase/novel_storyboard_review.jpg)
 
 **海空りく《我和女友的妹妹接吻了》· 第 1 话《黑白青春的自白》**。以下两页均由 Agy 整页绘制，MangaForge 排入简体中文对白。
 
@@ -68,6 +68,14 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 **成稿阅读** · 在缩略图总览中浏览本话 32 页，点任意一页即可放大翻阅。
 
 <a href="docs/assets/showcase/novel_ch1_thumbnails.webp"><img src="docs/assets/showcase/novel_ch1_thumbnails.webp" width="900" alt="成稿阅读的缩略图视图，按页码展示《黑白青春的自白》全话"></a>
+
+## 手机端
+
+窄于 60rem 时全局菜单收进抽屉，阅读页让画稿占满宽度，编辑器自动适应页面并把工具栏折成两行。
+
+| 章节阅读 | 漫画编辑器 | 小说原文 |
+| :---: | :---: | :---: |
+| <a href="docs/assets/showcase/mobile_reader.jpg"><img src="docs/assets/showcase/mobile_reader.jpg" width="230" alt="手机上的章节阅读：画稿占满宽度，标题和操作在上方"></a> | <a href="docs/assets/showcase/mobile_editor.jpg"><img src="docs/assets/showcase/mobile_editor.jpg" width="230" alt="手机上的漫画编辑器：页面适应宽度，工具栏折成两行"></a> | <a href="docs/assets/showcase/mobile_novel.jpg"><img src="docs/assets/showcase/mobile_novel.jpg" width="230" alt="手机上的小说原文：章节选择在阅读列上方"></a> |
 
 ## 技术栈与模型
 

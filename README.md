@@ -47,7 +47,7 @@ Choose the cast and plot threads, review the storyboard, then draw each complete
 
 | Look up a story detail | Edit balloons and lettering |
 | :---: | :---: |
-| <a href="docs/assets/showcase/story_atlas_qa.jpg"><img src="docs/assets/showcase/story_atlas_qa.jpg" width="410" alt="Story Detective answer with links to the relevant chapters"></a> | <a href="docs/assets/showcase/bubble_studio.jpg"><img src="docs/assets/showcase/bubble_studio.jpg" width="410" alt="Bubble selection on a manga page with its lettering controls"></a> |
+| <a href="docs/assets/showcase/story_atlas_qa.jpg"><img src="docs/assets/showcase/story_atlas_qa.jpg" width="410" alt="Story Detective answer with the related characters and the research history"></a> | <a href="docs/assets/showcase/bubble_studio.jpg"><img src="docs/assets/showcase/bubble_studio.jpg" width="410" alt="Bubble selection on a manga page with its lettering controls"></a> |
 
 **Generated continuation** · Chapter 5 picks up where chapter 4 ends. Its events and clues carry into chapter 6.
 
@@ -57,7 +57,7 @@ Choose the cast and plot threads, review the storyboard, then draw each complete
 
 ## Adapt a novel
 
-Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. After automatic chapter splitting and merging, review each page’s shots, dialogue and references before drawing. [Storyboard preview](docs/assets/showcase/novel_storyboard_review.jpg)
+Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. After automatic chapter splitting and merging, review each page’s shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review.jpg)
 
 Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy drew each full page in one image request. MangaForge added the Simplified Chinese lettering.
 
@@ -68,6 +68,14 @@ Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy
 **Finished-page reader** · Browse all 32 pages as thumbnails and open any page at full size.
 
 <a href="docs/assets/showcase/novel_ch1_thumbnails.webp"><img src="docs/assets/showcase/novel_ch1_thumbnails.webp" width="900" alt="Thumbnail overview of all 32 finished pages in episode one"></a>
+
+## On a phone
+
+Under 60rem the global menu becomes a drawer, the reader gives the page the full width, and the editor fits the page and wraps its toolbar.
+
+| Chapter reader | Manga editor | Novel source |
+| :---: | :---: | :---: |
+| <a href="docs/assets/showcase/mobile_reader.jpg"><img src="docs/assets/showcase/mobile_reader.jpg" width="230" alt="Chapter reader on a phone: the page fills the width under the title and its actions"></a> | <a href="docs/assets/showcase/mobile_editor.jpg"><img src="docs/assets/showcase/mobile_editor.jpg" width="230" alt="Manga editor on a phone: the page fits the width and the toolbar wraps to two rows"></a> | <a href="docs/assets/showcase/mobile_novel.jpg"><img src="docs/assets/showcase/mobile_novel.jpg" width="230" alt="Novel source on a phone: the chapter picker sits above the reading column"></a> |
 
 ## Stack and models
 
