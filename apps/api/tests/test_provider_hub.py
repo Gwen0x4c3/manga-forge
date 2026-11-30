@@ -3,9 +3,8 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-
+from app.core import provider_runtime, telemetry
+from app.core.image_backend import get_image_backend
 from app.core.llm import get_active_model, get_llm_config_error
 from app.core.provider_presets import PRESET_BY_KEY, PROVIDER_PRESETS
 from app.core.provider_runtime import ResolvedModelConfig, resolve_role_config, set_runtime_test_overrides
@@ -13,8 +12,10 @@ from app.core.secret_box import decrypt_secret, encrypt_secret, mask_api_key
 from app.database import Base
 from app.models.model_provider import ModelProvider, ModelRoleBinding
 from app.providers import codex_imagegen
-from app.schemas.provider import ProviderCreateRequest, ProviderUpdateRequest, RoleBindingUpdateRequest
+from app.schemas.provider import ProviderCreateRequest, ProviderTestRequest, ProviderUpdateRequest, RoleBindingUpdateRequest
 from app.services import provider_service
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 
 def test_builtin_presets_cover_all_mainstream_providers():
@@ -239,4 +240,44 @@ def test_codex_preset_binds_only_the_image_role():
 
     with Session(engine) as session:
         asyncio.run(run(_AsyncSessionAdapter(session)))
+    engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_bound_agy_local_target_reaches_the_image_backend(tmp_path, monkeypatch):
+    from PIL import Image
+
+    # Start a test executable and read back its image without using a real provider account.
+    cli = tmp_path / "local agy"
+    cli.write_text("#!/usr/bin/env python3\nfrom pathlib import Path\nprint(Path(__file__).parent / 'drawn.png')\n")
+    cli.chmod(0o755)
+    result_file = tmp_path / "drawn.png"
+    Image.new("RGB", (2, 2)).save(result_file)
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine, tables=[ModelProvider.__table__, ModelRoleBinding.__table__])
+    monkeypatch.setattr(provider_runtime, "_sync_engine", engine)
+    monkeypatch.setattr(provider_runtime, "_cache_ts", 0.0)
+    monkeypatch.setattr(provider_runtime, "_cache_snapshot", {})
+    monkeypatch.setattr(telemetry, "_test_sink", lambda _: None)
+    monkeypatch.setattr(provider_runtime.settings, "AGY_BRIDGE_DIR", "")
+    with Session(engine) as session:
+        db = _AsyncSessionAdapter(session)
+        probe = await provider_service.test_provider(db, ProviderTestRequest(preset_key="antigravity", base_url=str(cli)))
+        assert probe.ok
+        saved = await provider_service.create_provider(db, ProviderCreateRequest(
+            name="Local CLI", preset_key="antigravity", base_url=str(cli), activate_roles=["image_gen"],
+        ))
+        assert saved.base_url == resolve_role_config("image_gen").base_url == str(cli)
+        for override in (None, "antigravity"):
+            image = await get_image_backend(override).generate("test")
+            assert image.image_data == result_file.read_bytes()
+
+        await provider_service.update_provider(db, saved.id, ProviderUpdateRequest(base_url=str(tmp_path)))
+        assert resolve_role_config("image_gen").base_url == str(tmp_path)
+        await provider_service.update_provider(db, saved.id, ProviderUpdateRequest(base_url="agy"))
+        assert resolve_role_config("image_gen").base_url == "agy"
+        await provider_service.update_provider(db, saved.id, ProviderUpdateRequest(base_url=str(tmp_path / "missing")))
+        with pytest.raises(RuntimeError, match="CLI 路径"):
+            await get_image_backend().generate("test")
     engine.dispose()

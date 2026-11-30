@@ -97,7 +97,7 @@ async def create_provider(db: AsyncSession, payload: ProviderCreateRequest) -> M
     preset = PRESET_BY_KEY.get(payload.preset_key)
     interface_type = payload.interface_type or (preset.interface_type if preset else "openai_compatible")
     raw_url = (payload.base_url or (preset.base_url if preset else "")).strip()
-    base_url = raw_url if interface_type == "antigravity" else (normalize_base_url(raw_url) or "")
+    base_url = normalize_base_url(raw_url, interface_type=interface_type) or ""
     default_model = (payload.default_model or (preset.default_model if preset else "")).strip()
     headers = dict(preset.extra_headers if preset else {})
     if payload.extra_headers:
@@ -196,10 +196,7 @@ async def update_provider(
     if payload.interface_type is not None:
         provider.interface_type = payload.interface_type
     if payload.base_url is not None:
-        eff_iface = payload.interface_type or provider.interface_type
-        provider.base_url = (
-            payload.base_url.strip() if eff_iface == "antigravity" else (normalize_base_url(payload.base_url) or "")
-        )
+        provider.base_url = normalize_base_url(payload.base_url, interface_type=provider.interface_type) or ""
     if payload.api_key is not None:
         raw_key = payload.api_key.strip()
         if raw_key:
@@ -279,7 +276,8 @@ async def test_provider(db: AsyncSession, payload: ProviderTestRequest) -> Provi
         result = {"ok": status == "ready", "message": messages[status], "latency_ms": 0, "models": list(IMAGE_MODELS)}
     else:
         result = await probe_provider_connection(
-            interface_type=interface_type, base_url=base_url, api_key=api_key, model=model,
+            interface_type=interface_type or (preset.interface_type if preset else "openai_compatible"),
+            base_url=base_url, api_key=api_key, model=model,
             extra_headers=headers, preset_key=preset_key,
         )
 

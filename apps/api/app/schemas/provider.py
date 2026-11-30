@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 class ProviderCreateRequest(BaseModel):
     preset_key: str = Field(default="custom", max_length=64)
     name: str = Field(..., min_length=1, max_length=120)
-    interface_type: str = Field(default="openai_compatible", max_length=32)
+    interface_type: str | None = Field(default=None, max_length=32)
     base_url: str = Field(default="", max_length=500)
     api_key: str | None = Field(default=None)
     default_model: str = Field(default="", max_length=160)
@@ -35,7 +35,7 @@ class ProviderUpdateRequest(BaseModel):
 class ProviderTestRequest(BaseModel):
     provider_id: str | None = None
     preset_key: str = "custom"
-    interface_type: str = "openai_compatible"
+    interface_type: str | None = None
     base_url: str = ""
     api_key: str | None = None
     model: str | None = None

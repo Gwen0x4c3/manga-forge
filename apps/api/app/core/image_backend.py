@@ -805,16 +805,19 @@ class AntigravityImageBackend(ImageBackend):
                 f"`ImagePaths`: {json.dumps(ref_paths)}, and `Prompt`: {full_prompt!r}. "
                 "Reply ONLY with the exact absolute file path of the saved image."
             )
-            proc = await asyncio.create_subprocess_exec(
-                cli_path,
-                "--dangerously-skip-permissions",
-                "--add-dir",
-                str(tmp_dir),
-                "-p",
-                agy_prompt,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    cli_path,
+                    "--dangerously-skip-permissions",
+                    "--add-dir",
+                    str(tmp_dir),
+                    "-p",
+                    agy_prompt,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+            except (FileNotFoundError, PermissionError) as exc:
+                raise RuntimeError("无法启动本机 agy，请在模型中心检查 CLI 路径及执行权限") from exc
             stdout, stderr = await proc.communicate()
             out_text = stdout.decode("utf-8", errors="replace").strip()
             if proc.returncode != 0:
@@ -1184,7 +1187,9 @@ def get_image_backend(backend_name: str | None = None, model: str | None = None)
     elif backend == codex_imagegen.PRESET:
         inner = CodexImageBackend()
     elif backend == "antigravity":
-        inner = AntigravityImageBackend(model=eff_model, endpoint=eff_url)
+        # A novel may explicitly select Agy while the same provider is bound in the model hub.
+        target = resolved.base_url if resolved.interface_type == "antigravity" else None
+        inner = AntigravityImageBackend(model=eff_model, endpoint=target)
     elif backend == "comfyui":
         inner = ComfyUIImageBackend(model=eff_model)
         if eff_url:

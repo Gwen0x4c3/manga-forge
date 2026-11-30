@@ -64,7 +64,10 @@ def _get_sync_engine():
     return _sync_engine
 
 
-def normalize_base_url(base_url: str | None) -> str | None:
+def normalize_base_url(base_url: str | None, *, interface_type: str | None = None) -> str | None:
+    # Antigravity stores a local executable, command name or bridge directory in this field.
+    if interface_type == "antigravity":
+        return (base_url or "").strip() or None
     if not base_url:
         return None
     normalized = base_url.strip().rstrip("/")
@@ -235,7 +238,7 @@ def _load_db_snapshot() -> dict[str, ResolvedModelConfig]:
                     provider_key=p.preset_key,
                     provider_name=p.name,
                     interface_type=eff_interface,
-                    base_url=normalize_base_url(p.base_url),
+                    base_url=normalize_base_url(p.base_url, interface_type=eff_interface),
                     api_key=decrypt_secret(p.api_key_encrypted),
                     model=eff_model,
                     max_tokens=int(params.get("max_tokens") or default_max_tokens),
