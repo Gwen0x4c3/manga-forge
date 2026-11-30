@@ -9,7 +9,7 @@
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="#continue-a-manga">Manga continuation</a> · <a href="#adapt-a-novel">Novel adaptation</a> · <a href="#run-locally">Quick start</a></p>
 
-Import a manga series and MangaForge extracts its cast, props and unresolved plot threads chapter by chapter. Pick the characters and threads you want to revisit, then storyboard and draw the next chapter. You can also adapt a novel one volume at a time.
+MangaForge extracts the cast, props and unresolved plot threads from an existing manga so you can storyboard and draw its next chapter. It also adapts novels into comics across multiple volumes.
 
 <a href="docs/assets/showcase/rtl_reader.jpg"><img src="docs/assets/showcase/rtl_reader.jpg" width="900" alt="Generated continuation of Uncle from Another World open in the right-to-left spread reader"></a>
 
@@ -17,7 +17,7 @@ Import a manga series and MangaForge extracts its cast, props and unresolved plo
 
 ### Read the source and build a reference library
 
-Import local pages, archives or MangaDex chapters. MangaForge reads spreads and dialogue in order, then crops character, costume and prop references from the artwork. In this *Uncle from Another World* project, opening a character shows their reference images and chapter appearances.
+Import local images, archives or MangaDex chapters. MangaForge follows the reading order and crops character, costume and prop references from the source pages.
 
 | Chapter workbench | Visual asset library |
 | :---: | :---: |
@@ -31,11 +31,11 @@ Import local pages, archives or MangaDex chapters. MangaForge reads spreads and 
   <a href="docs/assets/showcase/ref_fujimiya.jpg"><img src="docs/assets/showcase/ref_fujimiya.jpg" height="84" alt="Fujimiya"></a>
 </p>
 
-Five character references cropped from the source manga. From left to right are Uncle, Takafumi, Elf, Mabel and Fujimiya.
+Five character references extracted from *Uncle from Another World*.
 
 ### Follow a thread across chapters
 
-The character map shows who appears together. The timeline traces a plot thread from its first hint through later clues to its resolution. Before writing a scene, ask Story Detective a question and follow its chapter citations back to the source.
+See who appears together, track a clue through to its resolution, or use Story Detective to find the chapter behind a plot detail.
 
 | Character appearances and relationships | Plot threads over time |
 | :---: | :---: |
@@ -43,13 +43,13 @@ The character map shows who appears together. The timeline traces a plot thread 
 
 ### Storyboard and draw the next chapter
 
-Choose a starting chapter and the cast and threads for your storyboard. The image model draws each complete page in one request, using its frame layout, reading order and character references for each shot. Set the lettering locally, move balloons or redraw a single expression. Export the finished pages as PDF, CBZ or a vertical PNG strip.
+Choose the cast and plot threads, review the storyboard, then draw each complete page in one image request. Adjust a panel or its lettering and export to PDF, CBZ or a vertical PNG strip.
 
 | Look up a story detail | Edit balloons and lettering |
 | :---: | :---: |
 | <a href="docs/assets/showcase/story_atlas_qa.jpg"><img src="docs/assets/showcase/story_atlas_qa.jpg" width="410" alt="Story Detective answer with links to the relevant chapters"></a> | <a href="docs/assets/showcase/bubble_studio.jpg"><img src="docs/assets/showcase/bubble_studio.jpg" width="410" alt="Bubble selection on a manga page with its lettering controls"></a> |
 
-**Generated continuation** · Chapter 5 picks up at the end of chapter 4. Its events and new clues are saved to the series memory before chapter 6 is drawn. Select a page to view it at full resolution.
+**Generated continuation** · Chapter 5 picks up where chapter 4 ends. Its events and clues carry into chapter 6.
 
 | Chapter 5 · Page 1 | Chapter 6 · Page 2 |
 | :---: | :---: |
@@ -57,19 +57,23 @@ Choose a starting chapter and the cast and threads for your storyboard. The imag
 
 ## Adapt a novel
 
-Import EPUB, TXT or Markdown volumes. Character designs and book illustrations carry across volumes. Split a chapter into several episodes or combine chapters into one. Choose the comic language, art direction and page count, then preview the full-page prompt, edit individual shots and dialogue, and check the attached references before rendering.
+Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. After automatic chapter splitting and merging, review each page’s shots, dialogue and references before drawing. [Storyboard preview](docs/assets/showcase/novel_storyboard_review.jpg)
 
-| Storyboard and character references | Finished page · A New Face at the Door |
+Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy drew each full page in one image request. MangaForge added the Simplified Chinese lettering.
+
+| Page 10 · Haruka offers a drink | Page 26 · A call from Dad |
 | :---: | :---: |
-| <a href="docs/assets/showcase/novel_storyboard_review.jpg"><img src="docs/assets/showcase/novel_storyboard_review.jpg" width="365" alt="Three-panel storyboard with paragraph evidence and assigned character images"></a> | <a href="docs/assets/showcase/novel_doorstep_ink.webp"><img src="docs/assets/showcase/novel_doorstep_ink.webp" width="365" alt="Shigure introduces herself at the door and Hiromichi mistakes her for Haruka"></a> |
+| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="Haruka offers a can of juice as Hiromichi tries to hide his nerves"></a> | <a href="docs/assets/showcase/novel_ch1_p26.webp"><img src="docs/assets/showcase/novel_ch1_p26.webp" width="365" alt="Hiromichi listens to his father on the phone, with cuts to his eyes and the quiet room"></a> |
 
-This scene draws on the premise of volume one of Riku Misora’s *I Kissed My Girlfriend’s Little Sister*. Kakito Kato’s manga adaptation supplied the character references. Codex ImageGen drew the greeting, the reaction close-up and the two-shot in a single page request. MangaForge added the Simplified Chinese lettering locally. [Official manga preview](https://www.ganganonline.com/title/1552/chapter/65929)
+**Finished-page reader** · Browse all 32 pages as thumbnails and open any page at full size.
+
+<a href="docs/assets/showcase/novel_ch1_thumbnails.webp"><img src="docs/assets/showcase/novel_ch1_thumbnails.webp" width="900" alt="Thumbnail overview of all 32 finished pages in episode one"></a>
 
 ## Stack and models
 
-The web app uses React 19, TypeScript, Vite and Semi UI. FastAPI serves the project and generation APIs. Celery and Redis run analysis and drawing jobs. MySQL stores story records and storyboards, MinIO holds the artwork, and Qdrant supports vector retrieval. [Architecture](docs/architecture.md)
+React 19, TypeScript and Semi UI power the workbench. FastAPI serves the API, Celery and Redis run jobs, and MySQL, MinIO and Qdrant handle storage and retrieval. [Architecture](docs/architecture.md)
 
-The Model Hub lets you select separate providers for writing, vision, image generation and embeddings. The usage dashboard shows latency, tokens and cache hits by task. Image backends include the local Codex CLI, OpenAI, Gemini and ComfyUI.
+Choose providers for writing, vision, images and embeddings in the Model Hub and track usage by task. Image backends include Agy, the local Codex CLI, OpenAI, Gemini and ComfyUI.
 
 <details>
 <summary>View the Model Hub and usage dashboard</summary>
