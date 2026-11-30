@@ -24,7 +24,9 @@ from app.services.novel_adaptation import (
     validate_edit,
 )
 from app.services.novel_illustrations import recognize_one
+from app.services.novel_pacing import revised_serial_pages
 from app.services.novel_render import novel_art_run_active, refresh_render_board
+from app.services.novel_storyboard import episode_paragraphs
 from app.services.novel_style import resolve_style_references
 
 router = APIRouter(prefix="/series/{project_id}")
@@ -38,6 +40,7 @@ async def series_row(db, project_id):
 
 
 async def plan_row(db, project_id, plan_id):
+    await db.scalar(select(NovelSeries.id).where(NovelSeries.id == project_id).with_for_update())
     row = await db.scalar(
         select(NovelAdaptation)
         .where(NovelAdaptation.id == plan_id, NovelAdaptation.project_id == project_id)
@@ -77,7 +80,7 @@ async def list_plans(project_id: str, db: AsyncSession = Depends(get_db)):
 @router.post("/plans", status_code=201)
 async def create_plan(project_id: str, request: PlanRequest, db: AsyncSession = Depends(get_db)):
     await series_row(db, project_id)
-    chapters, paragraphs = await load_source(db, project_id, request.chapter_ids)
+    await load_source(db, project_id, request.chapter_ids)
     pending = list(
         await db.scalars(
             select(NovelIllustration.id).where(
@@ -89,9 +92,12 @@ async def create_plan(project_id: str, request: PlanRequest, db: AsyncSession = 
     for illustration_id in pending:
         if (await recognize_one(db, illustration_id)).status == "running":
             raise HTTPException(409, "所选章节的插图正在识别，请稍后再生成分话方案")
-    series = await db.get(NovelSeries, project_id, with_for_update=True)
+    # Reset the read snapshot before acquiring the same lock as chapter and identity updates.
+    await db.commit()
+    series = await db.get(NovelSeries, project_id, with_for_update=True, populate_existing=True)
     if not series:
         raise HTTPException(404, "小说项目已删除")
+    chapters, paragraphs = await load_source(db, project_id, request.chapter_ids)
     payload = make_plan(chapters, paragraphs, request.episode_count, request.pages_per_episode, series.visual_profile)
     selected = {item["id"]: item for item in payload["assets"]}
     illustrated = await db.execute(
@@ -150,6 +156,14 @@ async def edit_plan(project_id: str, plan_id: str, request: PlanEdit, db: AsyncS
     if any(ep.get("episode_id") for ep in row.payload["episodes"]):
         raise HTTPException(409, "方案已生成漫画话，请建立新方案或在漫画编辑器调整")
     updated = validate_edit(row.payload, request)
+    if row.payload.get("planning_mode") == "auto":
+        for episode in updated["episodes"]:
+            previous = next((ep for ep in row.payload["episodes"] if ep["sources"] == episode["sources"]), None)
+            if previous:
+                episode["page_count"] = previous["page_count"]
+            else:
+                paragraphs = await episode_paragraphs(db, episode)
+                episode["page_count"] = revised_serial_pages(paragraphs)
     old = {a["id"]: a["description"] for a in row.payload["assets"]}
     changed = {a["id"]: a["description"] for a in updated["assets"] if old[a["id"]] != a["description"]}
     if changed:
@@ -224,6 +238,8 @@ async def generate(
         ensure_llm_configured()
 
     params = {"render": render, "plan_id": plan_id, "index": index}
+    if "page_count" in spec:
+        params["page_count"] = spec["page_count"]
     if render and board:
         snapshot = await refresh_render_board(db, project_id, board.content)
         if (
@@ -232,7 +248,7 @@ async def generate(
             and previous_params.get("storyboard_snapshot") == snapshot
         ):
             return {"episode_id": previous.episode_id, "run_id": previous.id, "status": previous.status}
-        params.update(storyboard_memory_id=board.id, storyboard_snapshot=snapshot)
+        params.update(storyboard_memory_id=board.id, storyboard_snapshot=snapshot, page_count=len(snapshot["pages"]))
     run = GenerationRun(
         id=str(uuid4()),
         episode_id=eid,

@@ -1,7 +1,7 @@
 import { CONTINUE_PAGE_ART } from '@/utils/renderArt'
 import { formatEpisodeLabel } from '@/utils/episode'
 import { useState, useRef, useMemo, useEffect } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     Spin,
     Button,
@@ -57,6 +57,9 @@ import type {
 } from '@/services/project'
 import StoryAtlas from '@/components/StoryAtlas'
 import UsagePanel from '@/components/UsagePanel'
+import DeleteProjectButton from '@/components/DeleteProjectButton'
+import EpisodeSourceTag from '@/components/EpisodeSourceTag'
+import NovelSourceMemory from './NovelSourceMemory'
 
 const STATUS_META: Record<string, { label: string; color: TagColor }> = {
     imported: { label: '已导入 · 待理解', color: 'blue' },
@@ -64,7 +67,7 @@ const STATUS_META: Record<string, { label: string; color: TagColor }> = {
     scripted: { label: '已生成分镜', color: 'green' },
     rendered: { label: '已生成原画', color: 'orange' },
     published: { label: '已排版成稿', color: 'purple' },
-    draft: { label: '续画草稿', color: 'grey' },
+    draft: { label: '草稿', color: 'grey' },
     generating: { label: '生成中', color: 'violet' },
 }
 
@@ -124,11 +127,14 @@ function splitPitClues(desc?: string): { summary: string; clues: string[] } {
 export default function ProjectDetail() {
     const { id: projectId } = useParams<{ id: string }>()
     const navigate = useNavigate()
-    const [searchParams] = useSearchParams()
+    const [searchParams, setSearchParams] = useSearchParams()
+    const sourceParam = searchParams.get('source')
+    const sourceGroup = sourceParam && ['import', 'generated', 'novel'].includes(sourceParam) ? sourceParam : ''
     const queryClient = useQueryClient()
 
     const rawView = searchParams.get('view') || 'episodes'
-    const activeView = rawView === 'atlas' ? 'characters' : rawView
+    const activeView = rawView === 'atlas' ? 'characters' : rawView === 'world' ? 'story' : rawView
+    const mode = searchParams.get('mode')
     const [pitViewMode, setPitViewMode] = useState<'timeline' | 'table'>('timeline')
     const [showImport, setShowImport] = useState(false)
     const [showContinue, setShowContinue] = useState(false)
@@ -206,12 +212,23 @@ export default function ProjectDetail() {
         enabled: !!projectId,
     })
 
+    const unfilteredPage = sourceGroup ? 1 : episodePage
     const { data: episodesData, isLoading: episodesLoading } = useQuery({
-        queryKey: ['episodes', projectId, selectedBranch, episodePage, episodePageSize],
-        queryFn: () => episodeService.list(projectId!, selectedBranch, { page: episodePage, page_size: episodePageSize }),
+        queryKey: ['episodes', projectId, selectedBranch, unfilteredPage, episodePageSize],
+        queryFn: () => episodeService.list(projectId!, selectedBranch, { page: unfilteredPage, page_size: episodePageSize }),
         enabled: !!projectId,
         refetchInterval: batchTaskNotice ? 3500 : false,
     })
+
+    const filtered = useQuery({
+        queryKey: ['episodes', projectId, selectedBranch, episodePage, episodePageSize, sourceGroup],
+        queryFn: () => episodeService.list(projectId!, selectedBranch, {
+            page: episodePage, page_size: episodePageSize, source_group: sourceGroup,
+        }),
+        enabled: Boolean(projectId && sourceGroup && activeView === 'episodes'),
+        refetchInterval: batchTaskNotice ? 3500 : false,
+    })
+    const directory = sourceGroup ? filtered.data : episodesData
 
     const { data: pitsData, isLoading: pitsLoading } = useQuery({
         queryKey: ['pits', projectId, pitStatusFilter, pitPage, pitPageSize],
@@ -629,6 +646,12 @@ export default function ProjectDetail() {
     }
     if (!project) return <Empty description="未找到该连载项目" />
 
+    const hasSourceMemory = project.workspace_kind === 'novel' || project.workspace_kind === 'mixed'
+    if ((activeView === 'pits' || activeView === 'story') && hasSourceMemory
+        && (mode === 'source' || (project.workspace_kind === 'novel' && mode !== 'continuation'))) {
+        return <NovelSourceMemory project={project} view={activeView} />
+    }
+
     const storyBible = project.canon_rules?.story_bible
     const mainPlot = storyBible?.main_plot
     const coreRules = storyBible?.core_rules || []
@@ -703,12 +726,8 @@ export default function ProjectDetail() {
             title: '来源',
             dataIndex: 'source',
             key: 'source',
-            width: 110,
-            render: (text: string) => (
-                <Tag color={text === 'generated' ? 'violet' : 'grey'}>
-                    {text === 'generated' ? '续画成稿' : text === 'import_mangadex' ? 'MangaDex' : text === 'novel' ? '小说改编' : '原作导入'}
-                </Tag>
-            ),
+            width: 134,
+            render: (text: string) => <EpisodeSourceTag source={text} />,
         },
         {
             title: '当前状态',
@@ -1001,9 +1020,10 @@ export default function ProjectDetail() {
                     {activeView === 'pits' && (
                         <div className="h-9 shrink-0 px-4 border-b border-[var(--border)] bg-[var(--bg-panel)] flex items-center justify-between text-xs">
                             <span className="text-[var(--text-muted)]">
-                                伏笔追踪时间线 · {pitsData?.total || 0} 条{pitStatusFilter === 'open' ? '待回收' : ''}
+                                {hasSourceMemory ? '续作伏笔时间线' : '伏笔追踪时间线'} · {pitsData?.total || 0} 条{pitStatusFilter === 'open' ? '待回收' : ''}
                             </span>
                             <div className="flex items-center gap-2">
+                                {hasSourceMemory && <Link to="?view=pits&mode=source" className="text-[var(--accent)] hover:underline">查看原著伏笔</Link>}
                                 <button
                                     type="button"
                                     onClick={() => setPitViewMode('table')}
@@ -1027,6 +1047,7 @@ export default function ProjectDetail() {
                                 projectId={projectId}
                                 defaultBranchId={selectedBranch}
                                 mode={activeView as 'characters' | 'pits' | 'qa'}
+                                novelCharacters={activeView === 'characters' && project.workspace_kind === 'novel'}
                             />
                         )}
                     </div>
@@ -1041,6 +1062,7 @@ export default function ProjectDetail() {
                                     <h1 className="font-editorial text-2xl font-bold tracking-tight text-[var(--text-primary)] m-0">
                                         {project.title}
                                     </h1>
+                                    <DeleteProjectButton project={project} onDeleted={() => navigate('/projects', { replace: true })} />
                                     <Select
                                         size="small"
                                         value={project.language || 'zh'}
@@ -1235,6 +1257,24 @@ export default function ProjectDetail() {
                     {/* VIEW: EPISODES */}
                     {activeView === 'episodes' && (
                         <section className="space-y-4">
+                            <RadioGroup
+                                aria-label="章节来源"
+                                type="button"
+                                value={sourceGroup}
+                                options={[
+                                    { label: '全部章节', value: '' },
+                                    { label: '漫画原作', value: 'import' },
+                                    { label: '小说改编', value: 'novel' },
+                                    { label: '漫画续画', value: 'generated' },
+                                ]}
+                                onChange={(e) => {
+                                    const next = new URLSearchParams(searchParams)
+                                    if (e.target.value) next.set('source', e.target.value)
+                                    else next.delete('source')
+                                    setEpisodePage(1)
+                                    setSearchParams(next, { replace: true })
+                                }}
+                            />
                             <div className="flex flex-wrap justify-between items-center gap-3">
                                 <div className="flex items-center gap-2">
                                     <span className="text-[13px] text-[var(--text-secondary)] font-medium">世界线分支：</span>
@@ -1286,13 +1326,14 @@ export default function ProjectDetail() {
                             <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] overflow-hidden">
                                 <Table
                                     columns={episodeColumns}
-                                    dataSource={episodes}
-                                    loading={episodesLoading}
+                                    dataSource={directory?.items ?? []}
+                                    loading={sourceGroup ? filtered.isLoading : episodesLoading}
+                                    empty="当前筛选下没有章节"
                                     rowKey="id"
                                     pagination={{
                                         currentPage: episodePage,
                                         pageSize: episodePageSize,
-                                        total: episodesData?.total || 0,
+                                        total: directory?.total || 0,
                                         showTotal: true,
                                         onChange: (cp: number, ps: number) => {
                                             setEpisodePage(cp)
@@ -1307,6 +1348,12 @@ export default function ProjectDetail() {
                     {/* VIEW: STORY BIBLE & MAIN PLOTLINE */}
                     {activeView === 'story' && (
                         <section className="space-y-8 max-w-5xl">
+                            {hasSourceMemory && (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h2 className="m-0 text-lg font-semibold">续作设定与剧情记忆</h2>
+                                    <Link to="?view=story&mode=source" className="text-sm text-[var(--accent)] hover:underline">查看原著事实与设定</Link>
+                                </div>
+                            )}
                             {/* Main Plotline */}
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between pb-2 border-b border-[var(--border)]">
@@ -1865,6 +1912,7 @@ export default function ProjectDetail() {
                                     </Select>
                                 </div>
                                 <div className="flex items-center gap-2">
+                                    {hasSourceMemory && <Link to="?view=pits&mode=source" className="text-sm text-[var(--accent)] hover:underline">查看原著伏笔</Link>}
                                     <Button size="small" onClick={() => setPitViewMode('timeline')}>
                                         返回时间线轨道视图
                                     </Button>

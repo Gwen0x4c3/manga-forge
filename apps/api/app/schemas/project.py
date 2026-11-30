@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class ProjectCreate(BaseModel):
+    has_novel: bool = False
     title: str = Field(..., min_length=1, max_length=255)
     description: str | None = None
     language: str = Field(default="zh", pattern="^(zh|ja|en)$")
@@ -18,6 +19,8 @@ class ProjectUpdate(BaseModel):
 
 
 class ProjectResponse(BaseModel):
+    has_novel: bool
+    workspace_kind: str
     id: str
     title: str
     description: str | None

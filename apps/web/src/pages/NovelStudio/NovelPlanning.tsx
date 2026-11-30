@@ -11,6 +11,7 @@ import { novelLanguageLabel } from '@/utils/novelLanguage'
 import { Field, panelClass } from './fields'
 import { colorLabels, presetLabels } from './visualLabels'
 import StoryboardReview from './StoryboardReview'
+import AssetReadiness from './AssetReadiness'
 
 const assetTypes: Record<string, string> = { character: '人物', location: '场景', item: '道具', outfit: '服装', style: '画风' }
 
@@ -20,10 +21,12 @@ const runLabels: Record<string, string> = {
 
 function ReadingReadiness({ series }: { series: NovelSeries }) {
     const [params] = useSearchParams()
-    const chapters = series.volumes.flatMap((volume) => volume.chapters)
+    const textVolumes = series.volumes
+        .map((volume) => volume.chapters.filter((chapter) => chapter.analysis_status !== 'not_applicable'))
+        .filter((chapters) => chapters.length > 0)
+    const chapters = textVolumes.flat()
     const understood = chapters.filter((chapter) => chapter.analysis_status === 'completed').length
-    const understoodVolumes = series.volumes.filter((volume) => volume.chapters.length > 0
-        && volume.chapters.every((chapter) => chapter.analysis_status === 'completed')).length
+    const understoodVolumes = textVolumes.filter((items) => items.every((chapter) => chapter.analysis_status === 'completed')).length
     const missing = chapters.find((chapter) => chapter.analysis_status !== 'completed')
     const importParams = new URLSearchParams(params)
     importParams.set('tab', 'source')
@@ -37,7 +40,7 @@ function ReadingReadiness({ series }: { series: NovelSeries }) {
     return (
         <section className={`${panelClass} space-y-2`} aria-labelledby="novel-reading-readiness">
             <h2 id="novel-reading-readiness" className="m-0 text-base">绘制前的原著准备</h2>
-            <p className="m-0 text-sm">已导入范围 · 已理解 {understood} / {chapters.length} 章 · 已完整理解 {understoodVolumes} / {series.volumes.length} 卷</p>
+            <p className="m-0 text-sm">已导入范围 · 已理解 {understood} / {chapters.length} 章 · 已完整理解 {understoodVolumes} / {textVolumes.length} 卷</p>
             <p className="m-0 text-sm text-[var(--text-secondary)]">绘制前建议补齐相关卷章，便于核对人物关系和伏笔。已理解的章节可以先规划和绘制。</p>
             <div className="flex flex-wrap gap-4 text-sm text-[var(--accent)]">
                 <Link to={{ search: importParams.toString() }}>导入缺少的卷</Link>
@@ -62,8 +65,8 @@ function splitEpisode(episode: NovelPlanEpisode): NovelPlanEpisode[] {
     }
 
     return [
-        { ...episode, title: `${episode.title.slice(0, 252)}（上）`, sources: first },
-        { ...episode, title: `${episode.title.slice(0, 252)}（下）`, synopsis: '', sources: second },
+        { ...episode, page_count: undefined, title: `${episode.title.slice(0, 252)}（上）`, sources: first },
+        { ...episode, page_count: undefined, title: `${episode.title.slice(0, 252)}（下）`, synopsis: '', sources: second },
     ]
 }
 
@@ -77,7 +80,11 @@ function mergeEpisodes(first: NovelPlanEpisode, second: NovelPlanEpisode): Novel
             sources.push(range)
         }
     }
-    return { ...first, synopsis: [first.synopsis, second.synopsis].filter(Boolean).join('\n').slice(0, 4000), sources }
+    return { ...first, page_count: undefined, synopsis: [first.synopsis, second.synopsis].filter(Boolean).join('\n').slice(0, 4000), sources }
+}
+
+function planTotal(plan: NovelPlan) {
+    return plan.episodes.reduce((sum, ep) => sum + (ep.page_count ?? plan.pages_per_episode), 0)
 }
 
 function CreatePlan({ projectId, series, open, onCreated }: {
@@ -87,9 +94,12 @@ function CreatePlan({ projectId, series, open, onCreated }: {
     onCreated: (plan: NovelPlan) => void
 }) {
     const [selected, setSelected] = useState<string[]>([])
-    const [count, setCount] = useState(3)
-    const [pageCount, setPageCount] = useState(6)
-    const choices = series.volumes.flatMap((volume) => volume.chapters.map((chapter) => ({
+    const [manual, setManual] = useState(false)
+    const [count, setCount] = useState(1)
+    const [pageCount, setPageCount] = useState(32)
+    const choices = series.volumes.flatMap((volume) => volume.chapters.filter(
+        (chapter) => chapter.analysis_status !== 'not_applicable',
+    ).map((chapter) => ({
         value: chapter.id,
         label: `卷 ${volume.number} · ${chapter.title}`,
         disabled: chapter.analysis_status !== 'completed',
@@ -97,8 +107,7 @@ function CreatePlan({ projectId, series, open, onCreated }: {
     const create = useMutation({
         mutationFn: () => novelService.plan(projectId, {
             chapter_ids: choices.filter((option) => selected.includes(option.value)).map((option) => option.value),
-            episode_count: count,
-            pages_per_episode: pageCount,
+            ...(manual ? { episode_count: count, pages_per_episode: pageCount } : {}),
         }),
         onSuccess: onCreated,
     })
@@ -110,22 +119,26 @@ function CreatePlan({ projectId, series, open, onCreated }: {
                 <Select aria-labelledby="novel-source-selection" multiple filter max={250} style={{ width: '100%' }} optionList={choices} value={selected}
                     onChange={(value) => setSelected(value as string[])} placeholder="选择一章或多章已理解的原著" />
             </Field>
-            <div className="flex flex-wrap gap-3 items-end">
-                <Field label="目标漫画话数">
-                    <InputNumber value={count} min={1} max={100} precision={0} onChange={(value) => setCount(Number(value))} />
-                </Field>
-                <Field label="目标每话页数">
-                    <InputNumber value={pageCount} min={1} max={24} precision={0} onChange={(value) => setPageCount(Number(value))} />
-                </Field>
-                <Button theme="solid" disabled={selected.length === 0 || count < 1 || pageCount < 1} loading={create.isPending}
-                    onClick={() => create.mutate()}>规划段落分配与资产</Button>
+            <div className="flex flex-wrap gap-2">
+                {series.volumes.map(volume => {
+                    const ids = volume.chapters.filter(ch => ch.analysis_status === 'completed').map(ch => ch.id)
+                    return <Button key={volume.number} size="small" disabled={!ids.length || ids.length > 250}
+                        onClick={() => setSelected(ids)}>选第 {volume.number} 卷已理解正文</Button>
+                })}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-                {[[6, '短篇 6 页'], [8, '短篇 8 页'], [18, '连载 18 页']].map(([pages, label]) => (
-                    <Button key={pages} size="small" onClick={() => setPageCount(Number(pages))}>{label}</Button>
-                ))}
-                <span className="text-xs text-[var(--text-secondary)]">每话可设 1–24 页。原文篇幅较短时，实际页数以分镜预览为准。</span>
-            </div>
+            <Checkbox checked={manual} onChange={event => setManual(Boolean(event.target.checked))}>手动指定话数和页数</Checkbox>
+            {manual ? (
+                <div className="flex flex-wrap gap-3">
+                    <Field label="目标漫画话数">
+                        <InputNumber value={count} min={1} max={100} precision={0} onChange={value => setCount(Number(value))} />
+                    </Field>
+                    <Field label="目标每话页数">
+                        <InputNumber value={pageCount} min={1} max={50} precision={0} onChange={value => setPageCount(Number(value))} />
+                    </Field>
+                </div>
+            ) : <p className="m-0 text-sm text-[var(--text-secondary)]">自动合并短章、拆分长章，优先在章节或场景结束处分话。每话以 32 页为参考，规划 24–50 页。</p>}
+            <Button theme="solid" disabled={!selected.length || manual && (!count || !pageCount)} loading={create.isPending}
+                onClick={() => create.mutate()}>{manual ? '创建手动方案' : '自动分话并预览页数'}</Button>
         </details>
     )
 }
@@ -157,6 +170,7 @@ function GenerateEpisode({ projectId, planId, episode, index, run, disabled, onQ
 }) {
     const [params] = useSearchParams()
     const queryClient = useQueryClient()
+    const [checkingAssets, setCheckingAssets] = useState(false)
     const generate = useMutation({
         mutationKey: ['novel-generate', planId],
         mutationFn: (storyboardMemoryId?: string) => novelService.generate(projectId, planId, index, Boolean(storyboardMemoryId), storyboardMemoryId),
@@ -164,7 +178,10 @@ function GenerateEpisode({ projectId, planId, episode, index, run, disabled, onQ
             onQueued(result.episode_id)
             queryClient.invalidateQueries({ queryKey: ['novel-run', result.episode_id] })
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
-            if (!storyboardMemoryId) Toast.success('已提交分镜生成任务')
+            if (!storyboardMemoryId) {
+                setCheckingAssets(false)
+                Toast.success('已提交分镜生成任务')
+            }
         },
         onError: () => { queryClient.invalidateQueries({ queryKey: ['novel-plans', projectId] }) },
     })
@@ -184,6 +201,9 @@ function GenerateEpisode({ projectId, planId, episode, index, run, disabled, onQ
         <div className="space-y-2">
             {run.isError && <Banner type="danger" closeIcon={null} description="无法查询生成进度。" />}
             {latest?.error && <Banner type="danger" closeIcon={null} description={latest.error} />}
+            {canGenerate && checkingAssets && (
+                <AssetReadiness projectId={projectId} scope={{ planId, index, title: episode.title }} />
+            )}
             <div className="flex flex-wrap items-center gap-2">
                 {latest && <Tag color={latest.status === 'failed' ? 'red' : latest.status === 'succeeded' ? 'green' : 'blue'}>{statusLabel}</Tag>}
                 {typeof pageCount === 'number' && (
@@ -191,11 +211,19 @@ function GenerateEpisode({ projectId, planId, episode, index, run, disabled, onQ
                         {active && typeof pagesCompleted === 'number' ? `${pagesCompleted} / ${pageCount} 页` : `共 ${pageCount} 页`}
                     </span>
                 )}
-                {canGenerate && (
-                    <Button size="small" theme="solid" disabled={disabled || active} loading={generate.isPending} onClick={() => generate.mutate(undefined)}>
-                        {episode.episode_id ? '重试生成分镜' : '生成分镜'}
+                {canGenerate && (checkingAssets ? (
+                    <>
+                        <Button size="small" theme="solid" disabled={disabled || active} loading={generate.isPending}
+                            onClick={() => generate.mutate(undefined)}>
+                            {episode.episode_id ? '重试生成分镜' : '继续生成分镜'}
+                        </Button>
+                        <Button size="small" disabled={generate.isPending} onClick={() => setCheckingAssets(false)}>收起资产检查</Button>
+                    </>
+                ) : (
+                    <Button size="small" theme="solid" disabled={disabled || active} onClick={() => setCheckingAssets(true)}>
+                        检查本话资产并生成分镜
                     </Button>
-                )}
+                ))}
                 {episode.episode_id && <Button size="small" onClick={() => openEditor(episode.episode_id!)}>打开漫画编辑器</Button>}
             </div>
             {episode.episode_id && hasStoryboard && (
@@ -252,6 +280,7 @@ function GeneratePlan({ projectId, plan, runs, disabled, onQueued }: {
             <div className="flex flex-wrap items-center gap-2">
                 <Button size="small" theme="solid" disabled={disabled} loading={batch.isPending}
                     onClick={() => batch.mutate()}>批量生成分镜</Button>
+                <span className="text-xs text-[var(--text-secondary)]">分镜生成后，可按每话实际出镜的资产检查并确认绘制。</span>
             </div>
             {batch.data && (
                 <p className="m-0 text-xs text-[var(--text-secondary)]" role="status">
@@ -270,6 +299,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
     openEditor: (episodeId: string) => void
     onSaved: (next: NovelPlan) => void
 }) {
+    const queryClient = useQueryClient()
     const [edits, setDraft] = useState<NovelPlan | null>(null)
     const draft = edits || plan
     const visual = draft.visual_profile
@@ -286,6 +316,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
         onSuccess: (result) => {
             setDraft(null)
             onSaved(result)
+            void queryClient.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId, 'plan', plan.id] })
             Toast.success('方案已保存')
         },
     })
@@ -294,7 +325,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
         updateEpisodes(draft.episodes.map((episode, offset) => offset === index ? next : episode))
     const updateRange = (episodeIndex: number, rangeIndex: number, next: NovelSourceRange) => {
         const episode = draft.episodes[episodeIndex]
-        changeEpisode(episodeIndex, { ...episode, sources: episode.sources.map((range, offset) => rangeIndex === offset ? next : range) })
+        changeEpisode(episodeIndex, { ...episode, page_count: undefined, sources: episode.sources.map((range, offset) => rangeIndex === offset ? next : range) })
     }
     const queue = (index: number, episodeId: string) => {
         const next = {
@@ -310,7 +341,10 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
         <div className="space-y-3">
             <div className={`${panelClass} flex flex-wrap items-center justify-between gap-3`}>
                 <div className="space-y-1">
-                    <h2 className="m-0 text-base">分话方案 · {draft.episodes.length} 话 · 目标每话 {draft.pages_per_episode} 页 · 目标共 {draft.episodes.length * draft.pages_per_episode} 页</h2>
+                    <h2 className="m-0 text-base">{draft.planning_mode === 'auto' ? '自动分话' : '手动分话'} · {draft.episodes.length} 话 · {
+                        draft.planning_mode === 'auto' && draft.episodes.some(ep => !ep.page_count)
+                            ? '保存后重新计算页数' : `预计共 ${planTotal(draft)} 页`
+                    }</h2>
                     {knownPageCounts.length > 0 && (
                         <p className="m-0 text-sm">已完成 {knownPageCounts.length} / {draft.episodes.length} 话分镜 · 共 {generatedPages} 页</p>
                     )}
@@ -371,7 +405,8 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                     {draft.episodes.map((episode, index) => (
                         <section className={`${panelClass} space-y-3`} key={index}>
                             <div className="flex justify-between items-center gap-2">
-                                <h3 className="m-0 text-base">第 {index + 1} 话</h3>
+                                <h3 className="m-0 text-base">第 {index + 1} 话 · {episode.page_count ? `${episode.page_count} 页` :
+                                    draft.planning_mode === 'auto' ? '页数待计算' : `目标 ${draft.pages_per_episode} 页`}</h3>
                                 {!hasGeneratedEpisode && (
                                     <div className="flex flex-wrap gap-2">
                                         <Button size="small" disabled={draft.episodes.length >= 100 || !episode.sources.some((range) => range.end > range.start) && episode.sources.length < 2}
@@ -419,8 +454,8 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                                     </div>
                                 ))}
                             </div>
-                            <GenerateEpisode projectId={projectId} planId={plan.id} episode={episode} index={index} run={runs[index]}
-                                disabled={dirty || isSubmitting || save.isPending} onQueued={(episodeId) => queue(index, episodeId)} openEditor={openEditor} />
+                            {!dirty && <GenerateEpisode projectId={projectId} planId={plan.id} episode={episode} index={index} run={runs[index]}
+                                disabled={isSubmitting || save.isPending} onQueued={(episodeId) => queue(index, episodeId)} openEditor={openEditor} />}
                         </section>
                     ))}
                 </div>
@@ -469,7 +504,7 @@ export default function NovelPlanning({ projectId, series, openEditor }: {
                     <Select aria-labelledby="novel-plan-selection" value={plan?.id} onChange={(value) => setSelected(String(value))}
                         optionList={items.map((item, index) => ({
                             value: item.id,
-                            label: `方案 ${items.length - index} · ${item.episodes.length} 话 × 目标 ${item.pages_per_episode} 页`,
+                            label: `方案 ${items.length - index} · ${item.episodes.length} 话 · 预计共 ${planTotal(item)} 页`,
                         }))} />
                 </Field>
             )}

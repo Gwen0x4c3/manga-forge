@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,7 +48,7 @@ class ChapterSummary(SourceResponse):
     volume_id: str
     number: int
     title: str
-    analysis_status: Literal["pending", "running", "completed", "failed"]
+    analysis_status: Literal["pending", "running", "completed", "failed", "not_applicable"]
     analysis_error: str | None
 
 
@@ -113,7 +113,8 @@ class SeriesDetail(SeriesResponse):
 
 class SourceQuote(BaseModel):
     paragraph_number: int = Field(ge=1)
-    quote: str = Field(min_length=1, max_length=1500)
+    sentence_number: int | None = Field(None, ge=1)
+    quote: str | None = Field(None, min_length=1, max_length=1500)
 
 
 class ExtractedScene(BaseModel):
@@ -126,6 +127,10 @@ class ExtractedFinding(BaseModel):
     kind: FindingKind
     name: str = Field(min_length=1, max_length=255)
     description: str = Field(min_length=1, max_length=1500)
+    aliases: list[Annotated[str, Field(min_length=1, max_length=255)]] = Field(default_factory=list, max_length=16)
+    previous_names: list[Annotated[str, Field(min_length=1, max_length=255)]] = Field(
+        default_factory=list, max_length=8,
+    )
     stage: ForeshadowStage | None = None
     lock_design: bool = False
     evidence: list[SourceQuote] = Field(min_length=1, max_length=30)

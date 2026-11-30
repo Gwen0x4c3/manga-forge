@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -9,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from app.core.llm import get_embeddings
 from app.models.asset import Asset
 from app.models.asset_image import AssetImage
+from app.models.novel import NovelSeries
 from app.schemas.asset import (
     AssetClusterGroup,
     AssetClusterItem,
@@ -105,8 +107,30 @@ async def get_asset(db: AsyncSession, asset_id: str) -> Asset | None:
 
 
 async def update_asset(db: AsyncSession, asset: Asset, data: AssetUpdate) -> Asset:
-    for key, value in data.model_dump(exclude_unset=True).items():
+    if data.aliases is not None:
+        if asset.type != "character":
+            raise HTTPException(422, "仅人物资产支持绑定别名")
+        await db.scalar(select(NovelSeries.id).where(NovelSeries.id == asset.project_id).with_for_update())
+        locked = await db.scalar(select(Asset).where(Asset.id == asset.id).with_for_update()
+                                 .execution_options(populate_existing=True))
+        if not locked:
+            raise HTTPException(404, "人物已删除或合并，请刷新")
+    for key, value in data.model_dump(exclude_unset=True, exclude={"aliases"}).items():
         setattr(asset, key, value)
+    if data.aliases is not None:
+        from app.services.novel_understanding import canonical_name
+
+        aliases = {canonical_name(a): a.strip() for a in data.aliases if a.strip()}
+        aliases.pop(canonical_name(asset.name), None)
+        existing = {canonical_name(a) for a in (asset.tags or {}).get("aliases", []) if isinstance(a, str)}
+        added = aliases.keys() - existing
+        if added:
+            other_names = await db.scalars(select(Asset.name).where(
+                Asset.project_id == asset.project_id, Asset.type == "character", Asset.id != asset.id
+            ))
+            if any(canonical_name(n) in added for n in other_names):
+                raise HTTPException(409, "这个名字已有独立人物档案。如已确认是同一人，请在创作资产库合并档案。")
+        asset.tags = {**(asset.tags or {}), "aliases": list(aliases.values())}
     await db.commit()
     refreshed = await get_asset(db, asset.id)
     return refreshed or asset
@@ -267,10 +291,23 @@ async def merge_assets(db: AsyncSession, project_id: str, data: AssetMergeReques
         result = await db.execute(select(Asset).where(Asset.id == sid, Asset.project_id == project_id).limit(1))
         asset = result.scalar_one_or_none()
         if not asset:
-            from fastapi import HTTPException
-
             raise HTTPException(status_code=404, detail=f"Asset {sid} not found")
         source_assets.append(asset)
+
+    if any(asset.type == "character" for asset in source_assets) and await db.get(NovelSeries, project_id):
+        from app.services.novel_identity import merge_novel_characters
+        from app.services.novel_understanding import canonical_name
+
+        if len({asset.id for asset in source_assets}) < 2:
+            raise HTTPException(422, "请选择至少两个不同人物资产")
+        name = canonical_name(data.target_name)
+        target = next((asset for asset in source_assets if canonical_name(asset.name) == name), source_assets[0])
+        merged = await merge_novel_characters(
+            db, project_id, target.id, data.source_asset_ids,
+            target_name=data.target_name, target_description=data.target_description,
+        )
+        await db.commit()
+        return await get_asset(db, merged.id) or merged
 
     merged_description = data.target_description
     if not merged_description:

@@ -1,3 +1,4 @@
+import { projectTypeLabel, projectWorkspace } from '@/utils/project'
 import { Outlet, useNavigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Select } from '@douyinfe/semi-ui'
@@ -53,7 +54,9 @@ export default function AppLayout() {
     const { theme, toggleTheme, sidebarCollapsed, toggleSidebar } = useAppStore()
 
     const activeProjectId = params.projectId || params.id || null
-    const currentView = searchParams.get('view') || 'episodes'
+    const rawView = searchParams.get('view') || 'episodes'
+    const currentView = rawView === 'world' ? 'story' : rawView
+    const mode = searchParams.get('mode')
     const isEditorRoute = location.pathname.endsWith('/generate')
     const isEpisodeRoute = Boolean(params.episodeId) && !isEditorRoute
     const isNovelRoute = location.pathname.endsWith('/novel')
@@ -66,7 +69,20 @@ export default function AppLayout() {
     })
 
     const projects = projectsData?.items || []
-    const activeProject = projects.find((p) => p.id === activeProjectId) || null
+    const { data: projectDetail } = useQuery({
+        queryKey: ['project', activeProjectId],
+        queryFn: () => projectService.get(activeProjectId!),
+        enabled: Boolean(activeProjectId && (currentView === 'pits' || currentView === 'story')),
+    })
+    const activeProject = projectDetail || projects.find((p) => p.id === activeProjectId) || null
+    const isNovelProject = activeProject?.workspace_kind === 'novel'
+    const isNovelSourceMemory = (currentView === 'pits' || currentView === 'story') && (
+        (isNovelProject && mode !== 'continuation') || (activeProject?.workspace_kind === 'mixed' && mode === 'source')
+    )
+    const viewLabels = isNovelProject
+        ? { ...VIEW_LABELS, pits: '原著伏笔', story: '原著事实与设定' }
+        : VIEW_LABELS
+    const memoryLabel = currentView === 'pits' ? '原著伏笔' : '原著事实与设定'
 
     const breadcrumbLeaf = isEditorRoute
         ? '漫画编辑器'
@@ -77,7 +93,11 @@ export default function AppLayout() {
             : isNovelRoute
               ? '小说改编'
               : activeProjectId
-              ? VIEW_LABELS[currentView] || '章节目录'
+              ? isNovelSourceMemory
+                ? memoryLabel
+                : mode === 'continuation' && (currentView === 'pits' || currentView === 'story')
+                  ? currentView === 'pits' ? '续作伏笔' : '续作设定与剧情记忆'
+                  : viewLabels[currentView] || '章节目录'
               : location.pathname.startsWith('/models')
                 ? '模型与服务商'
                 : location.pathname.startsWith('/usage')
@@ -92,6 +112,7 @@ export default function AppLayout() {
             !isEpisodeRoute &&
             !isMangaDexRoute &&
             !isNovelRoute &&
+            !isNovelSourceMemory &&
             ['characters', 'pits', 'qa'].includes(currentView))
 
     return (
@@ -137,7 +158,8 @@ export default function AppLayout() {
                                 if (val === '__all__') {
                                     navigate('/projects')
                                 } else {
-                                    navigate(`/projects/${val}?view=episodes`)
+                                    const target = projects.find((p) => p.id === val)
+                                    if (target) navigate(projectWorkspace(target))
                                 }
                             }}
                             style={{ width: 224, maxWidth: '30vw', backgroundColor: 'transparent' }}
@@ -146,7 +168,7 @@ export default function AppLayout() {
                             <Select.Option value="__all__">全部连载作品</Select.Option>
                             {projects.map((p) => (
                                 <Select.Option key={p.id} value={p.id}>
-                                    {p.title}
+                                    {p.title} · {projectTypeLabel(p)}
                                 </Select.Option>
                             ))}
                         </Select>
@@ -302,6 +324,7 @@ export default function AppLayout() {
                                 )}
                                 {PROJECT_VIEW_ITEMS.map((item) => {
                                     const Icon = item.icon
+                                    const label = viewLabels[item.key] || item.label
                                     const active = item.key === 'novel'
                                         ? isNovelRoute
                                         : !isNovelRoute && !isEpisodeRoute && !isEditorRoute && !isMangaDexRoute && currentView === item.key
@@ -309,7 +332,7 @@ export default function AppLayout() {
                                         <button
                                             key={item.key}
                                             type="button"
-                                            title={item.label}
+                                            title={label}
                                             onClick={() => navigate(`/projects/${activeProjectId}${item.key === 'novel' ? '/novel' : `?view=${item.key}`}`)}
                                             className={`w-full h-9 px-2.5 rounded flex items-center gap-2.5 text-[13.5px] border-0 cursor-pointer transition-colors relative hover:bg-[var(--bg-hover)] ${
                                                 sidebarCollapsed ? 'justify-center px-0' : ''
@@ -327,7 +350,7 @@ export default function AppLayout() {
                                                 />
                                             )}
                                             <Icon size={16} />
-                                            {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                                            {!sidebarCollapsed && <span className="truncate">{label}</span>}
                                         </button>
                                     )
                                 })}
@@ -365,13 +388,13 @@ export default function AppLayout() {
                                     <button
                                         key={p.id}
                                         type="button"
-                                        onClick={() => navigate(`/projects/${p.id}?view=episodes`)}
+                                        onClick={() => navigate(projectWorkspace(p))}
                                         className="w-full h-8 px-2.5 rounded flex items-center justify-between gap-2 text-[13px] border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                                         style={{ color: 'var(--text-secondary)' }}
                                     >
                                         <span className="truncate">{p.title}</span>
                                         <span className="text-xs font-mono shrink-0" style={{ color: 'var(--text-muted)' }}>
-                                            {p.episode_count ?? 0}话
+                                            {projectTypeLabel(p)}
                                         </span>
                                     </button>
                                 ))}

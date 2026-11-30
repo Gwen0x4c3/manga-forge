@@ -2,12 +2,15 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import unicodedata
+from collections import deque
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +19,8 @@ from app.core.telemetry import usage_context
 from app.models.asset import Asset
 from app.models.novel import NovelChapter, NovelFinding, NovelParagraph, NovelSeries, NovelVolume, novel_id
 from app.schemas.novel import ChapterExtraction, SourceQuote
+from app.services.novel_asset_details import character_aliases
+from app.services.novel_identity import merge_novel_characters
 from app.services.novel_illustrations import recognize_pending
 from app.services.novel_source import get_chapter, get_paragraphs
 from app.services.understanding_service import _glm_no_thinking_kwargs
@@ -31,15 +36,22 @@ READ_CHAPTER = """你为漫画改编整理小说原文。正文与已知资料�
 返回一个 JSON 对象，字段为 summary（本段剧情），scenes（按原文顺序），findings（可为空）。
 scenes 中每项含 title、summary、evidence，记录关键动作、对话、场景转换与事件。
 按剧情变化归并相邻段落，只保留对改编有用的情节和发现，每条取一至三段简短确切的引文。
-实际行动或说话的具名人物须各有一条 character 档案，即使原文未提供外观描述，证据应包含其名字。
-人名优先采用原文写法；已经出现过的人物应沿用系列资料的规范名字。
+实际行动或说话的具名人物须各有一条 character 档案。路人、仅提及的人以及后记中的作者和编辑不建角色档案。
+按原著确认的人物全名建档。简称、旧姓和明确的化名写入 aliases，附上能核验身份的原句。
+若原文揭示了 series_memory 或 earlier_in_chapter 中某个旧称（包括尚未具名的角色）的身份，
+把对应档案的精确旧名列入 previous_names，并用一至三条证据支持新名和旧称所指为同一人。
+相似姓名、双胞胎、亲属或另一视角的同一称谓不能推断成同一人。普通关系称呼须带明所指，例如「主人公的女友」。
+人物 description 更新此前已经证实的身份和外观，保留仍然成立的识别特征。
 findings 中每项含 kind、name、description、evidence，可含 stage、lock_design。
-kind 取 character（人物）、location（地点）、item（道具）、fact（世界观或剧情事实）或
-foreshadow（伏笔）。伏笔用跨章稳定的名字，stage 取 planted、echoed 或 resolved。
+kind 取 character（人物）、location（地点）、item（道具）、fact（跨场景需保持的时代、环境或世界规则）或
+foreshadow（需要在画面中保留、原文有明确依据的跨场景线索）。日常谈话、当下动作和一次性事件放进 scenes。
+fact 和 foreshadow 都可以为零，无需凑数。不要推测未来发展或为续写埋线。
+确有伏笔时用稳定的名字，stage 取 planted、echoed 或 resolved，回收只以当前原文为准。
 当前原文未明确揭示的内容不要写作已知事实。重复出现的设定使用已有的规范名称。
 人物、地点、道具只有在需要跨格保持辨识，或独特细节影响剧情时才标 lock_design=true。
-evidence 为非空数组，每项含 paragraph_number 与 quote。quote 必须逐字复制对应编号文本中唯一出现的
-原句或连续片段，不得改动标点、空格、换行或省略中间内容。每条场景、事实、资产、伏笔均须带证据。"""
+每个段落含编号和按顺序排列的 sentences，句子编号从 1 开始。evidence 为非空数组，每项只写
+{"paragraph_number": 段落编号, "sentence_number": 该段中支持此结论的句子编号}。
+程序将从原文提取该句。不要翻译引文或返回省略号。每条场景、事实、资产、伏笔均须有出处。"""
 
 
 class InvalidEvidenceError(ValueError):
@@ -69,6 +81,16 @@ def source_blocks(paragraphs: list[NovelParagraph]) -> Iterator[list[SourceFragm
         yield block
 
 
+def sentence_spans(text: str) -> list[tuple[int, str]]:
+    spans = []
+    for match in re.finditer(r"""[^。！？!?\n]+[。！？!?]*[」』”’"]*|[。！？!?]+""", text):
+        for start in range(match.start(), match.end(), 400):
+            part = text[start:min(start + 400, match.end())]
+            if part.strip():
+                spans.append((start, part))
+    return spans
+
+
 def evidence_for(
     volume: NovelVolume,
     chapter: NovelChapter,
@@ -79,13 +101,22 @@ def evidence_for(
     results = {}
     for quote in quotes:
         fragment = by_number.get(quote.paragraph_number)
-        if fragment is None or not quote.quote.strip():
-            raise InvalidEvidenceError(f"段落 {quote.paragraph_number} 的引文没有有效来源")
-        local_start = fragment.text.find(quote.quote)
-        if local_start < 0 or fragment.text.find(quote.quote, local_start + 1) >= 0:
-            raise InvalidEvidenceError(f"段落 {quote.paragraph_number} 的引文缺失或匹配多处")
+        if fragment is None:
+            raise InvalidEvidenceError(f"段落 {quote.paragraph_number} 没有来源")
+        if quote.sentence_number is not None:
+            spans = sentence_spans(fragment.text)
+            if quote.sentence_number > len(spans):
+                raise InvalidEvidenceError(f"段落 {quote.paragraph_number} 没有第 {quote.sentence_number} 句")
+            local_start, excerpt = spans[quote.sentence_number - 1]
+            if quote.quote is not None and quote.quote != excerpt:
+                raise InvalidEvidenceError("句子编号与引文不匹配")
+        else:
+            excerpt = quote.quote or ""
+            local_start = fragment.text.find(excerpt)
+            if not excerpt.strip() or local_start < 0 or fragment.text.find(excerpt, local_start + 1) >= 0:
+                raise InvalidEvidenceError(f"段落 {quote.paragraph_number} 的引文缺失或匹配多处")
         start = fragment.offset + local_start
-        end = start + len(quote.quote)
+        end = start + len(excerpt)
         results[(fragment.paragraph.number, start, end)] = {
             "volume_id": volume.id,
             "volume_number": volume.number,
@@ -95,7 +126,7 @@ def evidence_for(
             "paragraph_number": fragment.paragraph.number,
             "start_offset": start,
             "end_offset": end,
-            "quote": quote.quote,
+            "quote": excerpt,
         }
     return [results[key] for key in sorted(results)]
 
@@ -154,12 +185,13 @@ def validate_block(
 
 
 def _prior_findings(
-    findings: list[NovelFinding], volume: NovelVolume, chapter: NovelChapter, text: str
+    findings: list[NovelFinding], volume: NovelVolume, chapter: NovelChapter, text: str, aliases: dict
 ) -> list[dict]:
     normalized_text = canonical_name(text)
 
     def rank(item: dict) -> tuple:
-        return (canonical_name(item["name"]) in normalized_text, item["source_order"])
+        mentioned = any(canonical_name(name) in normalized_text for name in [item["name"], *item.get("aliases", [])])
+        return (mentioned, item["kind"] == "character", item["source_order"])
 
     context = []
     for item in findings:
@@ -171,6 +203,7 @@ def _prior_findings(
             latest = max(prior_evidence, key=evidence_order)
             context.append({
                 "kind": item.kind, "name": item.name, "description": latest["description"][:280],
+                **({"aliases": aliases.get(item.asset_id, [])} if item.kind == "character" else {}),
                 "stage": latest.get("stage"), "source_order": evidence_order(latest),
             })
     context.sort(key=rank, reverse=True)
@@ -183,15 +216,21 @@ async def extract_chapter(
     paragraphs: list[NovelParagraph],
     findings: list[NovelFinding],
     renew: Callable[[], Awaitable[None]],
+    aliases: dict,
 ) -> dict:
     cfg = get_active_llm_config("main_llm")
     summary = []
     all_scenes = []
     all_findings = []
     async with get_raw_openai_client(role="main_llm") as client:
-        for fragments in source_blocks(paragraphs):
-            source = [{"paragraph_number": piece.paragraph.number, "text": piece.text} for piece in fragments]
-            nearby = _prior_findings(findings, volume, chapter, "\n".join(piece.text for piece in fragments))
+        pending = deque(source_blocks(paragraphs))
+        while pending:
+            fragments = pending.popleft()
+            source = [
+                {"paragraph_number": piece.paragraph.number, "sentences": [s for _, s in sentence_spans(piece.text)]}
+                for piece in fragments
+            ]
+            nearby = _prior_findings(findings, volume, chapter, "\n".join(piece.text for piece in fragments), aliases)
             earlier_in_chapter = []
             seen = set()
             for entry in reversed(all_findings):
@@ -202,6 +241,7 @@ async def extract_chapter(
                 earlier_in_chapter.append({
                     "kind": entry["kind"], "name": entry["name"], "description": entry["description"][:280],
                     "stage": entry["stage"],
+                    **({"aliases": entry["aliases"]} if entry["kind"] == "character" else {}),
                 })
                 if len(earlier_in_chapter) == 20:
                     break
@@ -233,13 +273,20 @@ async def extract_chapter(
                     payload = ChapterExtraction.model_validate_json(raw)
                     scenes, extracted = validate_block(payload, volume, chapter, fragments)
                 except (ValueError, IndexError) as exc:
+                    reason = str(exc) if isinstance(exc, InvalidEvidenceError) else "输出结构无效"
+                    if isinstance(exc, ValidationError):
+                        first = exc.errors(include_input=False)[0]
+                        reason = f"{first['loc']}: {first['msg']}"
                     if attempt:
-                        raise InvalidEvidenceError("模型未生成可核验的场景和原文引文，请重试") from exc
+                        if len(fragments) > 1:
+                            mid = len(fragments) // 2
+                            pending.extendleft([fragments[mid:], fragments[:mid]])
+                            break
+                        raise InvalidEvidenceError(f"模型未生成可核验的场景和原文引文：{reason}") from exc
                     correction = (
-                        "\n上次输出未通过核验。仅返回正确的 JSON。每条引文必须在对应的原文段落中恰好出现一次。"
+                        "\n上次输出未通过核验。仅返回正确的 JSON，每条证据须选择原文中实际存在的段落和句子编号。"
+                        f" 核验问题：{reason}"
                     )
-                    if isinstance(exc, InvalidEvidenceError):
-                        correction += f" 核验问题：{exc}"
                     continue
                 summary.append(payload.summary)
                 all_scenes.extend(sorted(scenes, key=lambda scene: evidence_order(scene["evidence"][0])))
@@ -255,19 +302,159 @@ async def extract_chapter(
     }
 
 
+_PROVISIONAL_SUFFIX = re.compile(r"\s*\((?:名字未揭示|姓名未明|未具名|未透露姓名|unnamed)\)$")
+
+
+def _source_label(name: str) -> str:
+    # An editorial qualifier on a provisional record is absent from the source prose.
+    name = _PROVISIONAL_SUFFIX.sub("", canonical_name(name))
+    return name.replace("女朋友", "女友").replace("男朋友", "男友")
+
+
+def _generic_role(name: str) -> bool:
+    return _source_label(name) in {
+        "女友", "男友", "父亲", "母亲", "爸爸", "妈妈", "妹妹", "哥哥", "姐姐", "老师", "同学",
+        "girlfriend", "boyfriend", "mother", "father", "sister", "brother", "teacher",
+    }
+
+
+def _name_in_evidence(name: str, quotes: str) -> bool:
+    name = _source_label(name)
+    if not name:
+        return False
+    if re.fullmatch(r"[a-z0-9 .'’-]+", name):
+        return bool(re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", quotes))
+    return name in quotes
+
+
+def _supports_previous_name(previous, name, aliases, evidence):
+    old = _source_label(previous)
+    for point in evidence:
+        quote = _source_label(point["quote"])
+        if not _name_in_evidence(previous, quote):
+            continue
+        for current in (name, *aliases):
+            label = _source_label(current)
+            if label == old or not _name_in_evidence(current, quote):
+                continue
+            if len(old) >= 2 and (label.endswith(old) or old.endswith(label)) and "的" not in label + old:
+                return True
+            # Direct apposition or an explicit naming statement; co-occurrence in dialogue is insufficient.
+            # Accept naming predicates between the two names, not elsewhere in the same sentence.
+            joiner = (r"(?:\s*[，,:：─—]+\s*|\s*(?:就是|正是|是|名叫|名为|的名字是|改名为|本名是|原名为|"
+                      r"化名为|又名|又叫|现在已经是|also known as|used to be called)\s*)")
+            if any(re.search(re.escape(a) + joiner + r"[「『]?" + re.escape(b), quote)
+                   for a, b in ((old, label), (label, old))):
+                return True
+    return False
+
+
+async def reconcile_character_entries(db, series_id, characters, entries):
+    def matches(name):
+        key = canonical_name(name)
+        direct = [a for a in characters.values() if canonical_name(a.name) == key]
+        return direct or [
+            a for a in characters.values()
+            if any(canonical_name(alias) == key for alias in character_aliases(a.tags))
+        ]
+
+    resolved = []
+    for entry in entries:
+        if entry["kind"] != "character":
+            continue
+        name = entry["name"].strip()
+        quotes = _source_label("\n".join(point["quote"] for point in entry["evidence"]))
+        aliases = [a.strip() for a in entry.get("aliases", [])
+                   if a.strip() and not _generic_role(a) and _name_in_evidence(a, quotes)]
+        existing = matches(name)
+        # A bare role can refer to a different speaker's relative. Require a confirmed identity in that case.
+        generic_alias = _generic_role(name) and any(
+            _source_label(alias) == _source_label(name)
+            for a in characters.values() for alias in character_aliases(a.tags)
+        ) and all(canonical_name(a.name) != canonical_name(name) for a in existing)
+        target = existing[0] if len(existing) == 1 and not generic_alias else None
+        confirmed = {}
+        # A model-proposed consolidation must name an existing record and cite both designations.
+        # A shared surname or role is never sufficient to look up and merge two similar names.
+        if _name_in_evidence(name, quotes) or aliases:
+            # A unique provisional record can also be resolved by a direct first-person introduction.
+            provisional = [
+                a for a in characters.values() if _PROVISIONAL_SUFFIX.search(canonical_name(a.name))
+                and any("我的" + _source_label(a.name) in _source_label(point["quote"])
+                        and _supports_previous_name(a.name, name, [], [point]) for point in entry["evidence"])
+            ]
+            if len(provisional) == 1:
+                confirmed[provisional[0].id] = provisional[0]
+            for old in entry.get("previous_names", []):
+                candidates = matches(old)
+                if len(candidates) == 1 and _supports_previous_name(old, name, aliases, entry["evidence"]):
+                    confirmed[candidates[0].id] = candidates[0]
+            for alias in aliases:
+                # A full name explicitly linked to a former given-name record.
+                # Never infer identity just because two catalog names share a suffix.
+                candidates = matches(alias)
+                if (len(candidates) == 1 and canonical_name(alias) == canonical_name(candidates[0].name)
+                        and len(alias) >= 2 and canonical_name(name).endswith(canonical_name(alias))):
+                    confirmed[candidates[0].id] = candidates[0]
+        if not target and confirmed:
+            target = next(iter(confirmed.values()))
+        if not target and (len(existing) > 1 or generic_alias):
+            entry.update(identity_unresolved=True, asset_id=None)
+            continue
+        if target:
+            old_ids = [aid for aid in confirmed if aid != target.id]
+            # When called by a known nickname, retain the catalog's canonical name.
+            shorter = canonical_name(target.name).endswith(canonical_name(name))
+            new_name = name if not existing and confirmed and not shorter else target.name
+            if shorter and name != new_name and _name_in_evidence(name, quotes):
+                aliases.append(name)
+            if old_ids or new_name != target.name:
+                target = await merge_novel_characters(
+                    db, series_id, target.id, old_ids, target_name=new_name,
+                    target_description=entry["description"] if new_name != target.name else target.description,
+                )
+                for aid in old_ids:
+                    characters.pop(aid)
+                for prior in resolved:
+                    if prior["asset_id"] in {target.id, *old_ids}:
+                        prior.update(asset_id=target.id, name=target.name)
+        else:
+            target = Asset(id=novel_id(), project_id=series_id, type="character", name=name,
+                           description=entry["description"])
+            db.add(target)
+            characters[target.id] = target
+        tags = target.tags or {}
+        bound = character_aliases(tags)
+        keys = {canonical_name(a) for a in [target.name, *bound] if isinstance(a, str)}
+        for alias in aliases:
+            key = canonical_name(alias)
+            if key not in keys and all(a.id == target.id for a in matches(alias)):
+                bound.append(alias)
+                keys.add(key)
+        if bound != (tags.get("aliases") or []):
+            target.tags = {**tags, "aliases": bound}
+        entry.update(asset_id=target.id, name=target.name)
+        resolved.append(entry)
+
+
 async def save_findings(db: AsyncSession, series_id: str, analysis: dict) -> None:
     # Serializes series-memory updates while allowing model requests for separate chapters to run concurrently.
     await db.scalar(select(NovelSeries.id).where(NovelSeries.id == series_id).with_for_update())
-    known = (await db.scalars(select(NovelFinding).where(NovelFinding.series_id == series_id))).all()
-    findings = {(item.kind, item.name_key): item for item in known}
     assets: dict[tuple[str, str], Asset] = {}
     entries = analysis["findings"]
     if any(entry["kind"] in ASSET_KINDS for entry in entries):
         project_assets = (await db.scalars(select(Asset).where(
             Asset.project_id == series_id, Asset.type.in_(ASSET_KINDS),
         ).order_by(Asset.created_at.desc(), Asset.id))).all()
-        assets = {finding_key(asset.type, asset.name): asset for asset in project_assets if canonical_name(asset.name)}
+        characters = {a.id: a for a in project_assets if a.type == "character"}
+        await reconcile_character_entries(db, series_id, characters, entries)
+        assets = {finding_key(a.type, a.name): a for a in project_assets if a.type != "character" and a.name.strip()}
+        assets.update({finding_key("character", a.name): a for a in characters.values()})
+    known = (await db.scalars(select(NovelFinding).where(NovelFinding.series_id == series_id))).all()
+    findings = {(item.kind, item.name_key): item for item in known}
     for entry in sorted(entries, key=lambda item: evidence_order(item["evidence"][0])):
+        if entry.get("identity_unresolved"):
+            continue
         kind, key = finding_key(entry["kind"], entry["name"])
         item = findings.get((kind, key))
         if item is None:
@@ -283,7 +470,8 @@ async def save_findings(db: AsyncSession, series_id: str, analysis: dict) -> Non
             db.add(item)
             findings[kind, key] = item
         item.evidence = join_evidence(item.evidence, entry["evidence"])
-        item.description = item.evidence[0]["description"]
+        old_description = item.description
+        item.description = item.evidence[-1 if kind == "character" else 0]["description"]
         item.lock_design = item.lock_design or entry["lock_design"]
         if kind in ASSET_KINDS and item.asset_id is None:
             asset = assets.get((kind, key))
@@ -300,6 +488,24 @@ async def save_findings(db: AsyncSession, series_id: str, analysis: dict) -> Non
             item.asset_id = asset.id
         entry["name"] = item.name
         entry["asset_id"] = item.asset_id
+        if kind == "character" and (asset := assets.get((kind, key))) and asset.description == old_description:
+            asset.description = item.description
+
+    # A character may be found in several model windows before the chapter is committed.
+    combined = {}
+    analysis["findings"] = []
+    for entry in entries:
+        aid = entry.get("asset_id")
+        if entry["kind"] != "character" or not aid or aid not in combined:
+            analysis["findings"].append(entry)
+            if entry["kind"] == "character" and aid:
+                combined[aid] = entry
+            continue
+        first = combined[aid]
+        first["evidence"] = join_evidence(first["evidence"], entry["evidence"])
+        first["paragraph_numbers"] = sorted(set(first["paragraph_numbers"] + entry["paragraph_numbers"]))
+        first["lock_design"] |= entry["lock_design"]
+        first["description"] = entry["description"]
 
 
 def _now() -> datetime:
@@ -314,6 +520,8 @@ async def understand_chapter(db: AsyncSession, chapter_id: str) -> NovelChapter:
 
 async def _understand_text(db: AsyncSession, chapter_id: str) -> NovelChapter:
     chapter = await get_chapter(db, chapter_id)
+    if chapter.analysis_status == "not_applicable":
+        raise HTTPException(422, "插图集可逐图识别角色，无需理解正文")
     if chapter.analysis_status == "completed":
         return chapter
     ensure_llm_configured("main_llm")
@@ -358,11 +566,15 @@ async def _understand_text(db: AsyncSession, chapter_id: str) -> NovelChapter:
         findings = list((await db.scalars(
             select(NovelFinding).where(NovelFinding.series_id == volume.series_id)
         )).all())
+        aliases = {aid: character_aliases(tags) for aid, tags in await db.execute(
+            select(Asset.id, Asset.tags).where(Asset.project_id == volume.series_id, Asset.type == "character")
+        )}
         await db.commit()
 
-        analysis = await extract_chapter(volume, chapter, paragraphs, findings, renew)
+        analysis = await extract_chapter(volume, chapter, paragraphs, findings, renew, aliases)
 
         # Fence stale attempts before committing any reusable facts or assets.
+        await db.scalar(select(NovelSeries.id).where(NovelSeries.id == volume.series_id).with_for_update())
         adopted = await db.execute(active_run().values(analysis_lease_until=_now() + LEASE))
         if not adopted.rowcount:
             raise HTTPException(409, "章节理解已由另一次请求接管")

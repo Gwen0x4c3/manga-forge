@@ -12,7 +12,7 @@ export interface NovelChapter {
     volume_id: string
     number: number
     title: string
-    analysis_status: 'pending' | 'running' | 'completed' | 'failed'
+    analysis_status: 'pending' | 'running' | 'completed' | 'failed' | 'not_applicable'
     analysis?: {
         summary: string
         scenes: { title: string; summary: string; paragraph_numbers: number[] }[]
@@ -87,7 +87,7 @@ export interface NovelVisualProfile {
     era: string
     region: string
     color_mode: 'monochrome' | 'limited' | 'color'
-    image_backend: '' | 'codex_imagegen'
+    image_backend: '' | 'codex_imagegen' | 'antigravity'
     output_language: string
     style_preset: 'manga_ink' | 'anime_cel' | 'anime_key_visual' | 'custom'
     style: string
@@ -118,6 +118,7 @@ export interface NovelPlanEpisode {
     synopsis: string
     sources: NovelSourceRange[]
     episode_id: string | null
+    page_count?: number
 }
 
 export interface NovelPlanAsset {
@@ -132,6 +133,7 @@ export interface NovelPlan {
     id: string
     episodes: NovelPlanEpisode[]
     pages_per_episode: number
+    planning_mode?: 'auto'
     assets: NovelPlanAsset[]
     visual_profile?: NovelVisualProfile
 }
@@ -180,7 +182,7 @@ export interface NovelAssetSuggestion {
     description: string
     visual_tags: string[]
     issues: ('missing_reference' | 'weak_reference' | 'missing_visual_details')[]
-    reference_status: 'missing' | 'generated' | 'user_primary' | 'book_illustration' | 'available' | 'selected' | 'pending_design'
+    reference_status: 'missing' | 'generated' | 'original_design' | 'user_primary' | 'book_illustration' | 'available' | 'selected' | 'pending_design'
     panel_ids: string[]
     source_refs: NovelSourceRange[]
     reference_image_id: string | null
@@ -201,9 +203,13 @@ export const novelService = {
     create: (projectId: string) => api.post<Pick<NovelSeries, 'id' | 'title'>>(base, { project_id: projectId }),
     get: (projectId: string) => api.get<NovelSeries>(`${base}/${projectId}`),
     upload: (projectId: string, body: FormData) => api.post<NovelVolume>(`${base}/${projectId}/volumes`, body),
+    importChapter: (projectId: string, volume: number, number: number, body: FormData) =>
+        api.put<NovelChapter>(`${base}/${projectId}/volumes/${volume}/chapters/${number}`, body),
     chapter: (chapterId: string) => api.get<NovelChapter & { paragraphs: NovelParagraph[]; illustrations?: NovelIllustration[] }>(`/novels/chapters/${chapterId}`),
     chapterAssetReadiness: (chapterId: string) =>
         api.get<NovelAssetReadiness>(`/novels/chapters/${chapterId}/asset-readiness`),
+    plannedEpisodeAssetReadiness: (projectId: string, planId: string, index: number) =>
+        api.get<NovelAssetReadiness>(`${base}/${projectId}/plans/${planId}/episodes/${index}/asset-readiness`),
     storyboardAssetReadiness: (episodeId: string, storyboard: Storyboard) =>
         api.post<NovelAssetReadiness>(`/novels/episodes/${episodeId}/asset-readiness`, { storyboard }),
     saveAssetVisualDetails: (projectId: string, assetId: string, details: { description?: string; visual_tags?: string[] }) =>
@@ -231,7 +237,7 @@ export const novelService = {
     analyzeStyle: (projectId: string, referenceIds: string[]) =>
         api.post<NovelStyleAnalysis>(`${base}/${projectId}/style-analysis`, { reference_ids: referenceIds }, modelTimeout),
     plans: (projectId: string) => api.get<NovelPlan[]>(`${base}/${projectId}/plans`),
-    plan: (projectId: string, body: { chapter_ids: string[]; episode_count: number; pages_per_episode: number }) =>
+    plan: (projectId: string, body: { chapter_ids: string[]; episode_count?: number; pages_per_episode?: number }) =>
         api.post<NovelPlan>(`${base}/${projectId}/plans`, body, modelTimeout),
     savePlan: (projectId: string, plan: NovelPlan) =>
         api.put<NovelPlan>(`${base}/${projectId}/plans/${plan.id}`, {

@@ -164,7 +164,7 @@ export default function Illustrations({ projectId, chapterId, count, items, onJu
             </div>
             {items.length > 0 && !characters.isLoading && (characters.data || []).length === 0 && (
                 <p className="m-0 text-xs text-[var(--text-secondary)]">
-                    理解本章后可匹配人物。也可在 <Link to={`/projects/${projectId}?view=assets`} className="text-[var(--accent)]">创作资产库</Link> 添加人物。
+                    {count > 0 ? '理解本章后可匹配人物。' : '理解本卷的正文章节后可匹配人物。'}也可在 <Link to={`/projects/${projectId}?view=assets`} className="text-[var(--accent)]">创作资产库</Link> 添加人物。
                 </p>
             )}
             {items.length > 0 && (

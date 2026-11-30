@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.storyboard import Panel
 
@@ -9,8 +9,27 @@ OutputLanguage = Annotated[str, Field(min_length=2, max_length=35, pattern=r"^[A
 StylePreset = Literal["manga_ink", "anime_cel", "anime_key_visual", "custom"]
 
 
+class OriginalCharacterDesign(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    framing: Literal["half_body", "full_body"]
+    reason: str = Field(min_length=1, max_length=400, description="查找结果及需要固定形象的原因")
+    design_notes: str = Field("", max_length=1200, description="本次改编原创的辨识特征")
+
+
+class CharacterDesignResult(BaseModel):
+    asset_id: str
+    status: Literal["created", "reused"]
+    image_id: str
+    image_url: str
+    source: str
+    framing: Literal["half_body", "full_body"] | None
+    source_url: str | None
+    source_note: str | None
+
+
 class VisualProfile(BaseModel):
-    image_backend: Literal["", "codex_imagegen"] = ""
+    image_backend: Literal["", "codex_imagegen", "antigravity"] = ""
     output_language: OutputLanguage = "zh-CN"
     world: str = Field("", max_length=500)
     era: str = Field("", max_length=500)
@@ -41,8 +60,14 @@ class VisualProfile(BaseModel):
 
 class PlanRequest(BaseModel):
     chapter_ids: list[str] = Field(min_length=1, max_length=250)
-    episode_count: int = Field(ge=1, le=100)
-    pages_per_episode: int = Field(ge=1, le=24)
+    episode_count: int | None = Field(default=None, ge=1, le=100)
+    pages_per_episode: int | None = Field(default=None, ge=1, le=50)
+
+    @model_validator(mode="after")
+    def manual_targets(self):
+        if (self.episode_count is None) != (self.pages_per_episode is None):
+            raise ValueError("手动分话需同时指定漫画话数和每话页数")
+        return self
 
 
 class SourceRange(BaseModel):

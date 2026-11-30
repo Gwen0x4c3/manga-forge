@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +17,7 @@ class AssetUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=255)
     description: str | None = None
     tags: dict | None = None
+    aliases: list[Annotated[str, Field(min_length=1, max_length=255)]] | None = Field(default=None, max_length=64)
     prompt_snippets: dict | None = None
 
 

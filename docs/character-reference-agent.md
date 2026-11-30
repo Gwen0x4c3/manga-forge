@@ -59,3 +59,17 @@ curl --fail-with-body -sS -X POST \
 ```
 
 对于已确认的图片，也可以在上传时追加 `-F 'set_primary=true'`，一步完成上传和切换主图。重复上传会增加一条图片记录；若只需切换回已有图片，直接使用其现有 ID。
+
+## 没有可用形象的角色
+
+例如，同一位无名店员在多页接待主角，读者需要认出他。Agent 查过书内插图和可用外部资料后，可以请求作品配置的作图服务画一张原创参考。普通背景顾客可留给画格临场绘制。交付时分别列出已经找到的参考、已原创定稿的角色、临场绘制的路人，以及仍待处理的素材。
+
+```sh
+curl --fail-with-body -sS -X POST -H 'Content-Type: application/json' \
+  -d '{"framing":"half_body","reason":"卷内插图及作者角色页未找到店员形象，第2、7页需认出同一人","design_notes":"窄方框眼镜，墨绿围裙"}' \
+  "$MANGAFORGE_URL/api/v1/novels/series/$PROJECT_ID/assets/$ASSET_ID/original-design"
+```
+
+对话角色通常用 `half_body`。依靠体态、全套服装或装备辨认的角色用 `full_body`。`reason` 记录查找结果和定稿理由，`design_notes` 可选，只写改编提出的造型。接口使用作品画风，与漫画绘制共用生图配置，可能消耗额度。
+
+成功后读取 `data.image_url` 查看图片，`data.image_id` 可用于分镜。`data.status` 标记新建（`created`）或复用（`reused`），`data.source` 标记实际来源。生成的图在资产图集里标为「改编原创设定」。同一角色已有可用图时会返回原图；连接中断后可先查图集，再用相同参数重试。

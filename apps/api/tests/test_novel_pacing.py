@@ -27,7 +27,7 @@ def test_short_passage_is_not_repeated_to_fill_the_page_budget():
 
 @pytest.mark.asyncio
 async def test_stale_review_cannot_overwrite_a_newer_edit(monkeypatch):
-    db = SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(id="episode")))
+    db = SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(id="episode")), scalar=AsyncMock(return_value=None))
     monkeypatch.setattr(generation.generation_service, "get_latest_storyboard",
                         AsyncMock(return_value=SimpleNamespace(id="new-board")))
     save = AsyncMock()

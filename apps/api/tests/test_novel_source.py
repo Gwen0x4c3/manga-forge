@@ -14,13 +14,6 @@ import httpx
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from fastapi import FastAPI
-from PIL import Image
-from sqlalchemy import create_engine, inspect, select
-from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
-from workers.tasks.novel_source import EarlierChapterBusyError, understand_in_order
-
 from app import database
 from app.database import Base
 from app.dependencies import get_db
@@ -32,6 +25,13 @@ from app.routers import novel_source as source_routes
 from app.routers.novel_source import router
 from app.schemas.novel import SourceQuote
 from app.services import novel_epub, novel_illustrations, novel_source, novel_understanding, storage_service
+from fastapi import FastAPI
+from PIL import Image
+from sqlalchemy import create_engine, inspect, select
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from workers.tasks.novel_source import EarlierChapterBusyError, understand_in_order
 
 
 class AsyncSessionAdapter:
@@ -124,6 +124,54 @@ def interpretation(text, *, name="安兹", stage="planted", description="环上�
             },
         ],
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model_links_reveal", [True, False])
+async def test_rolling_name_reveal_reuses_early_record_and_reads_bound_aliases(
+    novel_app, monkeypatch, model_links_reveal,
+):
+    app, engine = novel_app
+    unnamed = "女友（名字未揭示）"
+    pages = [
+        ("女友向我挥手。", unnamed, [], []),
+        ("她正是我的女朋友，才川晴香。", "才川晴香", ["晴香"], [unnamed] if model_links_reveal else []),
+        ("晴香翻开书。", "晴香", [], []),
+        ("晴香的妹妹时雨走进来。", "时雨", [], ["晴香"]),
+        ("他接到女友的电话。", "女友", [], []),
+    ]
+    replies = []
+    for text, name, aliases, prior in pages:
+        result = interpretation(text, name=name)
+        char = result["findings"][0]
+        char.update(aliases=aliases, previous_names=prior, description=text)
+        result["findings"] = [char]
+        replies.append(result)
+    stub = use_model(monkeypatch, replies)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as api:
+        root = "/api/v1/novels"
+        await api.post(f"{root}/series", json={"project_id": "overlord"})
+        result = await api.post(f"{root}/series/overlord/volumes", json={
+            "text": "\n\n".join(f"# Chapter {i}\n\n{p[0]}" for i, p in enumerate(pages, 1)),
+        })
+        chapters = result.json()["chapters"]
+        assert len(chapters) == 5
+        ids = []
+        for chapter in chapters:
+            got = await api.post(f"{root}/chapters/{chapter['id']}/understand")
+            assert got.status_code == 200, got.text
+            ids.append(got.json()["analysis"]["findings"][0]["asset_id"])
+        assert ids[0] == ids[1] == ids[2] != ids[3]
+        assert ids[4] is None
+        memory = json.loads(stub.requests[2]["messages"][1]["content"])["series_memory"]
+        assert set(memory[0]["aliases"]) == {unnamed, "晴香"}
+        first = (await api.get(f"{root}/chapters/{chapters[0]['id']}")).json()["analysis"]["findings"][0]
+        assert first["name"] == "才川晴香" and first["evidence"][0]["quote"] == pages[0][0]
+        stored = (await api.get(f"{root}/series/overlord")).json()["findings"]
+        assert len(stored) == 2
+        assert len(next(f for f in stored if f["asset_id"] == ids[0])["evidence"]) == 3
+    with Session(engine) as session:
+        assert {a.name for a in session.scalars(select(Asset))} == {"才川晴香", "时雨"}
 
 
 @pytest.mark.asyncio
@@ -241,6 +289,49 @@ async def test_concurrent_understanding_requests_claim_once(novel_app, monkeypat
             response = await first
         assert response.status_code == 200
         assert len(stub.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_invalid_block_is_split_and_checked_without_losing_its_second_paragraph(novel_app, monkeypatch):
+    app, _ = novel_app
+    def scene(number):
+        return {
+            "summary": "小镇",
+            "scenes": [{"title": "街灯", "summary": "街灯", "evidence": [
+                {"paragraph_number": number, "sentence_number": 1},
+            ]}],
+            "findings": [],
+        }
+    stub = use_model(monkeypatch, [scene(9), scene(9), scene(1), scene(2)])
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        prefix = "/api/v1/novels"
+        await client.post(f"{prefix}/series", json={"project_id": "overlord"})
+        volume = await client.post(f"{prefix}/series/overlord/volumes", json={"text": "灯亮了。\n灯熄了。"})
+        chapter_id = volume.json()["chapters"][0]["id"]
+        response = await client.post(f"{prefix}/chapters/{chapter_id}/understand")
+        assert response.status_code == 200
+        found = [s["evidence"][0]["quote"] for s in response.json()["analysis"]["scenes"]]
+        assert found == ["灯亮了。", "灯熄了。"]
+        assert len(stub.requests) == 4
+
+
+def test_numbered_evidence_resolves_the_selected_occurrence():
+    fragment = novel_understanding.SourceFragment(
+        NovelParagraph(id="p", number=4), 10, "「はい。」雨です。「はい。」",
+    )
+    volume, chapter = NovelVolume(id="v", number=1), NovelChapter(id="c", number=2)
+    match, = novel_understanding.evidence_for(
+        volume, chapter, [fragment], [SourceQuote(paragraph_number=4, sentence_number=3)],
+    )
+    assert match["quote"] == "「はい。」"
+    assert match["start_offset"] == 10 + fragment.text.rindex(match["quote"])
+    for invalid in [
+        SourceQuote(paragraph_number=4, sentence_number=4),
+        SourceQuote(paragraph_number=4, sentence_number=3, quote="雨です。"),
+        SourceQuote(paragraph_number=4),
+    ]:
+        with pytest.raises(novel_understanding.InvalidEvidenceError):
+            novel_understanding.evidence_for(volume, chapter, [fragment], [invalid])
 
 
 def test_evidence_keeps_whole_paragraph_offsets_across_model_blocks(monkeypatch):

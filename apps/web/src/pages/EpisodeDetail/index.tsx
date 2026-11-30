@@ -1,3 +1,4 @@
+import EpisodeSourceTag from '@/components/EpisodeSourceTag'
 import { CONTINUE_PAGE_ART, describePageArt, getSourcePageArt } from '@/utils/renderArt'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
@@ -33,7 +34,7 @@ const STATUS_META: Record<string, { label: string; color: TagColor }> = {
     scripted: { label: '已生成分镜', color: 'green' },
     rendered: { label: '已生成原画', color: 'orange' },
     published: { label: '已排版成稿', color: 'purple' },
-    draft: { label: '续画草稿', color: 'grey' },
+    draft: { label: '草稿', color: 'grey' },
     generating: { label: '生成中', color: 'violet' },
 }
 
@@ -296,9 +297,7 @@ export default function EpisodeDetail() {
                             {episode.title ? ` · ${episode.title}` : ''}
                         </h1>
                         <Tag color={statusInfo.color}>{statusInfo.label}</Tag>
-                        <Tag color={['generated', 'novel'].includes(episode.source) ? 'violet' : 'grey'}>
-                            {episode.source === 'generated' ? '续画成稿' : episode.source === 'novel' ? '小说改编' : '原作导入'}
-                        </Tag>
+                        <EpisodeSourceTag source={episode.source} />
                     </div>
                 </div>
 

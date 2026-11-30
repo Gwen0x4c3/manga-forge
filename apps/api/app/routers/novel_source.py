@@ -1,9 +1,11 @@
 import json
 from pathlib import Path
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from celery import Celery
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request
+from fastapi import Path as ApiPath
 from fastapi import UploadFile as FastAPIUploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
@@ -20,6 +22,7 @@ from app.schemas.novel import (
     BulkUnderstandingRequest,
     BulkUnderstandingStatus,
     ChapterResponse,
+    ChapterSummary,
     EpubImport,
     IllustrationAssignment,
     IllustrationResponse,
@@ -121,6 +124,25 @@ async def import_request(request: Request) -> VolumeImport | EpubImport:
 )
 async def import_volume(series_id: str, request: Request, db: AsyncSession = Depends(get_db)):
     return await novel_source.import_volume(db, series_id, await import_request(request))
+
+
+@router.put("/series/{series_id}/volumes/{volume_number}/chapters/{number}", response_model=ChapterSummary)
+async def import_single_chapter(
+    series_id: str,
+    volume_number: Annotated[int, ApiPath(ge=1, le=2_147_483_647)],
+    number: Annotated[int, ApiPath(ge=1, le=2_147_483_647)],
+    title: str = Form(..., min_length=1, max_length=255),
+    volume_title: str | None = Form(None, max_length=255),
+    kind: Literal["text", "illustrations"] = Form("text"),
+    file: FastAPIUploadFile | None = File(None),
+    db: AsyncSession = Depends(get_db),
+):
+    if kind == "text" and (not file or Path(file.filename or "").suffix.lower() not in {".txt", ".md"}):
+        raise HTTPException(422, "请选择单章 TXT 或 Markdown 文件，或粘贴正文")
+    if kind == "illustrations" and file is not None:
+        raise HTTPException(422, "请先建立插图集，再添加插图文件")
+    body = await file.read(novel_source.MAX_SOURCE_BYTES + 1) if file is not None else None
+    return await novel_source.import_single_chapter(db, series_id, volume_number, number, title, volume_title, body)
 
 
 @router.get("/chapters/{chapter_id}", response_model=ChapterResponse)

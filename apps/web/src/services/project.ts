@@ -33,6 +33,8 @@ export interface StoryBible {
 }
 
 export interface Project {
+    has_novel: boolean
+    workspace_kind: 'novel' | 'manga' | 'mixed'
     id: string
     title: string
     description?: string
@@ -50,6 +52,7 @@ export interface Project {
 }
 
 export interface CreateProjectRequest {
+    has_novel?: boolean
     title: string
     description?: string
     language?: string
@@ -164,6 +167,7 @@ export interface AssetCreateRequest {
 
 export interface AssetUpdateRequest {
     name?: string
+    aliases?: string[]
     description?: string
     tags?: Record<string, unknown>
     prompt_snippets?: Record<string, unknown>
@@ -672,7 +676,7 @@ export function storageFileUrl(objectKey?: string | null): string {
 }
 
 export const projectService = {
-    list: (keyword?: string, pagination?: PaginatedParams) =>
+    list: (keyword?: string, pagination?: PaginatedParams & { workspace?: string }) =>
         api.get<{ items: Project[]; total: number }>('/projects', { params: { keyword, ...pagination } }),
     get: (id: string) => api.get<Project>(`/projects/${id}`),
     create: (data: CreateProjectRequest) => api.post<Project>('/projects', data),
@@ -719,7 +723,7 @@ export const branchService = {
 }
 
 export const episodeService = {
-    list: (projectId: string, branchId?: string, pagination?: PaginatedParams) =>
+    list: (projectId: string, branchId?: string, pagination?: PaginatedParams & { source_group?: string }) =>
         api.get<{ items: Episode[]; total: number }>(`/projects/${projectId}/episodes`, {
             params: { branch_id: branchId, ...pagination },
         }),

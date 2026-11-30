@@ -16,10 +16,12 @@ from app.config import settings
 from app.core.llm import ensure_llm_configured, get_active_llm_config
 from app.core.provider_runtime import resolve_role_config
 from app.dependencies import get_db
+from app.models.asset import Asset
 from app.models.branch import Branch
 from app.models.episode import Episode
 from app.models.episode_memory import EpisodeMemory
 from app.models.generation_run import GenerationRun
+from app.models.novel import NovelSeries
 from app.schemas.generation import (
     BatchUnderstandRequest,
     BatchUnderstandResponse,
@@ -41,6 +43,7 @@ from app.schemas.generation import (
     UnderstandResponse,
 )
 from app.services import episode_service, generation_service, render_agent, storage_service
+from app.services.novel_identity import board_asset_ids
 from app.services.novel_render import novel_art_run_active, refresh_render_board
 
 router = APIRouter()
@@ -62,6 +65,11 @@ celery_client.conf.task_routes = {
 
 def _dispatch_task(task_name: str, *args):
     return celery_client.send_task(task_name, args=args)
+
+
+async def _lock_novel_episode_identity(db: AsyncSession, episode_id: str) -> str | None:
+    project_id = select(Episode.project_id).where(Episode.id == episode_id, Episode.source == "novel").scalar_subquery()
+    return await db.scalar(select(NovelSeries.id).where(NovelSeries.id == project_id).with_for_update())
 
 
 def _serialize_run(r: GenerationRun, include_context: bool = False) -> GenerationRunResponse:
@@ -444,6 +452,7 @@ async def update_episode_storyboard(
     request: StoryboardUpdateRequest,
     db: AsyncSession = Depends(get_db),
 ):
+    series_id = await _lock_novel_episode_identity(db, episode_id)
     episode = await db.get(Episode, episode_id, with_for_update=True)
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
@@ -451,6 +460,15 @@ async def update_episode_storyboard(
         latest = await generation_service.get_latest_storyboard(db, episode_id, for_update=True)
         if latest is None or latest.id != request.expected_memory_id:
             raise HTTPException(409, "分镜已有更新，请刷新预览后再编辑")
+    if series_id:
+        try:
+            asset_ids = board_asset_ids(request.storyboard)
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise HTTPException(422, "分镜中的资产引用格式无效") from exc
+        if asset_ids:
+            available = await db.scalars(select(Asset.id).where(Asset.project_id == series_id, Asset.id.in_(asset_ids)))
+            if set(available) != asset_ids:
+                raise HTTPException(409, "分镜资产已有更新，请刷新预览后再编辑")
     memory = await generation_service.save_storyboard(db, episode_id, request.storyboard)
     title = (request.storyboard.get("title") or "").strip()
     if title:
@@ -481,6 +499,7 @@ async def list_episode_runs(episode_id: str, db: AsyncSession = Depends(get_db))
 
 @router.post("/render", response_model=RenderResponse)
 async def trigger_render(request: RenderRequest, db: AsyncSession = Depends(get_db)):
+    await _lock_novel_episode_identity(db, request.episode_id)
     episode = await db.get(Episode, request.episode_id, with_for_update=True)
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
@@ -542,6 +561,7 @@ async def rerender_single_panel(
     db: AsyncSession = Depends(get_db),
 ):
     """Synchronously re-render a single panel and keep previous renders as selectable candidates."""
+    await _lock_novel_episode_identity(db, episode_id)
     episode = await db.get(Episode, episode_id, with_for_update=True)
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
@@ -554,15 +574,20 @@ async def rerender_single_panel(
         storyboard = await refresh_render_board(db, episode.project_id, storyboard)
 
     img_cfg = resolve_role_config("image_gen")
+    params = {"panel_id": panel_id, "single_panel": True, "image_size": request.image_size or "1024x1024"}
+    if episode.source == "novel":
+        params["reference_asset_ids"] = request.reference_asset_ids
+        if storyboard:
+            params["storyboard_snapshot"] = storyboard
     run = await generation_service.create_generation_run(
         db,
         episode_id=episode.id,
         stage="render",
         backend=request.image_backend or img_cfg.provider_key,
         model=request.image_model or img_cfg.model,
-        params={"panel_id": panel_id, "single_panel": True, "image_size": request.image_size or "1024x1024"},
+        params=params,
+        initial_status="running",
     )
-    await generation_service.update_generation_run(db, run.id, "running")
     try:
         gen_image = await render_agent.render_single_panel(
             db=db,
@@ -578,12 +603,12 @@ async def rerender_single_panel(
             image_size=request.image_size or "1024x1024",
         )
         if not gen_image:
-            await generation_service.update_generation_run(db, run.id, "failed", error="Single-panel render failed")
             raise HTTPException(status_code=500, detail="Single-panel render failed")
         await generation_service.update_generation_run(
             db, run.id, "succeeded", commit_message=f"Re-rendered panel {panel_id}"
         )
-    except HTTPException:
+    except HTTPException as exc:
+        await generation_service.update_generation_run(db, run.id, "failed", error=str(exc.detail))
         raise
     except Exception as exc:
         await generation_service.update_generation_run(db, run.id, "failed", error=str(exc))

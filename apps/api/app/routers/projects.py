@@ -11,11 +11,14 @@ router = APIRouter()
 @router.get("", response_model=ProjectListResponse)
 async def list_projects(
     keyword: str | None = None,
+    workspace: str | None = Query(None, pattern="^(manga|novel)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
 ):
-    items, total = await project_service.list_projects(db, keyword=keyword, page=page, page_size=page_size)
+    items, total = await project_service.list_projects(
+        db, keyword=keyword, page=page, page_size=page_size, workspace=workspace
+    )
     return ProjectListResponse(items=[ProjectResponse.model_validate(p) for p in items], total=total)
 
 

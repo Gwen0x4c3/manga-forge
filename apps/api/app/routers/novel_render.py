@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db
@@ -8,12 +9,19 @@ from app.models.asset import Asset
 from app.models.episode import Episode
 from app.models.novel import NovelChapter, NovelSeries, NovelVolume
 from app.models.novel_adaptation import NovelAdaptation
-from app.schemas.novel_adaptation import AssetVisualDetails, PanelRenderEdits, SourceRange, VisualProfile
+from app.schemas.novel_adaptation import (
+    AssetVisualDetails,
+    CharacterDesignResult,
+    OriginalCharacterDesign,
+    PanelRenderEdits,
+    SourceRange,
+    VisualProfile,
+)
 from app.services.generation_service import get_latest_storyboard
 from app.services.novel_adaptation import apply_series_asset_library
 from app.services.novel_asset_details import VISUAL_ASSET_TYPES
 from app.services.novel_asset_readiness import outline_readiness, storyboard_readiness
-from app.services.novel_render import preview_novel_panels
+from app.services.novel_render import curate_original_design, preview_novel_panels
 from app.services.novel_source import get_paragraphs
 
 router = APIRouter()
@@ -103,6 +111,30 @@ async def update_asset_visual_details(
         "description": tags.get("novel_art_direction", asset.description or ""),
         "visual_tags": tags.get("visual_tags", []),
     }
+
+
+@router.post("/series/{project_id}/assets/{asset_id}/original-design", response_model=CharacterDesignResult)
+async def generate_original_character_design(
+    project_id: str, asset_id: str, request: OriginalCharacterDesign, db: AsyncSession = Depends(get_db),
+):
+    series = await db.get(NovelSeries, project_id)
+    if series is None:
+        raise HTTPException(404, "小说作品不存在")
+    try:
+        owner = await db.scalar(select(Asset).where(
+            Asset.id == asset_id, Asset.project_id == project_id, Asset.type == "character",
+        ).with_for_update())
+        if owner is None:
+            raise HTTPException(404, "本小说中找不到该角色")
+        return await curate_original_design(db, owner, series, request)
+    except OperationalError as exc:
+        if exc.orig.args and exc.orig.args[0] in (1205, 1213):
+            raise HTTPException(409, "角色正在更新，请稍后用相同参数重试") from exc
+        raise
+    except (RuntimeError, TimeoutError) as exc:
+        raise HTTPException(502, f"角色设定图生成失败：{exc}") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/chapters/{chapter_id}/asset-readiness")

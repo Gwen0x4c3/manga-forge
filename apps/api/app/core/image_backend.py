@@ -800,7 +800,7 @@ class AntigravityImageBackend(ImageBackend):
                 ref_paths.append(str(rp))
 
             agy_prompt = (
-                "Invoke the `image-generator` subagent to generate a single manga panel using `generate_image` "
+                "Invoke the `image-generator` subagent to generate exactly one image using `generate_image` "
                 f"with `ImageName`: {req_id!r}, `AspectRatio`: {aspect_ratio!r}, "
                 f"`ImagePaths`: {json.dumps(ref_paths)}, and `Prompt`: {full_prompt!r}. "
                 "Reply ONLY with the exact absolute file path of the saved image."

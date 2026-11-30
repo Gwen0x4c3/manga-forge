@@ -1,5 +1,6 @@
 """Render novel pages and panel repairs with their adopted visual references."""
 
+import logging
 from collections import defaultdict
 from dataclasses import dataclass
 from mimetypes import guess_type
@@ -9,6 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
 from app.config import settings
+from app.core.image_backend import get_image_backend
 from app.core.provider_runtime import resolve_role_config
 from app.core.telemetry import usage_context
 from app.models.asset import Asset
@@ -16,12 +18,15 @@ from app.models.asset_image import AssetImage
 from app.models.episode_memory import EpisodeMemory
 from app.models.generation_run import GenerationRun
 from app.models.novel import NovelChapter, NovelVolume
-from app.schemas.novel_adaptation import PanelRenderEdits
+from app.schemas.novel_adaptation import OriginalCharacterDesign, PanelRenderEdits, VisualProfile
 from app.services import generation_service, storage_service
-from app.services.novel_adaptation import fingerprint
+from app.services.novel_adaptation import apply_project_assets, fingerprint
 from app.services.novel_art_direction import art_direction, style_reference_note
 from app.services.novel_asset_details import refresh_visual_details
+from app.services.novel_epub import IllustrationFormatError, read_raster
 from app.services.novel_style import list_style_references, resolve_style_references
+
+logger = logging.getLogger(__name__)
 
 
 async def novel_art_run_active(db, episode_id):
@@ -86,12 +91,15 @@ def is_manual_primary(image):
     return bool(image and (image.meta or {}).get("manual_primary"))
 
 
-def uploaded_reference(images):
+def library_reference(images):
+    original_design = None
     for image in images:
         meta = image.meta or {}
         if meta.get("source") == "user_upload" or ("source" not in meta and meta.get("source_mime_type")):
             return image
-    return None
+        if meta.get("source") == "novel_original_design":
+            original_design = image
+    return original_design
 
 
 async def load_style_images(db, project_id, ids):
@@ -120,6 +128,8 @@ def find_design(images, asset, profile, *, confirmed_pending=False):
                 i for i in images if i.kind == "reference" and (i.meta or {}).get("source") == "novel_illustration"
             ]
             image = nearest_illustration(originals, [])
+        if not image:
+            image = library_reference(images)
     if not image:
         image = next((i for i in images if (i.meta or {}).get("novel_design_key") == key), None)
     if not image and not asset.get("visual_tags"):
@@ -151,52 +161,123 @@ def design_prompt(asset, profile, style_count):
     )
 
 
+async def locked_design_images(db, asset_id):
+    return (
+        await db.scalars(
+            select(AssetImage)
+            .where(AssetImage.asset_id == asset_id, AssetImage.kind.in_(("reference", "turnaround")))
+            .order_by(AssetImage.created_at, AssetImage.id)
+            .with_for_update()
+        )
+    ).all()
+
+
+async def create_design_reference(
+    db, project_id, backend, asset, profile, model, style_images=None, *,
+    original: OriginalCharacterDesign | None = None, provider_name: str | None = None,
+):
+    if style_images is None:
+        style_images = await load_style_images(db, project_id, profile.get("style_reference_ids", []))
+    prompt = design_prompt(asset, profile, len(style_images))
+    size = (1024, 1024)
+    meta = {"novel_design_key": design_key(asset, profile), "description": asset["description"],
+            "style_reference_ids": profile.get("style_reference_ids", [])}
+    if original:
+        framing = ("Show one standing figure from head to toe, including footwear and the complete silhouette."
+                   if original.framing == "full_body" else
+                   "Frame one figure from head to waist. Make the face, hairstyle and upper clothing easy to read.")
+        prompt += f"\nCreate an original character design for this adaptation. {framing}"
+        if original.design_notes:
+            prompt += f"\nAdaptation design choices: {original.design_notes}"
+        size = (1024, 1536) if original.framing == "full_body" else (1024, 1024)
+        meta.update(source="novel_original_design", source_note="改编原创设定 · " + original.reason,
+                    **original.model_dump())
+    result = await backend.generate(
+        prompt=prompt, size=size, model=model or None, reference_images=style_images or None,
+        context={"require_reference_images": bool(style_images)},
+    )
+    if not result.image_data:
+        raise RuntimeError("生图服务未返回图片数据")
+    mime_type, extension = "image/png", "png"
+    if original:
+        try:
+            raster = await run_in_threadpool(read_raster, result.image_data)
+        except IllustrationFormatError as exc:
+            raise RuntimeError(f"作图服务返回的设定图无法读取：{exc}") from exc
+        mime_type, extension = raster.media_type, raster.extension
+        meta.update(source_mime_type=mime_type, provider=provider_name, model=result.meta.get("model") or model)
+    path = storage_service.generate_object_key(f"assets/{asset['id']}", f"design.{extension}")
+    image = AssetImage(asset_id=asset["id"], kind="reference", image_path=path, meta=meta)
+    db.add(image)
+    await db.flush()
+    await run_in_threadpool(storage_service.upload_file, settings.MINIO_BUCKET, path, result.image_data, mime_type)
+    try:
+        await db.commit()
+    except Exception:
+        try:
+            await run_in_threadpool(storage_service.get_minio_client().remove_object, settings.MINIO_BUCKET, path)
+        except Exception:
+            logger.warning("Could not remove uncommitted design %s", path, exc_info=True)
+        raise
+    return image
+
+
 async def design_image(
     db, episode, run_id, backend, asset, profile, model, style_images=None, *, confirmed_pending=False,
 ):
-    key = design_key(asset, profile)
-    # Serialize first use of this asset across panels, episodes and workers.
+    # Serialize first use of this asset across panels, episodes and curator requests.
     owner = await db.scalar(
         select(Asset).where(Asset.id == asset["id"], Asset.project_id == episode.project_id).with_for_update()
     )
     if not owner:
         raise ValueError(f"找不到本格定稿资产 {asset['name']}")
-    images = (
-        await db.scalars(
-            select(AssetImage)
-            .where(AssetImage.asset_id == owner.id)
-            .order_by(AssetImage.created_at, AssetImage.id)
-            .with_for_update()
-        )
-    ).all()
+    images = await locked_design_images(db, owner.id)
     image = find_design(images, asset, profile, confirmed_pending=confirmed_pending)
     if not image:
-        description = asset["description"]
-        if style_images is None:
-            style_images = await load_style_images(db, episode.project_id, profile.get("style_reference_ids", []))
-        prompt = design_prompt(asset, profile, len(style_images))
         with usage_context(
             project_id=episode.project_id, episode_id=episode.id, generation_run_id=run_id, operation="novel_design"
         ):
-            result = await backend.generate(
-                prompt=prompt,
-                size=(1024, 1024),
-                model=model or None,
-                reference_images=style_images or None,
-                context={"require_reference_images": bool(style_images)},
+            image = await create_design_reference(
+                db, episode.project_id, backend, asset, profile, model, style_images,
             )
-        path = storage_service.generate_object_key(f"assets/{owner.id}", "design.png")
-        storage_service.upload_file(settings.MINIO_BUCKET, path, result.image_data, "image/png")
-        image = AssetImage(
-            asset_id=owner.id,
-            kind="reference",
-            image_path=path,
-            meta={"novel_design_key": key, "description": description,
-                  "style_reference_ids": profile.get("style_reference_ids", [])},
-        )
-        db.add(image)
-    await db.commit()
+    else:
+        await db.commit()
     return read_reference(image)
+
+
+async def curate_original_design(db, owner, series, request):
+    # The route holds the same asset row lock as design_image until the image is committed.
+    entries = {owner.id: {"id": owner.id, "description": "", "locked": False}}
+    apply_project_assets(entries, [owner], [])
+    asset = entries[owner.id]
+    visual_profile = VisualProfile.from_saved(series.visual_profile)
+    profile = visual_profile.model_dump(exclude={"image_backend", "output_language"})
+    images = await locked_design_images(db, owner.id)
+    image = find_design(images, asset, profile)
+    created = image is None
+    if created:
+        override = visual_profile.image_backend or None
+        binding = resolve_role_config("image_gen")
+        backend_name = override or binding.provider_key
+        validate_novel_backend(override or binding.interface_type)
+        model = None if override else binding.model
+        backend = get_image_backend(backend_name=override, model=model)
+        with usage_context(project_id=owner.project_id, operation="novel_design"):
+            image = await create_design_reference(
+                db, owner.project_id, backend, asset, profile, model, original=request, provider_name=backend_name,
+            )
+    else:
+        if (image.meta or {}).get("novel_design_key") and not image.meta.get("source"):
+            # A compatible design may already have been drawn by a panel worker. Its framing is unknown.
+            image.meta = {**image.meta, "source": "novel_original_design", "reason": request.reason,
+                          "source_note": "沿用改编生成设定 · " + request.reason}
+        await db.commit()
+    meta = image.meta or {}
+    return {
+        "asset_id": owner.id, "status": "created" if created else "reused",
+        "image_id": image.id, "image_url": asset_image_url(image), "source": meta.get("source") or "library",
+        "framing": meta.get("framing"), "source_note": meta.get("source_note"), "source_url": meta.get("source_url"),
+    }
 
 
 @dataclass
@@ -306,7 +387,7 @@ class NovelRenderInputs:
             )
 
         def default_image(asset_id):
-            return attached(asset_id) or uploaded_reference(self.images[asset_id])
+            return attached(asset_id) or library_reference(self.images[asset_id])
 
         references = []
         if edits.novel_reference_assets is not None:
@@ -348,6 +429,8 @@ def asset_image_label(image):
         return "手选主图"
     if meta.get("source") == "novel_illustration":
         return "原著插图"
+    if meta.get("source") == "novel_original_design":
+        return "改编原创设定"
     if meta.get("novel_design_key"):
         return "生成设定图"
     return "资产参考图"
@@ -531,14 +614,18 @@ async def render_novel_pages(agent, board):
     return await render_novel_panels(agent, board, panels, resume=True, whole_page=True)
 
 
-async def render_novel_panels(agent, board, panels, *, resume=False, keep_history=False, whole_page=False):
-    binding = resolve_role_config("image_gen")
-    backend_key = agent.image_backend_name or binding.provider_key
-    model = agent.image_model or (binding.model if not agent.image_backend_name else None)
+def validate_novel_backend(backend_key):
     if backend_key == "mock":
         raise ValueError("尚未配置生图服务，请选择本机 Codex 或在模型中心配置生图模型")
     if backend_key in ("google_flow_browser", "google_flow"):
         raise ValueError("小说出图请选本机 Codex 或模型中心的官方生图 API，Flow 浏览器自动化已停用。")
+
+
+async def render_novel_panels(agent, board, panels, *, resume=False, keep_history=False, whole_page=False):
+    binding = resolve_role_config("image_gen")
+    backend_key = agent.image_backend_name or binding.provider_key
+    model = agent.image_model or (binding.model if not agent.image_backend_name else None)
+    validate_novel_backend(backend_key)
     inputs = await NovelRenderInputs.load(agent.db, agent.episode.project_id, board, panels)
     style_images_by_ids = {}
     designs = {}

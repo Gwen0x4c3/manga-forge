@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
-import { Empty, Input, Select, Toast } from '@douyinfe/semi-ui'
+import { Link } from 'react-router-dom'
+import { Button, Empty, Input, Select, Toast } from '@douyinfe/semi-ui'
 import { assetService, storageFileUrl } from '@/services/project'
 import type { StoryGraphCharacterNode, StoryGraphEdge } from '@/services/project'
 import ResizableInspector from '@/components/ResizableInspector'
@@ -8,7 +9,15 @@ import { IconZoomIn, IconZoomOut, IconFit } from '@/components/StudioIcons'
 interface Props {
     nodes: StoryGraphCharacterNode[]
     edges: StoryGraphEdge[]
+    novelCharacters?: boolean
+    sources?: Map<string, NovelCharacterSource[]>
     onStatusUpdated?: () => void
+}
+
+export interface NovelCharacterSource {
+    chapterId: string
+    label: string
+    href: string
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -31,7 +40,7 @@ const CANVAS_H = 660
 const CX = CANVAS_W / 2
 const CY = CANVAS_H / 2
 
-export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props) {
+export default function CharacterGraph({ nodes, edges, novelCharacters, sources, onStatusUpdated }: Props) {
     const [search, setSearch] = useState('')
     const [roleFilter, setRoleFilter] = useState<string>('all')
     const [vitalFilter, setVitalFilter] = useState<string>('all')
@@ -41,6 +50,8 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(nodes[0]?.id ?? null)
     const [selectedEdgeKey, setSelectedEdgeKey] = useState<string | null>(null)
     const [savingStatus, setSavingStatus] = useState(false)
+    const [aliasEditor, setAliasEditor] = useState<{ id: string; text: string } | null>(null)
+    const [savingAliases, setSavingAliases] = useState(false)
 
     // Interactive pan / zoom / draggable node offsets
     const [zoom, setZoom] = useState(1)
@@ -78,11 +89,14 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
         const pos = new Map<string, { x: number; y: number; r: number }>()
         const n = filteredNodes.length
         if (n === 0) return pos
-        const maxApp = Math.max(...filteredNodes.map((v) => v.appearances || 1), 1)
+        const occurrenceCount = (node: StoryGraphCharacterNode) => novelCharacters
+            ? sources?.get(node.id)?.length || 1
+            : node.appearances || 1
+        const maxApp = Math.max(...filteredNodes.map(occurrenceCount), 1)
         const innerCount = Math.min(n, Math.max(3, Math.min(6, Math.ceil(n * 0.38))))
 
         filteredNodes.forEach((node, idx) => {
-            const ratio = (node.appearances || 1) / maxApp
+            const ratio = occurrenceCount(node) / maxApp
             const r = Math.round(24 + ratio * 15)
             if (n === 1) {
                 pos.set(node.id, { x: CX, y: CY, r: 38 })
@@ -132,7 +146,7 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
             }
         }
         return pos
-    }, [filteredNodes])
+    }, [filteredNodes, novelCharacters, sources])
 
     const getPos = (id: string) => {
         const base = basePositions.get(id)
@@ -155,22 +169,23 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
     }, [focusAnchorId, visibleEdges])
 
     const selectedNode = selectedNodeId ? nodeById.get(selectedNodeId) || null : null
+    const selectedSources = selectedNode ? sources?.get(selectedNode.id) || [] : []
     const selectedEdge = useMemo(() => {
         if (!selectedEdgeKey) return null
         return visibleEdges.find((e) => `${e.source}__${e.target}` === selectedEdgeKey) || null
     }, [selectedEdgeKey, visibleEdges])
 
     const selectedNeighbors = useMemo(() => {
-        if (!selectedNode) return []
+        if (!selectedNodeId || !nodeById.has(selectedNodeId)) return []
         return edges
-            .filter((e) => e.source === selectedNode.id || e.target === selectedNode.id)
+            .filter((e) => e.source === selectedNodeId || e.target === selectedNodeId)
             .map((e) => {
-                const otherId = e.source === selectedNode.id ? e.target : e.source
+                const otherId = e.source === selectedNodeId ? e.target : e.source
                 return { edge: e, other: nodeById.get(otherId) }
             })
             .filter((x) => Boolean(x.other))
             .sort((a, b) => b.edge.weight - a.edge.weight)
-    }, [selectedNode, edges, nodeById])
+    }, [selectedNodeId, edges, nodeById])
 
     const handleWheel = (e: React.WheelEvent) => {
         e.preventDefault()
@@ -240,10 +255,26 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
         }
     }
 
+    const saveAliases = async () => {
+        if (!aliasEditor) return
+        setSavingAliases(true)
+        try {
+            const aliases = aliasEditor.text.split(/[,，、;；\n]/).map(alias => alias.trim()).filter(Boolean)
+            await assetService.update(aliasEditor.id, { aliases })
+            onStatusUpdated?.()
+            setAliasEditor(null)
+            Toast.success('角色别名已保存')
+        } catch {
+            // The API interceptor displays the error. Keep the draft for corrections.
+        } finally {
+            setSavingAliases(false)
+        }
+    }
+
     if (nodes.length === 0) {
         return (
             <div className="flex-1 flex items-center justify-center p-12">
-                <Empty description="暂未提取角色节点，请先对章节执行多模态剧情理解。" />
+                <Empty description={novelCharacters ? '暂无人物资料，可在小说工作台理解原著章节。' : '暂未提取角色节点，请先对章节执行多模态剧情理解。'} />
             </div>
         )
     }
@@ -302,7 +333,9 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
                         聚焦关联
                     </button>
                     <span className="text-[11px] font-mono px-1.5" style={{ color: 'var(--text-muted)' }}>
-                        {filteredNodes.length} 节点 · {visibleEdges.length} 连线
+                        {novelCharacters
+                            ? `${filteredNodes.length} 人物${visibleEdges.length ? ` · ${visibleEdges.length} 条漫画共现` : ''}`
+                            : `${filteredNodes.length} 节点 · ${visibleEdges.length} 连线`}
                     </span>
                 </div>
 
@@ -506,7 +539,7 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
                                         fontWeight={700}
                                         fill={isDeceased ? '#FFFFFF' : 'var(--text-primary)'}
                                     >
-                                        {isDeceased ? '已故' : node.appearances}
+                                        {isDeceased ? '已故' : novelCharacters ? (sources ? sources.get(node.id)?.length || 0 : '—') : node.appearances}
                                     </text>
 
                                     {/* Clean Editorial Nameplate (4px radius) */}
@@ -611,13 +644,20 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
                                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono" style={{ color: 'var(--text-secondary)' }}>
                                     <span>{ROLE_LABELS[selectedNode.role] || selectedNode.role}</span>
                                     <span style={{ color: 'var(--border)' }}>·</span>
-                                    <span>登场 {selectedNode.appearances} 话</span>
+                                    <span>{novelCharacters ? (sources ? `原著证据见于 ${selectedSources.length} 章` : '原著章节证据') : `登场 ${selectedNode.appearances} 话`}</span>
                                 </div>
-                                {selectedNode.aliases.length > 0 && (
-                                    <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                                        别名：{selectedNode.aliases.join(' / ')}
-                                    </div>
-                                )}
+                                {selectedNode.aliases.length > 0 && <p className="m-0 text-xs break-words">
+                                    别名 · {selectedNode.aliases.join(' / ')}
+                                </p>}
+                                {aliasEditor?.id === selectedNode.id ? <div className="space-y-1">
+                                    <Input aria-label="角色别名" placeholder="多个别名用逗号隔开" value={aliasEditor.text}
+                                        onChange={text => setAliasEditor({ id: selectedNode.id, text })} />
+                                    <Button size="small" loading={savingAliases} onClick={() => void saveAliases()}>保存</Button>
+                                    <Button size="small" disabled={savingAliases} onClick={() => setAliasEditor(null)}>取消</Button>
+                                </div> : <Button size="small" theme="borderless"
+                                    onClick={() => setAliasEditor({ id: selectedNode.id, text: selectedNode.aliases.join('，') })}>
+                                    编辑别名
+                                </Button>}
                             </div>
                         </div>
 
@@ -688,11 +728,24 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
                             </div>
                         )}
 
+                        {novelCharacters && selectedSources.length > 0 && (
+                            <details className="pb-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                                <summary className="cursor-pointer text-xs font-semibold">原著章节出处</summary>
+                                <ul className="m-0 mt-2 p-0 list-none space-y-1 text-xs">
+                                    {selectedSources.map((source) => (
+                                        <li key={source.chapterId}>
+                                            <Link to={source.href} className="text-[var(--accent)] hover:underline">{source.label}</Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </details>
+                        )}
+
                         {/* Relationship Links */}
                         {selectedNeighbors.length > 0 && (
                             <div className="space-y-1.5 pb-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                                 <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                    关联人物 ({selectedNeighbors.length})
+                                    {novelCharacters ? '改编漫画共现人物' : '关联人物'} ({selectedNeighbors.length})
                                 </div>
                                 <div className="space-y-1">
                                     {selectedNeighbors.slice(0, 8).map(({ edge, other }) => (
@@ -745,9 +798,9 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
                         )}
 
                         {/* Chronological State Evolution */}
-                        <div className="space-y-2">
+                        {(!novelCharacters || selectedNode.state_timeline.length > 0) && <div className="space-y-2">
                             <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                状态演变记录 ({selectedNode.state_timeline.length})
+                                {novelCharacters ? '改编漫画状态演变' : '状态演变记录'} ({selectedNode.state_timeline.length})
                             </div>
                             {selectedNode.state_timeline.length === 0 ? (
                                 <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -772,7 +825,7 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
                                     ))}
                                 </div>
                             )}
-                        </div>
+                        </div>}
                     </div>
                 ) : selectedEdge ? (
                     <div className="space-y-4">
@@ -781,7 +834,7 @@ export default function CharacterGraph({ nodes, edges, onStatusUpdated }: Props)
                                 {nodeById.get(selectedEdge.source)?.name} — {nodeById.get(selectedEdge.target)?.name}
                             </div>
                             <div className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                                共现权重 {selectedEdge.weight} · 同场章节：
+                                共现权重 {selectedEdge.weight} · {novelCharacters ? '改编漫画同场分话：' : '同场章节：'}
                                 {selectedEdge.shared_episodes.map((n) => `Ep.${n}`).join(', ')}
                             </div>
                         </div>

@@ -249,6 +249,10 @@ function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, 
 
     return (
         <div className="space-y-3">
+            {canRender && current && (
+                <AssetReadiness projectId={projectId} scope={{ episodeId, title, storyboard: draft }}
+                    onRefreshPreview={() => refresh.mutateAsync(draft).catch(() => undefined)} />
+            )}
             {previewLoading && !preview && <Spin />}
             {previewUnavailable && <Banner type="danger" closeIcon={null} description="无法加载绘制预览。" />}
             {canRender && !current && <Banner type="info" closeIcon={null} description="分镜已修改。更新绘制预览后可按最新分镜检查资产并确认绘制。" />}
@@ -295,10 +299,6 @@ function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, 
                     </details>
                 )
             })}
-            {canRender && current && (
-                <AssetReadiness projectId={projectId} scope={{ episodeId, title, storyboard: draft }}
-                    onRefreshPreview={() => refresh.mutateAsync(draft).catch(() => undefined)} />
-            )}
             {canRender && (
                 <div className="flex flex-wrap items-center gap-2">
                     <Button disabled={busy || !valid || draft === initial} loading={save.isPending} onClick={() => save.mutate()}>保存分镜</Button>
@@ -334,9 +334,10 @@ export default function StoryboardReview({ projectId, episodeId, title, disabled
     const storyboard = memory?.content as unknown as Storyboard | undefined
 
     return (
-        <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="space-y-3">
-            <summary className="cursor-pointer text-sm font-medium text-[var(--accent)]">
-                {canRender ? '预览与编辑分镜' : '查看分镜预览'}{storyboard && ` · 共 ${storyboard.pages.length} 页`}
+        <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}
+            className={`space-y-3 ${canRender ? 'rounded border border-[var(--accent)] p-3' : ''}`}>
+            <summary className={`cursor-pointer font-semibold text-[var(--accent)] ${canRender ? 'text-base' : 'text-sm'}`}>
+                {canRender ? '检查本话资产与分镜，确认绘制' : '查看分镜预览'}{storyboard && ` · 共 ${storyboard.pages.length} 页`}
             </summary>
             {open && memories.isPending && <Spin />}
             {open && memories.isError && <Banner type="danger" closeIcon={null} description="无法加载分镜。" />}

@@ -1,5 +1,6 @@
 import asyncio
 import io
+from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -26,6 +27,65 @@ from sqlalchemy.orm import Session
 from test_novel_source import AsyncSessionAdapter
 
 from workers.tasks import novel_adaptation as worker
+
+
+@pytest.mark.asyncio
+async def test_auto_serial_preview_edits_and_worker_use_the_same_page_counts(monkeypatch):
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine, expire_on_commit=False) as session:
+        db = AsyncSessionAdapter(session)
+        db.add_all([
+            Project(id="p", title="样书"), Branch(id="b", project_id="p", name="main", is_default=True),
+            NovelSeries(id="p", title="样书"),
+            NovelVolume(id="v", series_id="p", title="卷一", number=1, source_hash="v"),
+        ])
+        for i, length in enumerate((20, 20, 200), 1):
+            scenes = [{"paragraph_numbers": [1, 55], "title": "转场"}] if i == 3 else []
+            db.add(NovelChapter(id=str(i), volume_id="v", number=i, title=str(i),
+                                analysis_status="completed", analysis={"scenes": scenes}))
+            db.add_all([
+                NovelParagraph(chapter_id=str(i), number=n, text="山" * 99 + "。") for n in range(1, length + 1)
+            ])
+        await db.commit()
+        with pytest.raises(HTTPException, match="合并相邻正文"):
+            await routes.create_plan("p", PlanRequest(chapter_ids=["1"]), db)
+
+        request = PlanRequest(chapter_ids=["3", "1", "2"])
+        plan = await routes.create_plan("p", request, db)
+        assert (await routes.create_plan("p", request, db))["id"] == plan["id"]
+        a, b = deepcopy(plan["episodes"])
+        assert [r["chapter_id"] for r in a["sources"]] == ["1", "2", "3"]
+        assert (a["sources"][-1]["end"], b["sources"][0]["start"]) == (55, 56)
+        assert [a["page_count"], b["page_count"]] == [32, 48]
+
+        a["sources"][-1]["end"], b["sources"][0]["start"] = 70, 71
+        edited = await routes.edit_plan("p", plan["id"], PlanEdit(episodes=[a, b], assets=[]), db)
+        assert [ep["page_count"] for ep in edited["episodes"]] == [37, 43]
+        monkeypatch.setattr("app.routers.generation.celery_client.send_task", Mock())
+        monkeypatch.setattr(routes, "ensure_llm_configured", lambda: None)
+        monkeypatch.setattr("app.core.llm.get_active_model", lambda *args: "fixture")
+        group_numbers = []
+
+        async def draw(episode, run, spec, page_plan, group, index, previous, language):
+            assert page_plan["pages_per_episode"] == 43
+            group_numbers.extend(p.number for p, _ in group)
+            return {"page_number": index, "layout": "splash", "panels": [
+                {"panel_id": f"{index}-1", "scene": "山道", "source_refs": [], "novel_asset_ids": []},
+            ]}
+
+        monkeypatch.setattr(novel_storyboard, "draw_script_page", draw)
+        queued = await routes.generate("p", plan["id"], 1, False, db)
+        await worker.produce_with_db(db, queued["run_id"])
+        run = await db.get(GenerationRun, queued["run_id"])
+        assert run.params["pages_completed"] == run.params["page_count"] == 43
+        assert group_numbers == list(range(71, 201))
+        board = await novel_storyboard.generation_service.get_latest_storyboard(db, queued["episode_id"])
+        assert [page["page_number"] for page in board.content["pages"]] == list(range(1, 44))
+        render = await routes.generate("p", plan["id"], 1, True, db, storyboard_memory_id=board.id)
+        params = (await db.get(GenerationRun, render["run_id"])).params
+        assert params["page_count"] == len(params["storyboard_snapshot"]["pages"]) == 43
+    engine.dispose()
 
 
 def test_cross_volume_adaptation_render_retry_and_shared_design(monkeypatch):

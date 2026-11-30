@@ -29,6 +29,8 @@ async def create_generation_run(
     prompt: str | None = None,
     retrieved_context: dict | None = None,
     commit_message: str | None = None,
+    *,
+    initial_status: str = "queued",
 ) -> GenerationRun:
     run = GenerationRun(
         id=str(uuid.uuid4()),
@@ -40,7 +42,7 @@ async def create_generation_run(
         prompt=prompt,
         retrieved_context=retrieved_context,
         commit_message=commit_message,
-        status="queued",
+        status=initial_status,
     )
     db.add(run)
     await db.commit()

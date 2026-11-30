@@ -1,6 +1,6 @@
 ---
 name: manga-forge-asset-curator
-description: Curate the asset library for a MangaForge novel adaptation. Use when asked to prioritize, create, refine, tag, illustrate, or upload references for characters, outfits, items, or locations before storyboarding or from a current episode’s asset readiness report.
+description: Curate references for a MangaForge novel adaptation. Use for episode asset checks, finding and uploading verified artwork, deciding which characters need original designs, and generating reusable character references through MangaForge.
 ---
 
 # MangaForge 小说资产策展
@@ -9,7 +9,7 @@ description: Curate the asset library for a MangaForge novel adaptation. Use whe
 
 ## 确定候选
 
-- 用户提供分镜或章节检查清单时，使用其中的资产 ID、分格和原文区间。重读建议可用 `GET /api/v1/novels/chapters/{chapter_id}/asset-readiness` 或 `GET /api/v1/novels/episodes/{episode_id}/asset-readiness`。检查只列当前范围内需要关注的资产，已指定参考图及待绘制设定以该分格配置为准。
+- 用户提供分镜或章节检查清单时，使用其中的资产 ID、分格和原文区间。重读建议可用 `GET /api/v1/novels/chapters/{chapter_id}/asset-readiness`、`GET /api/v1/novels/episodes/{episode_id}/asset-readiness`，或 `GET /api/v1/novels/series/{project_id}/plans/{plan_id}/episodes/{index}/asset-readiness`（index 从 0 开始）。未保存的分镜以复制清单为准。
 - `GET /api/v1/novels/series/{project_id}` 提供卷章清单和 `findings`。每条视觉发现有 `kind`、`asset_id`、`description`、`lock_design` 和附原文引句的 `evidence`。
 - `GET /api/v1/novels/chapters/{chapter_id}` 提供编号段落、分析和插图。优先查看用户所选章节的插图、场景摘要和相关段落。分析尚未覆盖的章节按原文判断，并注明覆盖范围。
 - `GET /api/v1/projects/{project_id}/assets?page=1&page_size=100` 提供已有资产，按 `data.total` 继续翻页。用 `findings[].asset_id` 关联已有资产，并核实别名、同名实体以及不同卷中的同一角色。对选中资产查阅 `GET /api/v1/projects/assets/{asset_id}/images`。
@@ -33,6 +33,25 @@ description: Curate the asset library for a MangaForge novel adaptation. Use whe
 - 书内图缺失或画面不足以作为设定时，从用户提供的照片、可使用的官方图或获授权素材中补充。生成新设定须在请求范围内，并在来源备注中写明生成方式和有出处的参考。来源备注可记录作者、授权、版次、裁切或改绘。作品、实体、服装和版本需要一致。
 - `missing_reference=true` 只用于初筛，表示资产没有 `reference` 或 `turnaround`。查看图集和 `meta` 区分书内图、手选图、以前生成的图和已上传候选。保留可用的书内图和旧参考，避免重复上传。已有文件可直接设主图。
 - `POST /api/v1/projects/assets/{asset_id}/images` 使用 multipart 字段 `file`、`kind=reference` 和可选的 `source_url`、`source_note`。上传 PNG、JPEG、WebP 或 GIF 文件，最大 20 MiB。来源 URL 作为出处，上传文件由 Agent 提供。已确认要替换时可传 `set_primary=true`，或调用 `POST /api/v1/projects/asset-images/{image_id}/set-primary`。手选主图优先参与画格生成，确认后再切换。
-- 写入后重读资产和图集，确认归属、名称、设计、来源和主图。汇报已更新的资产和候选图，指出仍缺图或需确认来源的资产。
+- 写入后重读资产和图集，确认归属、名称、来源和主图。
+
+## 缺少可用形象时
+
+- 判断读者在本话或后续是否需要再次认出这个人。例如，同一个无名值班员隔几页再次递出关键物件，值得固定形象。仅在站台背景出现一次的乘客可以临场画。记录后者为「无需查图，本话临场绘制」。
+- 需要固定角色且未找到可用图时，网页的补充指令允许使用作品配置的生图服务。先写入已核实的视觉设定。原创选择放在本次请求的 `design_notes`，例如眼镜框形状或日常外套配色。不要把原创细节写入原著发现。
+- 调用 `POST /api/v1/novels/series/{project_id}/assets/{asset_id}/original-design`，只适用于角色。JSON 示例为 `{"framing":"half_body","reason":"卷内插图与出版社角色页均未找到值班员，本话第 2、7 页需认出同一人","design_notes":"细方框眼镜，深绿色针织背心"}`。靠五官、发型、表情和上衣辨认时选 `half_body`；身形、步态、制服全貌或随身装备影响识别时选 `full_body`。
+- 读取返回的 `status`（`created` 或 `reused`）、`source`、`image_id`、`image_url` 和 `framing`。把相对图片地址拼到实例地址上，打开核对。只有 `source=novel_original_design` 属于此次工作流生成或沿用的改编原创图，已有图片的构图可能为空。可以复用当前形象，勿为换构图反复请求。连接中断时先重读图集；来源或身份冲突，以及生成失败的项目，列为待处理。
+
+## 交付清单
+
+复制指令列出的每项都保留一行，包括无需处理和未完成的项。分别写查找结果与最终动作，方便用户看清哪些形象有出处、哪些来自改编。
+
+| 角色或资产 | 找图结果及证据 | 最终动作 | 交付 |
+| --- | --- | --- | --- |
+| 主角 | 找到，第一卷卷首彩页 | 已绑定书内图 | 图片链接和 ID |
+| 值班员 | 已查卷内插图与官网，未找到 | 已原创定稿，半身 | 图片链接和 ID |
+| 背景乘客 | 一次性群演，无需查图 | 留给画格临场绘制 | 出镜的页格 |
+
+找到图片但无法核实身份或使用权时，列明候选出处及未采用的原因。「在这些来源未找到」与「官方明确未展示」分别记录，后者需要来源证据。复用生成图也要标明原创。生成失败时报告原因，将该角色列入待处理。
 
 curl 示例见[参考图接口说明](https://github.com/gwen0x4c3/manga-forge/blob/main/docs/character-reference-agent.md)。

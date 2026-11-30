@@ -135,7 +135,10 @@ async def _render_episode_with_db(
     from app.models.generation_run import GenerationRun
     from app.services import generation_service, render_agent
 
-    result = await db.execute(select(GenerationRun).where(GenerationRun.id == run_id).limit(1))
+    result = await db.execute(
+        select(GenerationRun).where(GenerationRun.id == run_id)
+        .with_for_update().execution_options(populate_existing=True)
+    )
     run = result.scalar_one_or_none()
     if run:
         run.status = "running"

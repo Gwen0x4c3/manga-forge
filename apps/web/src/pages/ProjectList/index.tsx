@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     Button,
     Empty,
@@ -9,13 +9,15 @@ import {
     Input,
     Select,
     Toast,
-    Popconfirm,
+    RadioGroup,
     Pagination,
     TextArea,
 } from '@douyinfe/semi-ui'
-import { IconPlus, IconDelete, IconLink, IconSearch } from '@douyinfe/semi-icons'
+import { IconPlus, IconLink, IconSearch } from '@douyinfe/semi-icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { projectService, importService, storageFileUrl } from '@/services/project'
+import DeleteProjectButton from '@/components/DeleteProjectButton'
+import { projectTypeLabel, projectWorkspace } from '@/utils/project'
 import type { CreateProjectRequest } from '@/services/project'
 
 const LANG_LABELS: Record<string, string> = {
@@ -37,6 +39,7 @@ export default function ProjectList() {
     }
     const [mdUrl, setMdUrl] = useState('')
     const [mdCurl, setMdCurl] = useState('')
+    const [kind, setKind] = useState('all')
     const [keyword, setKeyword] = useState('')
     const [page, setPage] = useState(1)
     const [pageSize, setPageSize] = useState(18)
@@ -51,8 +54,10 @@ export default function ProjectList() {
     }, [searchParams, setSearchParams])
 
     const { data, isLoading } = useQuery({
-        queryKey: ['projects', keyword, page, pageSize],
-        queryFn: () => projectService.list(keyword || undefined, { page, page_size: pageSize }),
+        queryKey: ['projects', keyword, page, pageSize, kind],
+        queryFn: () => projectService.list(keyword || undefined, {
+            page, page_size: pageSize, workspace: kind === 'all' ? undefined : kind,
+        }),
     })
 
     const createMutation = useMutation({
@@ -62,7 +67,7 @@ export default function ProjectList() {
             setShowCreate(false)
             Toast.success('连载项目已创建')
             queryClient.invalidateQueries({ queryKey: ['projects-nav'] })
-            navigate(`/projects/${created.id}${createNovel ? '/novel' : ''}`)
+            navigate(projectWorkspace(created))
         },
         onError: () => {},
     })
@@ -86,15 +91,6 @@ export default function ProjectList() {
         onError: () => {},
     })
 
-    const deleteMutation = useMutation({
-        mutationFn: (id: string) => projectService.delete(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['projects'] })
-            Toast.success('项目已删除')
-        },
-        onError: () => {},
-    })
-
     return (
         <div className="space-y-6">
             {/* Minimal Editorial Gallery Header */}
@@ -104,7 +100,7 @@ export default function ProjectList() {
                         连载作品库
                     </h1>
                     <p className="text-xs mt-1 mb-0" style={{ color: 'var(--text-muted)' }}>
-                        共 {data?.total ?? 0} 部漫画连载工程 · 点击封面进入编辑工作台
+                        共 {data?.total ?? 0} 部作品
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -123,13 +119,25 @@ export default function ProjectList() {
                         MangaDex 导入
                     </Button>
                     <Button size="small" theme="light" onClick={() => openCreate(true)}>
-                        小说改编
+                        新建小说改编
                     </Button>
                     <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => openCreate(false)}>
-                        新建作品
+                        新建漫画作品
                     </Button>
                 </div>
             </header>
+
+            <RadioGroup
+                aria-label="作品类型"
+                type="button"
+                value={kind}
+                onChange={(e) => { setKind(e.target.value); setPage(1) }}
+                options={[
+                    { label: '全部作品', value: 'all' },
+                    { label: '漫画创作', value: 'manga' },
+                    { label: '小说改编', value: 'novel' },
+                ]}
+            />
 
             {isLoading && (
                 <div className="py-16 flex justify-center">
@@ -140,12 +148,12 @@ export default function ProjectList() {
             {!isLoading && (!data?.items || data.items.length === 0) && (
                 <div className="py-20 text-center space-y-4 border rounded-md" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-panel)' }}>
                     <Empty
-                        title="尚无连载作品"
-                        description="新建作品或从 MangaDex 导入连载章节，即可构建人物图谱、伏笔时间线并续画新章节。"
+                        title="没有符合条件的作品"
+                        description="可以调整筛选条件，或新建作品。"
                     />
                     <div className="flex justify-center gap-2">
-                        <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => openCreate(false)}>
-                            新建连载
+                        <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => openCreate(kind === 'novel')}>
+                            {kind === 'novel' ? '新建小说改编' : '新建漫画作品'}
                         </Button>
                         <Button size="small" theme="light" icon={<IconLink />} onClick={() => setShowMangaDexCreate(true)}>
                             从 MangaDex 导入
@@ -168,12 +176,13 @@ export default function ProjectList() {
                             return (
                                 <article
                                     key={project.id}
-                                    onClick={() => navigate(`/projects/${project.id}?view=episodes`)}
-                                    className="group cursor-pointer flex flex-col relative"
+                                    className="group flex flex-col relative"
                                 >
                                     {/* Tankobon Cover Frame (2:3 Editorial Proportion) */}
-                                    <div
-                                        className="relative aspect-[3/4] rounded-[5px] border overflow-hidden transition-colors group-hover:border-[var(--accent)]"
+                                    <Link
+                                        to={projectWorkspace(project)}
+                                        aria-label={`打开《${project.title}》`}
+                                        className="block relative aspect-[3/4] rounded-[5px] border overflow-hidden transition-colors group-hover:border-[var(--accent)]"
                                         style={{
                                             backgroundColor: 'var(--bg-elevated)',
                                             borderColor: 'var(--border)',
@@ -216,23 +225,10 @@ export default function ProjectList() {
 
                                         {/* Crisp top-left print stamp */}
                                         <span className="absolute top-2.5 left-2.5 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-[3px] bg-[#18181B]/90 border border-[#38383D] text-[#F4F4F5] uppercase">
-                                            {project.language} · {epTotal} 话
+                                            {projectTypeLabel(project)} · {epTotal} 话
                                         </span>
 
-                                        {/* Delete action on hover */}
-                                        <div
-                                            className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity"
-                                            onClick={(e) => e.stopPropagation()}
-                                        >
-                                            <Popconfirm
-                                                title="确认删除该连载项目？"
-                                                content="删除后该作品下的所有章节、资产与记忆将一并清理。"
-                                                onConfirm={() => deleteMutation.mutate(project.id)}
-                                            >
-                                                <Button icon={<IconDelete />} type="danger" theme="solid" size="small" />
-                                            </Popconfirm>
-                                        </div>
-                                    </div>
+                                    </Link>
 
                                     {/* Editorial Typography Footer */}
                                     <div className="pt-3 space-y-2">
@@ -241,8 +237,11 @@ export default function ProjectList() {
                                                 className="font-editorial text-base font-bold m-0 line-clamp-1 group-hover:text-[var(--accent)] transition-colors"
                                                 style={{ color: 'var(--text-primary)' }}
                                             >
-                                                {project.title}
+                                                <Link className="text-inherit no-underline" to={projectWorkspace(project)}>{project.title}</Link>
                                             </h3>
+                                            <DeleteProjectButton project={project} onDeleted={() => {
+                                                if (data.items.length === 1 && page > 1) setPage(page - 1)
+                                            }} />
                                         </div>
 
                                         <p className="text-[13px] m-0 line-clamp-2 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -295,9 +294,16 @@ export default function ProjectList() {
             >
                 <Form
                     onSubmit={(values) => {
-                        createMutation.mutate(values as CreateProjectRequest)
+                        createMutation.mutate({ ...(values as CreateProjectRequest), has_novel: createNovel })
                     }}
                 >
+                    <RadioGroup
+                        aria-label="新作品类型"
+                        type="button"
+                        value={createNovel ? 'novel' : 'manga'}
+                        options={[{ label: '漫画创作', value: 'manga' }, { label: '小说改编', value: 'novel' }]}
+                        onChange={(e) => setCreateNovel(e.target.value === 'novel')}
+                    />
                     <Form.Input
                         field="title"
                         label="作品标题"

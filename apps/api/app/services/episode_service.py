@@ -13,15 +13,20 @@ from app.schemas.episode import EpisodeImport, EpisodeUpdate
 
 
 async def list_episodes(
-    db: AsyncSession, project_id: str, branch_id: str | None = None, page: int = 1, page_size: int = 50
+    db: AsyncSession, project_id: str, branch_id: str | None = None, page: int = 1, page_size: int = 50,
+    source_group: str | None = None,
 ):
-    query = select(Episode).where(Episode.project_id == project_id)
-    count_query = select(func.count()).select_from(Episode).where(Episode.project_id == project_id)
+    conditions = [Episode.project_id == project_id]
     if branch_id:
-        query = query.where(Episode.branch_id == branch_id)
-        count_query = count_query.where(Episode.branch_id == branch_id)
+        conditions.append(Episode.branch_id == branch_id)
+    if source_group == "import":
+        conditions.append(Episode.source.not_in(("novel", "generated")))
+    elif source_group:
+        conditions.append(Episode.source == source_group)
+    query = select(Episode).where(*conditions)
+    count_query = select(func.count()).select_from(Episode).where(*conditions)
     total = (await db.execute(count_query)).scalar() or 0
-    query = query.order_by(Episode.number.asc()).offset((page - 1) * page_size).limit(page_size)
+    query = query.order_by(Episode.number.asc(), Episode.id).offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(query)
     return result.scalars().all(), total
 

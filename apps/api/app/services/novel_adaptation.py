@@ -12,7 +12,8 @@ from sqlalchemy import select
 from app.models.asset import Asset
 from app.models.novel import NovelChapter, NovelParagraph, NovelVolume
 from app.schemas.novel_adaptation import VisualProfile
-from app.services.novel_asset_details import VISUAL_ASSET_TYPES
+from app.services.novel_asset_details import VISUAL_ASSET_TYPES, character_aliases
+from app.services.novel_pacing import SERIAL_TARGET, serial_episodes
 
 
 def fingerprint(data) -> str:
@@ -33,6 +34,8 @@ async def load_source(db, project_id, chapter_ids):
     )
     if not chapters or len(chapters) != len(chapter_ids):
         raise HTTPException(422, "请选择本作品内的不同章节")
+    if any(c.analysis_status == "not_applicable" for c in chapters):
+        raise HTTPException(422, "分话需要原文，请选择正文章节")
     if any(c.analysis_status != "completed" for c in chapters):
         raise HTTPException(409, "请先完成所选章节的原文理解")
     blocks = {c.id: [] for c in chapters}
@@ -81,8 +84,12 @@ def make_plan(chapters, paragraphs, count, pages, profile):
     breaks = {(cid, max(s["paragraph_numbers"])) for cid, s in scenes}
     limits = ranges(paragraphs)
     breaks.update((r["chapter_id"], r["end"]) for r in limits)
+    automatic = count is None
+    groups = serial_episodes(paragraphs, breaks) if automatic else (
+        (group, pages) for group in balanced_groups(paragraphs, count, breaks)
+    )
     episodes = []
-    for i, group in enumerate(balanced_groups(paragraphs, count, breaks), 1):
+    for i, (group, page_count) in enumerate(groups, 1):
         positions = {(p.chapter_id, p.number) for p in group}
         selected = [s for cid, s in scenes if all((cid, n) in positions for n in s["paragraph_numbers"])]
         title = selected[0].get("title") if selected else by_id[group[0].chapter_id].title
@@ -93,6 +100,7 @@ def make_plan(chapters, paragraphs, count, pages, profile):
                 "synopsis": synopsis[:4000],
                 "sources": ranges(group),
                 "episode_id": None,
+                **({"page_count": page_count} if automatic else {}),
             }
         )
     assets = {}
@@ -119,7 +127,8 @@ def make_plan(chapters, paragraphs, count, pages, profile):
     return {
         "chapter_ids": list(by_id),
         "limits": limits,
-        "pages_per_episode": pages,
+        "pages_per_episode": SERIAL_TARGET if automatic else pages,
+        **({"planning_mode": "auto"} if automatic else {}),
         "episodes": episodes,
         "assets": list(assets.values()),
         "visual_profile": VisualProfile.from_saved(profile).model_dump(),
@@ -129,15 +138,25 @@ def make_plan(chapters, paragraphs, count, pages, profile):
 def add_named_characters(selected, characters, paragraphs):
     """Find project characters missing from the cached analysis of the selected text."""
     names = {item["name"].casefold() for item in selected.values() if item["type"] == "character"}
+    characters = list(characters)
+    aliases_by_id = {
+        a.id: {a.name.strip(), *character_aliases(a.tags)}
+        for a in characters
+    }
+    frequency = Counter(key for nameset in aliases_by_id.values() for key in {n.casefold() for n in nameset})
     for character in characters:
         name = character.name.strip()
         if character.id in selected or not name or name.casefold() in names:
             continue
-        escaped = re.escape(name)
-        # Latin names need word boundaries. CJK text typically has no spaces between words.
-        if re.search(r"[a-zA-Z]", name) and not re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name):
-            escaped = rf"(?<!\w){escaped}(?!\w)"
-        pattern = re.compile(escaped, re.IGNORECASE)
+        terms = []
+        for term in aliases_by_id[character.id]:
+            if term != name and (frequency[term.casefold()] != 1 or "的" in term or "（" in term):
+                continue
+            escaped = re.escape(term)
+            if re.search(r"[a-zA-Z]", term) and not re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", term):
+                escaped = rf"(?<!\w){escaped}(?!\w)"
+            terms.append(escaped)
+        pattern = re.compile("|".join(terms), re.IGNORECASE)
         appearances: dict[str, list[int]] = {}
         for paragraph in paragraphs:
             if pattern.search(paragraph.text):
@@ -175,6 +194,8 @@ def apply_project_assets(selected, assets, paragraphs):
             asset.id, {"id": asset.id, "description": "", "locked": False, "appearances": {}}
         )
         entry.update(name=asset.name, type=asset.type)
+        if asset.type == "character" and (aliases := character_aliases(tags)):
+            entry["aliases"] = aliases
         if asset.description is not None:
             entry["description"] = asset.description
         if isinstance(direction := tags.get("novel_art_direction"), str):
@@ -204,7 +225,10 @@ def plan_key(payload):
         {
             "chapters": payload["chapter_ids"],
             "pages": payload["pages_per_episode"],
-            "episodes": [{key: ep[key] for key in ("title", "synopsis", "sources")} for ep in payload["episodes"]],
+            "episodes": [
+                {key: ep[key] for key in ("title", "synopsis", "sources", "page_count") if key in ep}
+                for ep in payload["episodes"]
+            ],
             "assets": payload["assets"],
             "profile": payload["visual_profile"],
         }

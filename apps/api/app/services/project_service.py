@@ -1,16 +1,24 @@
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.novel import NovelSeries
+from app.models.pit import Pit
 from app.models.project import Project
 from app.schemas.project import ProjectCreate, ProjectUpdate
 
 
-async def list_projects(db: AsyncSession, keyword: str | None = None, page: int = 1, page_size: int = 50):
+async def list_projects(
+    db: AsyncSession, keyword: str | None = None, page: int = 1, page_size: int = 50, workspace: str | None = None
+):
     from app.models.episode import Episode
     from app.models.episode_page import EpisodePage
 
     query = select(Project)
     count_query = select(func.count()).select_from(Project)
+    if workspace:
+        condition = Project.workspace_kind.in_((workspace, "mixed"))
+        query = query.where(condition)
+        count_query = count_query.where(condition)
     if keyword:
         query = query.where(Project.title.ilike(f"%{keyword}%"))
         count_query = count_query.where(Project.title.ilike(f"%{keyword}%"))
@@ -67,13 +75,15 @@ async def list_projects(db: AsyncSession, keyword: str | None = None, page: int 
 
 
 async def create_project(db: AsyncSession, data: ProjectCreate) -> Project:
-    project = Project(**data.model_dump())
+    project = Project(**data.model_dump(exclude={"has_novel"}))
     db.add(project)
     await db.flush()
     from app.models.branch import Branch
 
     branch = Branch(project_id=project.id, name="main", is_default=True)
     db.add(branch)
+    if data.has_novel:
+        db.add(NovelSeries(id=project.id, title=project.title))
     await db.commit()
     await db.refresh(project)
     return project
@@ -93,5 +103,10 @@ async def update_project(db: AsyncSession, project: Project, data: ProjectUpdate
 
 
 async def delete_project(db: AsyncSession, project: Project) -> None:
-    await db.delete(project)
+    # Pits reference episodes with RESTRICT. Remove them before the project cascades.
+    await db.execute(delete(Pit).where(Pit.project_id == project.id))
+    await db.execute(delete(Project).where(Project.id == project.id))
     await db.commit()
+    from app.core.vector_store import vector_store
+
+    await vector_store.delete_by_project(project.id)

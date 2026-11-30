@@ -12,6 +12,7 @@ from app.models.novel import NovelChapter, NovelParagraph
 from app.schemas.novel_adaptation import AdaptedPage
 from app.services import generation_service
 from app.services.novel_art_direction import art_direction
+from app.services.novel_pacing import sentence_fragments
 from app.services.understanding_service import _create_completion_text, _extract_json_object, _glm_no_thinking_kwargs
 
 
@@ -36,12 +37,7 @@ def page_sources(paragraphs, pages, scene_ends=()):
     scene_cuts = set()
     for p in paragraphs:
         # Keep terminal quotes with their sentence and decimal numbers intact.
-        start = 0
-        for match in re.finditer(r"""(?:[。！？!?]+|\.+(?=[\s"'”’）]|$))["'”’」』）]*""", p.text):
-            units.append((p, p.text[start:match.end()]))
-            start = match.end()
-        if p.text[start:].strip():
-            units.append((p, p.text[start:]))
+        units.extend((p, fragment) for fragment in sentence_fragments(p.text))
         paragraph_ends.add(len(units))
         if (p.chapter_id, p.number) in scene_ends:
             scene_cuts.add(len(units))
@@ -105,7 +101,7 @@ def page_asset_catalog(assets, sources, passage, previous_ids):
         }
         if not positions:
             continue
-        if asset["name"] in passage or any(
+        if any(name in passage for name in [asset["name"], *asset.get("aliases", [])]) or any(
             (chapter, number) in sources for chapter, numbers in positions.items() for number in numbers
         ):
             direct.append(asset)
@@ -125,6 +121,9 @@ def resolve_panel_character(name, candidates):
     exact = [asset for asset in candidates if asset["name"].strip().casefold() == name]
     if exact:
         return exact[0]["id"] if len(exact) == 1 else None
+    aliases = [a for a in candidates if any(name == alias.casefold() for alias in a.get("aliases", []))]
+    if aliases:
+        return aliases[0]["id"] if len(aliases) == 1 else None
     # The prose can shorten a surname-plus-given-name to its given name.
     matches = []
     for asset in candidates:
@@ -183,6 +182,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
             {
                 "number": i,
                 "name": a["name"],
+                **({"aliases": a["aliases"]} if a.get("aliases") else {}),
                 "type": a["type"],
                 "appearance": a["description"],
                 "evidence": "current passage" if i <= len(direct) else "chapter continuity only",
@@ -199,6 +199,8 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "speaker intent and clue, not to reproducing every sentence. Omit repeated exposition, routine travel "
         "and descriptions already visible. One illustrated beat can cite several source paragraphs. "
         "Cover only the supplied page passage. Use the previous page for continuity. "
+        "A catalog name can identify a speaker internally. Keep names and identities unrevealed in the "
+        "reader-facing dialogue and captions until the source passage reveals them. Never invent a clue or payoff. "
         "Plan panels in right-to-left reading order within each tier, top to bottom. Think in page-sized beats: "
         "4-6 panels often suit exchanges; a 7_panels page runs in tiers of 2, 2, 3 for a particularly dense exchange. "
         "Let an establishing shot do double duty by showing the action. Follow a speaker with the listener, an "
@@ -319,7 +321,9 @@ async def build_storyboard(db, episode, run, spec, plan, language):
         (c.id, max(scene["paragraph_numbers"])) for c in chapters
         for scene in (c.analysis or {}).get("scenes", []) if scene.get("paragraph_numbers")
     }
-    groups = page_sources(paragraphs, plan["pages_per_episode"], ends)
+    groups = page_sources(paragraphs, spec.get("page_count", plan["pages_per_episode"]), ends)
+    if "page_count" in spec and len(groups) != spec["page_count"]:
+        raise ValueError("当前正文已无法覆盖预览的页数，请重新分话后再生成。")
     draft = await db.scalar(
         select(EpisodeMemory).where(EpisodeMemory.episode_id == episode.id, EpisodeMemory.type == "novel_script_draft")
     )

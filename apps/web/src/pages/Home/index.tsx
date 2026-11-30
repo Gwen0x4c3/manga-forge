@@ -1,3 +1,4 @@
+import { projectTypeLabel, projectWorkspace } from '@/utils/project'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Spin } from '@douyinfe/semi-ui'
@@ -107,7 +108,7 @@ export default function HomePage() {
                             return (
                                 <div
                                     key={p.id}
-                                    onClick={() => navigate(`/projects/${p.id}?view=episodes`)}
+                                    onClick={() => navigate(projectWorkspace(p))}
                                     className="rounded-md border p-4 flex gap-4 cursor-pointer transition-colors hover:border-[var(--accent)]"
                                     style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
                                 >
@@ -141,7 +142,7 @@ export default function HomePage() {
                                                     {p.title}
                                                 </h3>
                                                 <span className="font-mono text-[10px] shrink-0" style={{ color: 'var(--text-muted)' }}>
-                                                    {epDone}/{epTotal} 话
+                                                    {projectTypeLabel(p)} · {epDone}/{epTotal} 话
                                                 </span>
                                             </div>
                                             <p className="text-xs m-0 line-clamp-2 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>

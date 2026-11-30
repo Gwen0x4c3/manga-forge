@@ -6,11 +6,14 @@ import { novelService } from '@/services/novel'
 import type { NovelBulkRun, NovelChapter, NovelSeries, NovelVisualProfile } from '@/services/novel'
 import { projectService } from '@/services/project'
 import NovelOutputLanguage from '@/components/NovelOutputLanguage'
+import DeleteProjectButton from '@/components/DeleteProjectButton'
 import { defaultNovelLanguage, normalizeNovelLanguage } from '@/utils/novelLanguage'
 import NovelPlanning from './NovelPlanning'
 import AssetReadiness from './AssetReadiness'
 import Illustrations from './Illustrations'
+import ImportChapter from './ImportChapter'
 import StyleReferences from './StyleReferences'
+import SourceFindings from './SourceFindings'
 import { colorLabels, presetLabels } from './visualLabels'
 
 import { Field, panelClass } from './fields'
@@ -20,14 +23,7 @@ const analysisLabels: Record<NovelChapter['analysis_status'], string> = {
     running: '理解中',
     completed: '已理解',
     failed: '理解失败',
-}
-
-const findingLabels: Record<string, string> = {
-    character: '人物',
-    location: '场景',
-    item: '道具',
-    fact: '事实',
-    foreshadow: '伏笔',
+    not_applicable: '插图集',
 }
 
 function UploadVolume({ projectId, visible, onClose }: { projectId: string; visible: boolean; onClose: () => void }) {
@@ -55,6 +51,9 @@ function UploadVolume({ projectId, visible, onClose }: { projectId: string; visi
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['novel', projectId] })
+            queryClient.invalidateQueries({ queryKey: ['project', projectId] })
+            queryClient.invalidateQueries({ queryKey: ['projects'] })
+            queryClient.invalidateQueries({ queryKey: ['projects-nav'] })
             Toast.success('已导入小说卷')
             reset()
             onClose()
@@ -105,12 +104,6 @@ function UploadVolume({ projectId, visible, onClose }: { projectId: string; visi
     )
 }
 
-const clueStages: Record<string, string> = {
-    planted: '铺设',
-    echoed: '呼应',
-    resolved: '回收',
-}
-
 function isBulkActive(status?: NovelBulkRun['status']) {
     return status === 'queued' || status === 'running' || status === 'retrying'
 }
@@ -125,7 +118,9 @@ function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; s
         || activeVolumes.find((volume) => volume.chapters.some((chapter) => chapter.analysis_status === 'running'))
     const activeChapter = activeVolume?.chapters.find((chapter) => chapter.id === bulkRun?.chapter_id)
         || activeVolume?.chapters.find((chapter) => chapter.analysis_status === 'running')
-    const incompleteVolumes = series.volumes.filter((volume) => volume.chapters.some((chapter) => chapter.analysis_status !== 'completed'))
+    const incompleteVolumes = series.volumes.filter((volume) => volume.chapters.some(
+        (chapter) => chapter.analysis_status !== 'completed' && chapter.analysis_status !== 'not_applicable',
+    ))
     const bulkActive = isBulkActive(bulkRun?.status)
     const scopeValue = incompleteVolumes.some((volume) => volume.id === scope) ? scope : 'all'
     const bulk = useMutation({
@@ -198,6 +193,10 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
     const chapters = series.volumes.flatMap((volume) => volume.chapters)
     const requestedChapter = params.get('chapter')
     const chapterId = chapters.find((item) => item.id === requestedChapter)?.id || chapters[0]?.id
+    const chapterFindings = series.findings.flatMap((item) => {
+        const evidence = item.evidence.filter((source) => source.chapter_id === chapterId)
+        return evidence.length ? [{ ...item, evidence }] : []
+    })
     const selectedParagraph = Number(params.get('paragraph'))
     const endParagraph = Number(params.get('end')) || selectedParagraph
     const chapter = useQuery({
@@ -238,10 +237,21 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
                 <section className={panelClass}>
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                         <h2 className="m-0 text-base">原文目录</h2>
-                        <Button theme="solid" size="small" onClick={() => setShowUpload(true)}>导入小说卷</Button>
+                        <div className="flex flex-wrap gap-2">
+                            <Button size="small" onClick={() => setShowUpload(true)}>整卷导入</Button>
+                            <ImportChapter projectId={projectId} volumes={series.volumes}
+                                initialVolume={series.volumes.find((v) => v.chapters.some((c) => c.id === chapterId)) ?? series.volumes.at(-1)}
+                                onSaved={async (id) => {
+                                    await queryClient.invalidateQueries({ queryKey: ['novel', projectId] })
+                                    queryClient.invalidateQueries({ queryKey: ['project', projectId] })
+                                    queryClient.invalidateQueries({ queryKey: ['projects'] })
+                                    queryClient.invalidateQueries({ queryKey: ['projects-nav'] })
+                                    jump(id)
+                                }} />
+                        </div>
                     </div>
                     {series.volumes.length === 0 ? (
-                        <Empty description="上传文件或粘贴一卷小说的正文。" />
+                        <Empty description="可从第一话开始逐章录入，也可一次导入整卷。" />
                     ) : (
                         <UnderstandSource projectId={projectId} series={series} bulkRun={bulkRun} />
                     )}
@@ -273,7 +283,7 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
                         <div className="space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <h2 className="m-0 text-base">{chapter.data.title}</h2>
-                                {chapter.data.analysis_status !== 'completed' && (
+                                {chapter.data.analysis_status !== 'completed' && chapter.data.analysis_status !== 'not_applicable' && (
                                     <Button
                                         theme="solid"
                                         loading={understand.isPending || chapter.data.analysis_status === 'running'}
@@ -327,29 +337,23 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
                     )}
                 </section>
             </div>
-            {series.findings.length > 0 && (
-                <section className={panelClass}>
-                    <h2 className="m-0 mb-3 text-base">原著事实与证据</h2>
-                    <div className="space-y-2">
-                        {series.findings.map((item) => (
-                            <details key={item.id} className="rounded px-3 py-2 border border-[var(--border)]">
-                                <summary className="cursor-pointer text-sm">
-                                    <Tag size="small" className="mr-2">{findingLabels[item.kind] || item.kind}</Tag>
-                                    {item.name} · {item.evidence.length} 处原文
-                                </summary>
-                                <p className="text-sm">{item.description}</p>
-                                {item.evidence.map((evidence, index) => (
-                                    <div key={index} className="flex flex-wrap items-baseline gap-2 text-sm">
-                                        <Button theme="borderless" size="small" onClick={() => jump(evidence.chapter_id, evidence.paragraph_number)}>
-                                            {chapters.find((item) => item.id === evidence.chapter_id)?.title} · 第 {evidence.paragraph_number} 段
-                                        </Button>
-                                        <span>「{evidence.quote}」</span>
-                                        {evidence.stage && <Tag size="small">{clueStages[evidence.stage] || evidence.stage}</Tag>}
-                                    </div>
-                                ))}
-                            </details>
-                        ))}
+            {chapterId && (
+                <section className={`${panelClass} space-y-3`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="m-0 text-base">本章原著证据</h2>
+                        <div className="flex flex-wrap gap-3 text-sm text-[var(--accent)]">
+                            <Link to={`/projects/${projectId}?view=pits&mode=source`} className="hover:underline">全书伏笔</Link>
+                            <Link to={`/projects/${projectId}?view=story&mode=source`} className="hover:underline">全书事实与设定</Link>
+                        </div>
                     </div>
+                    {chapterFindings.length > 0 ? (
+                        <details key={chapterId}>
+                            <summary className="cursor-pointer text-sm text-[var(--text-secondary)]">查看本章 {chapterFindings.length} 条证据</summary>
+                            <div className="mt-3"><SourceFindings projectId={projectId} series={series} findings={chapterFindings} onJump={jump} /></div>
+                        </details>
+                    ) : (
+                        <p className="m-0 text-sm text-[var(--text-muted)]">本章暂无证据条目。</p>
+                    )}
                 </section>
             )}
             <UploadVolume projectId={projectId} visible={showUpload || params.get('import') === 'volume'} onClose={() => {
@@ -405,10 +409,11 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
                         aria-labelledby="novel-image-backend"
                         value={draft.image_backend || 'default'}
                         style={{ width: '100%' }}
-                        onChange={(backend) => setDraft({ ...draft, image_backend: backend === 'codex_imagegen' ? 'codex_imagegen' : '' })}
+                        onChange={(backend) => setDraft({ ...draft, image_backend: backend === 'codex_imagegen' || backend === 'antigravity' ? backend : '' })}
                         optionList={[
                             { value: 'default', label: '沿用模型中心的生图绑定' },
                             { value: 'codex_imagegen', label: '当前项目使用本地 Codex 生图' },
+                            { value: 'antigravity', label: '当前项目使用 Agy 生图' },
                         ]}
                     />
                 </Field>
@@ -458,8 +463,7 @@ function Workspace({ projectId }: { projectId: string }) {
     const [params, setParams] = useSearchParams()
     const client = useQueryClient()
     const project = useQuery({ queryKey: ['project', projectId], queryFn: () => projectService.get(projectId) })
-    const catalog = useQuery({ queryKey: ['novel-catalog'], queryFn: novelService.list })
-    const exists = catalog.data?.some((item) => item.id === projectId)
+    const exists = project.data?.has_novel
     const bulkTaskId = params.get('source-task')
     const bulkKey = ['novel-bulk', projectId, bulkTaskId]
     const bulk = useQuery({
@@ -495,7 +499,11 @@ function Workspace({ projectId }: { projectId: string }) {
     })
     const create = useMutation({
         mutationFn: () => novelService.create(projectId),
-        onSuccess: () => client.invalidateQueries({ queryKey: ['novel-catalog'] }),
+        onSuccess: () => {
+            client.invalidateQueries({ queryKey: ['project', projectId] })
+            client.invalidateQueries({ queryKey: ['projects'] })
+            client.invalidateQueries({ queryKey: ['projects-nav'] })
+        },
     })
     const navigate = useNavigate()
     const requestedTab = params.get('tab')
@@ -508,11 +516,14 @@ function Workspace({ projectId }: { projectId: string }) {
                     <h1 className="m-0 font-editorial text-2xl font-bold">小说改编</h1>
                     {project.data && <p className="m-0 mt-1 text-sm text-[var(--text-secondary)]">{project.data.title}</p>}
                 </div>
-                <Link to={`/projects/${projectId}`} className="text-sm text-[var(--accent)]">返回项目章节</Link>
+                <div className="flex flex-wrap items-center gap-3">
+                    <Link to={`/projects/${projectId}?view=episodes&source=novel`} className="text-sm text-[var(--accent)]">查看改编漫画目录</Link>
+                    {project.data && <DeleteProjectButton project={project.data} onDeleted={() => navigate('/projects', { replace: true })} />}
+                </div>
             </header>
-            {(catalog.isLoading || series.isLoading) && <Spin />}
-            {(catalog.isError || series.isError) && <Banner type="danger" description="无法加载小说资料库。" closeIcon={null} />}
-            {catalog.isSuccess && !exists && (
+            {(project.isLoading || series.isLoading) && <Spin />}
+            {(project.isError || series.isError) && <Banner type="danger" description="无法加载小说资料库。" closeIcon={null} />}
+            {project.isSuccess && !exists && (
                 <div className={panelClass}>
                     <Empty title="建立小说资料库" description="导入小说原文后，即可逐章理解并规划漫画分话。" />
                     <div className="mt-3 flex justify-center">

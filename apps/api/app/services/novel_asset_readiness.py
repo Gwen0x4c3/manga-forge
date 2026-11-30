@@ -6,6 +6,7 @@ from collections import defaultdict
 from sqlalchemy import select
 
 from app.models.asset import Asset
+from app.models.novel import NovelFinding
 from app.services.novel_asset_details import VISUAL_ASSET_TYPES, refresh_visual_details
 from app.services.novel_render import (
     NovelRenderInputs,
@@ -13,9 +14,9 @@ from app.services.novel_render import (
     design_prompt,
     find_design,
     is_manual_primary,
+    library_reference,
     nearest_illustration,
     refresh_render_board,
-    uploaded_reference,
 )
 
 VISUAL_CUES = re.compile(
@@ -26,10 +27,12 @@ VISUAL_CUES = re.compile(
     re.IGNORECASE,
 )
 STATUS_RANK = {
-    "missing": 0, "generated": 1, "available": 2, "book_illustration": 3,
+    "missing": 0, "generated": 1, "available": 2, "original_design": 2, "book_illustration": 3,
     "user_primary": 4, "pending_design": 5, "selected": 6,
 }
 TYPE_RANK = {"character": 0, "outfit": 1, "item": 2, "location": 3}
+OFFSTAGE = re.compile(r"(?:本人|本段|本场景|本章)(?:未|尚未|没有)(?:出场|登场)|"
+                      r"仅(?:被|在对话中|传闻)?提及|只在对话中提到|mentioned only|only mentioned", re.IGNORECASE)
 
 
 def image_origin(image):
@@ -40,6 +43,8 @@ def image_origin(image):
         return "user_primary"
     if meta.get("source") == "novel_illustration":
         return "book_illustration"
+    if meta.get("source") == "novel_original_design":
+        return "original_design"
     if meta.get("novel_design_key"):
         return "generated"
     return "available"
@@ -106,14 +111,15 @@ def suggestion(asset, occurrences, profile):
     }
 
 
-def ranked_suggestions(catalog, occurrences, profile):
+def ranked_suggestions(catalog, occurrences, profile, *, chapter=False):
     ranked = []
+    single_appearance_types = {"character", "outfit"} if chapter else VISUAL_ASSET_TYPES
     for asset_id, relevant in occurrences.items():
         asset = catalog[asset_id]
         if asset["type"] not in VISUAL_ASSET_TYPES:
             continue
-        # A speaking/acting character or a designated design can matter in only one panel.
-        if not (asset.get("locked") or asset["type"] in {"character", "outfit"} or len(relevant) > 1):
+        # A prop can matter even if it appears in only one panel or source paragraph.
+        if not (asset.get("locked") or asset["type"] in single_appearance_types or len(relevant) > 1):
             continue
         item = suggestion(asset, relevant, profile)
         if item:
@@ -123,12 +129,28 @@ def ranked_suggestions(catalog, occurrences, profile):
                 STATUS_RANK[item["reference_status"]], asset["name"].casefold(), asset_id,
             )
             ranked.append((priority, item))
-    return [item for _, item in sorted(ranked)[:8]]
+    ranked.sort(key=lambda entry: entry[0])
+    return [item for _, item in (ranked[:8] if chapter else ranked)]
 
 
 async def outline_readiness(db, project_id, entries, sources, profile, *, basis="outline"):
     entries = await refresh_visual_details(db, project_id, entries)
     appearances = {asset["id"]: appearance_ranges(asset, sources) for asset in entries}
+    # A character mentioned in conversation may appear on screen later in the same episode.
+    # Exclude only those specific references whose evidence explicitly says they are off screen.
+    characters = [a["id"] for a in entries if a["type"] == "character" and appearances[a["id"]]]
+    if characters:
+        records = await db.execute(select(NovelFinding.asset_id, NovelFinding.evidence).where(
+            NovelFinding.series_id == project_id, NovelFinding.kind == "character",
+            NovelFinding.asset_id.in_(characters),
+        ))
+        for aid, evidence in records:
+            offstage, onscreen = set(), set()
+            for point in evidence or []:
+                positions = offstage if OFFSTAGE.search(point.get("description", "")) else onscreen
+                positions.add((point["chapter_id"], point["paragraph_number"]))
+            omit = offstage - onscreen
+            appearances[aid] = [ref for ref in appearances[aid] if (ref["chapter_id"], ref["start"]) not in omit]
     catalog = [asset for asset in entries if appearances[asset["id"]]]
     if catalog:
         active = set(await db.scalars(
@@ -147,11 +169,14 @@ async def outline_readiness(db, project_id, entries, sources, profile, *, basis=
             image = (
                 inputs.primary.get(aid)
                 or nearest_illustration(inputs.originals[aid], [source])
-                or uploaded_reference(inputs.images[aid])
+                or library_reference(inputs.images[aid])
                 or find_design(inputs.images[aid], asset, inputs.profile)
             )
             occurrences[aid].append((None, [source], image_origin(image), image))
-    return {"basis": basis, "suggestions": ranked_suggestions(inputs.assets, occurrences, inputs.profile)}
+    return {
+        "basis": basis,
+        "suggestions": ranked_suggestions(inputs.assets, occurrences, inputs.profile, chapter=basis == "chapter"),
+    }
 
 
 async def storyboard_readiness(db, project_id, board):
@@ -170,7 +195,7 @@ async def storyboard_readiness(db, project_id, board):
                 status = "omitted" if not ref else "selected" if image else "pending_design"
             else:
                 # A usable library reference may be absent simply because the panel has no free slot.
-                image = image or uploaded_reference(inputs.images[asset["id"]]) or find_design(
+                image = image or library_reference(inputs.images[asset["id"]]) or find_design(
                     inputs.images[asset["id"]], asset, profile,
                 )
                 status = image_origin(image)

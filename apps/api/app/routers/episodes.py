@@ -27,12 +27,13 @@ router = APIRouter()
 async def list_episodes(
     project_id: str,
     branch_id: str | None = None,
+    source_group: str | None = Query(None, pattern="^(import|novel|generated)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
 ):
     items, total = await episode_service.list_episodes(
-        db, project_id, branch_id=branch_id, page=page, page_size=page_size
+        db, project_id, branch_id=branch_id, page=page, page_size=page_size, source_group=source_group
     )
     return {"items": [EpisodeResponse.model_validate(e) for e in items], "total": total}
 

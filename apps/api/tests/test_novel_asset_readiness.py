@@ -9,7 +9,8 @@ from app.models.asset import Asset
 from app.models.asset_image import AssetImage
 from app.models.branch import Branch
 from app.models.episode import Episode
-from app.models.novel import NovelChapter, NovelParagraph, NovelSeries, NovelVolume
+from app.models.episode_memory import EpisodeMemory
+from app.models.novel import NovelChapter, NovelFinding, NovelParagraph, NovelSeries, NovelVolume
 from app.models.novel_adaptation import NovelAdaptation
 from app.routers.assets import router as asset_router
 from app.routers.novel_render import router as novel_render_router
@@ -34,7 +35,8 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
     regional = finding("tower", "location", 2, True)
     incidental = finding("stool", "item", 1, False)
     global_only = finding("crown", "item", 3, True)
-    findings = [lead, book, regional, incidental, global_only]
+    offstage = finding("classmate", "character", 1, False)
+    findings = [lead, book, regional, incidental, global_only, offstage]
     first_source = {"chapter_id": "chapter", "start": 1, "end": 1}
 
     with Session(engine) as session:
@@ -49,7 +51,11 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
             Episode(id="episode", project_id="overlord", branch_id="main", number=1, source="novel"),
             NovelAdaptation(
                 id="plan", project_id="overlord",
-                payload={"episodes": [{"sources": [first_source]}], "assets": findings, "visual_profile": {}},
+                payload={
+                    "episodes": [{"sources": [first_source], "episode_id": "episode"}],
+                    "assets": findings,
+                    "visual_profile": {},
+                },
             ),
         ])
         for paragraph in range(1, 4):
@@ -58,6 +64,10 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
             session.add(
                 Asset(id=entry["id"], project_id="overlord", name=entry["name"], type=entry["type"])
             )
+        session.add(NovelFinding(series_id="overlord", asset_id="classmate", name="classmate", name_key="classmate",
+                                 kind="character", description="被同学提及", evidence=[
+                                     {"chapter_id": "chapter", "paragraph_number": 1, "description": "本人未出场"},
+                                 ]))
         session.add(Asset(
             id="restored", project_id="overlord", name="Traveler", type="character",
             tags={"novel_source_appearances": {"chapter": [2]}},
@@ -76,7 +86,7 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
     assert {item["asset_id"] for item in chapter["suggestions"]} == {"lead", "tower", "crown", "restored"}
     outline = client.get(planned).json()
     assert outline["basis"] == "outline"
-    assert [item["asset_id"] for item in outline["suggestions"]] == ["lead"]
+    assert [item["asset_id"] for item in outline["suggestions"]] == ["lead", "stool"]
     assert outline["suggestions"][0]["issues"] == ["missing_reference", "missing_visual_details"]
 
     panel = {"panel_id": "p1", "novel_asset_ids": ["lead", "guide"], "source_refs": [first_source], "prompt": "Escape"}
@@ -90,6 +100,11 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
     assert lead_gap["asset_id"] == "lead"
     assert lead_gap["priority"] == "high"
     assert lead_gap["panel_ids"] == ["p1"]
+
+    panel["novel_asset_ids"] = ["classmate"]
+    visible = client.post(draft, json={"storyboard": board}).json()["suggestions"]
+    assert [item["asset_id"] for item in visible] == ["classmate"]
+    panel["novel_asset_ids"] = ["lead", "guide"]
 
     panel["novel_reference_assets"] = [{"asset_id": "lead", "image_id": None, "role": "identity"}]
     lead_gap, = client.post(draft, json={"storyboard": board}).json()["suggestions"]
@@ -105,7 +120,11 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
 
     file = BytesIO()
     Image.new("RGB", (4, 4)).save(file, format="PNG")
-    upload = client.post("/api/v1/projects/assets/lead/images", files={"file": ("lead.png", file.getvalue())})
+    upload = client.post(
+        "/api/v1/projects/assets/lead/images",
+        files={"file": ("lead.png", file.getvalue())},
+        data={"source_note": "User reference"},
+    )
     assert upload.status_code == 201, upload.text
     image_id = upload.json()["id"]
     planned_preview = client.post(preview, json={"storyboard": board}).json()["panels"][0]
@@ -115,4 +134,16 @@ def test_readiness_tracks_evidence_and_panel_choices(novel_app, monkeypatch):  #
     panel_preview = client.post(preview, json={"storyboard": board}).json()["panels"][0]
     assert {ref["image_id"] for ref in panel_preview["references"]} == {image_id, "book-image"}
     assert client.post(draft, json={"storyboard": board}).json()["suggestions"] == []
-    assert client.get(planned).json()["suggestions"] == []
+    assert [item["asset_id"] for item in client.get(planned).json()["suggestions"]] == ["stool"]
+
+    # Once there is a storyboard, check what the panels use instead of everything in the source cut.
+    panel["novel_asset_ids"] = ["stool"]
+    with Session(engine) as session:
+        session.add(EpisodeMemory(episode_id="episode", type="storyboard_json", content=board))
+        session.commit()
+    saved = client.get(planned).json()
+    assert saved["basis"] == "storyboard"
+    stool_gap, = saved["suggestions"]
+    assert stool_gap["asset_id"] == "stool"
+    assert stool_gap["panel_ids"] == ["p1"]
+    assert stool_gap["reference_prompt"]

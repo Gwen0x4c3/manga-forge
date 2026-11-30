@@ -209,6 +209,70 @@ async def get_chapter(db: AsyncSession, chapter_id: str) -> NovelChapter:
     return chapter
 
 
+async def import_single_chapter(
+    db: AsyncSession, series_id: str, volume_number: int, number: int, title: str,
+    volume_title: str | None, body: bytes | None,
+) -> ChapterSummary:
+    """Save a numbered source entry. A missing body denotes an illustration collection."""
+    title = title.strip()
+    volume_title = (volume_title or "").strip()
+    if not title:
+        raise HTTPException(422, "请填写章节标题")
+    paragraphs = []
+    if body is not None:
+        if len(body) > MAX_SOURCE_BYTES:
+            raise HTTPException(413, "单章正文大小上限为 16 MiB")
+        try:
+            text = body.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(422, "请使用 UTF-8 编码的 TXT 或 Markdown 文件") from exc
+        if "\x00" in text:
+            raise HTTPException(422, "章节正文包含空字符，请检查文件编码")
+        # A single chapter has explicit boundaries. Headings are ordinary source lines.
+        paragraphs = [line for line in text.split("\n") if line.strip()]
+        if not paragraphs:
+            raise HTTPException(422, "请输入章节正文")
+
+    # Serialize with whole-volume imports as well as concurrent first chapters of a new volume.
+    if await db.scalar(select(NovelSeries.id).where(NovelSeries.id == series_id).with_for_update()) is None:
+        raise HTTPException(404, "小说系列不存在")
+    volume = await db.scalar(select(NovelVolume).where(
+        NovelVolume.series_id == series_id, NovelVolume.number == volume_number,
+    ))
+    if volume is None:
+        volume = NovelVolume(
+            series_id=series_id, number=volume_number,
+            title=volume_title or f"第 {volume_number} 卷",
+            source_hash=hashlib.sha256(f"\0manual-volume/{volume_number}".encode()).hexdigest(),
+        )
+        db.add(volume)
+        await db.flush()
+    elif volume_title and volume.title != volume_title:
+        raise HTTPException(409, f"第 {volume_number} 卷已命名为《{volume.title}》，请确认所属卷")
+
+    chapter = await db.scalar(select(NovelChapter).where(
+        NovelChapter.volume_id == volume.id, NovelChapter.number == number,
+    ))
+    if chapter is not None:
+        if chapter.title == title and (chapter.analysis_status == "not_applicable") == (body is None):
+            stored = await get_paragraphs(db, chapter.id)
+            if paragraphs == [p.text for p in stored]:
+                return summarize_chapter(chapter)
+        raise HTTPException(409, f"本卷的第 {number} 个位置已有《{chapter.title}》，请选择空闲序号")
+    chapter = NovelChapter(
+        volume_id=volume.id, number=number, title=title,
+        analysis_status="pending" if body is not None else "not_applicable",
+    )
+    db.add(chapter)
+    await db.flush()
+    db.add_all([
+        NovelParagraph(chapter_id=chapter.id, number=index, text=line)
+        for index, line in enumerate(paragraphs, 1)
+    ])
+    await db.commit()
+    return summarize_chapter(chapter)
+
+
 async def get_paragraphs(db: AsyncSession, chapter_id: str) -> list[NovelParagraph]:
     return list((await db.scalars(
         select(NovelParagraph).where(NovelParagraph.chapter_id == chapter_id).order_by(NovelParagraph.number)
@@ -244,7 +308,11 @@ async def pending_chapter_ids(db: AsyncSession, series_id: str, volume_id: str |
     statement = (
         select(NovelChapter.id)
         .join(NovelVolume)
-        .where(NovelVolume.series_id == series_id, or_(NovelChapter.analysis_status != "completed", pending_art))
+        .where(
+            NovelVolume.series_id == series_id,
+            NovelChapter.analysis_status != "not_applicable",
+            or_(NovelChapter.analysis_status != "completed", pending_art),
+        )
         .order_by(NovelVolume.number, NovelChapter.number)
     )
     if volume_id is not None:

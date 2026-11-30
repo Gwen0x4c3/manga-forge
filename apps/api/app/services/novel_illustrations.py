@@ -24,7 +24,15 @@ from app.core.llm import get_active_llm_config, get_raw_openai_client
 from app.core.telemetry import usage_context
 from app.models.asset import Asset
 from app.models.asset_image import AssetImage
-from app.models.novel import NovelChapter, NovelFinding, NovelIllustration, NovelParagraph, NovelVolume, novel_id
+from app.models.novel import (
+    NovelChapter,
+    NovelFinding,
+    NovelIllustration,
+    NovelParagraph,
+    NovelSeries,
+    NovelVolume,
+    novel_id,
+)
 from app.schemas.novel import IllustrationResponse
 from app.services import storage_service
 from app.services.novel_epub import IllustrationFormatError, SourceIllustration, read_raster
@@ -252,6 +260,11 @@ async def _apply_assignment(
 
 
 async def manually_assign(db: AsyncSession, illustration_id: str, asset_id: str | None) -> NovelIllustration:
+    project_id = (
+        select(NovelVolume.series_id).join(NovelChapter).join(NovelIllustration)
+        .where(NovelIllustration.id == illustration_id).scalar_subquery()
+    )
+    await db.scalar(select(NovelSeries.id).where(NovelSeries.id == project_id).with_for_update())
     row = await _get_for_update(db, illustration_id)
     chapter, volume = await _source(db, row)
     asset = await db.get(Asset, asset_id) if asset_id is not None else None
@@ -335,6 +348,7 @@ async def _vision_context(
         points = [
             point for point in item.evidence
             if (point["volume_number"], point["chapter_number"]) <= (volume.number, chapter.number)
+            or (chapter.analysis_status == "not_applicable" and point["volume_number"] == volume.number)
         ]
         if points:
             prior[item.asset_id] = points[-1]
@@ -437,7 +451,7 @@ async def recognize_one(db: AsyncSession, illustration_id: str, *, explicit: boo
     if row.assignment == "manual" or row.status == "assigned":
         await db.commit()
         return row
-    if chapter.analysis_status != "completed":
+    if chapter.analysis_status not in ("completed", "not_applicable"):
         raise HTTPException(409, "请先完成本章的原文理解")
     if row.status == "running" and row.recognition_lease_until and row.recognition_lease_until > now():
         await db.commit()
@@ -471,12 +485,20 @@ async def recognize_one(db: AsyncSession, illustration_id: str, *, explicit: boo
         logger.warning("Novel illustration %s recognition failed (%s)", illustration_id, type(exc).__name__)
         return row
 
+    await db.scalar(select(NovelSeries.id).where(NovelSeries.id == volume.series_id).with_for_update())
     row = await _get_for_update(db, illustration_id)
     if row.recognition_token == token:
-        row.suggestions = suggestions
-        asset = await db.get(Asset, match["asset_id"]) if match else None
-        if asset and (asset.project_id != volume.series_id or asset.type != "character"):
-            asset = None
+        current = {
+            asset.id: asset for asset in await db.scalars(select(Asset).where(
+                Asset.project_id == volume.series_id, Asset.type == "character",
+                Asset.id.in_([item["asset_id"] for item in suggestions]),
+            ).execution_options(populate_existing=True))
+        }
+        row.suggestions = [
+            {**item, "name": current[item["asset_id"]].name}
+            for item in suggestions if item["asset_id"] in current
+        ]
+        asset = current.get(match["asset_id"]) if match else None
         await _apply_assignment(db, row, chapter, volume, asset, "vision", match["confidence"] if asset else None)
     await db.commit()
     return row
