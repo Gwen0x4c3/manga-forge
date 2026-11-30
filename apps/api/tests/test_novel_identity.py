@@ -16,7 +16,7 @@ from app.services.asset_service import merge_assets, update_asset
 from app.services.novel_adaptation import plan_key
 from app.services.novel_asset_details import refresh_visual_details
 from app.services.novel_identity import merge_novel_characters
-from app.services.novel_understanding import finding_key
+from app.services.novel_understanding import finding_key, save_findings
 from fastapi import HTTPException
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
@@ -170,6 +170,58 @@ async def test_manual_alias_binding_preserves_other_tags_and_updates_draft_catal
     assert draft[0]["aliases"] == ["旅人", "青羽"]
     with pytest.raises(HTTPException, match="独立人物档案"):
         await update_asset(db, actor, AssetUpdate(aliases=["阿米娅"]))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("quotes", "aliases", "previous", "other_name", "should_merge"), [
+    (["你该向青山同学学习。", "青山遥。"], [], [], None, True),
+    (["我喊住了青山。", "青山遥停下脚步。"], [], ["青山"], None, True),
+    (["青山的全名是青山遥。"], ["青山"], [], None, True),
+    (["青山遥停下脚步。"], ["青山"], ["青山"], None, False),
+    (["青山和青山遥一起进门。"], ["青山"], ["青山"], None, False),
+    (["去青山公园见面。", "青山遥停下脚步。"], ["青山"], [], None, False),
+    (["这是青山同学的妹妹。", "青山遥。"], [], [], None, False),
+    (["你该向青山同学学习。", "青山遥。"], ["青山"], ["青山"], "青山葵", False),
+])
+async def test_surname_reveal_requires_independent_unambiguous_evidence(
+    identity_db, quotes, aliases, previous, other_name, should_merge,
+):
+    db = AsyncSessionAdapter(identity_db)
+    early = extraction(None, "青山", 1)
+    await save_findings(db, "series", {"findings": [early]})
+    identity_db.commit()
+    original_id = early["asset_id"]
+
+    found = extraction(None, "青山遥", 10)
+    found.update(evidence=[evidence(10 + i * 4, text) for i, text in enumerate(quotes)],
+                 aliases=aliases, previous_names=previous)
+    entries = [found]
+    if other_name:
+        entries.append(extraction(None, other_name, 20))
+    await save_findings(db, "series", {"findings": entries})
+    identity_db.commit()
+    actor = identity_db.get(Asset, found["asset_id"])
+    assert actor.name == "青山遥"
+    assert (actor.id == original_id) == should_merge
+    assert ("青山" in (actor.tags or {}).get("aliases", [])) == should_merge
+    if should_merge:
+        later = extraction(None, "青山", 30)
+        await save_findings(db, "series", {"findings": [later]})
+        assert (later["asset_id"], later["name"]) == (original_id, actor.name)
+    else:
+        assert identity_db.get(Asset, original_id).name == "青山"
+
+
+@pytest.mark.asyncio
+async def test_shared_surname_is_left_unresolved_when_another_family_member_appears(identity_db):
+    db = AsyncSessionAdapter(identity_db)
+    identity_db.add(Asset(project_id="series", type="character", name="青山遥", tags={"aliases": ["青山"]}))
+    identity_db.commit()
+    short = extraction(None, "青山", 1)
+    sibling = extraction(None, "青山葵", 2)
+    await save_findings(db, "series", {"findings": [short, sibling]})
+    assert short["asset_id"] is None and short["identity_unresolved"]
+    assert sibling["asset_id"] and identity_db.get(Asset, sibling["asset_id"]).name == "青山葵"
 
 
 @pytest.mark.asyncio

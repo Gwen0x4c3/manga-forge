@@ -38,6 +38,8 @@ scenes 中每项含 title、summary、evidence，记录关键动作、对话、�
 按剧情变化归并相邻段落，只保留对改编有用的情节和发现，每条取一至三段简短确切的引文。
 实际行动或说话的具名人物须各有一条 character 档案。路人、仅提及的人以及后记中的作者和编辑不建角色档案。
 按原著确认的人物全名建档。简称、旧姓和明确的化名写入 aliases，附上能核验身份的原句。
+先用姓氏称呼、随后用全名介绍同一人物时，分别引用独立使用姓氏和揭示全名的原句。
+已建档的姓氏须填 previous_names；同姓多人而原文未说明所指时不要绑定简称。
 若原文揭示了 series_memory 或 earlier_in_chapter 中某个旧称（包括尚未具名的角色）的身份，
 把对应档案的精确旧名列入 previous_names，并用一至三条证据支持新名和旧称所指为同一人。
 相似姓名、双胞胎、亲属或另一视角的同一称谓不能推断成同一人。普通关系称呼须带明所指，例如「主人公的女友」。
@@ -349,6 +351,34 @@ def _supports_previous_name(previous, name, aliases, evidence):
     return False
 
 
+def _surname_prefixes(name: str) -> Iterator[str]:
+    if re.fullmatch(r"[\u3400-\u9fff]{3,7}", name):
+        for end in range(2, min(5, len(name))):
+            if len(name) - end <= 3:
+                yield name[:end]
+
+
+def _supports_surname(short: str, full: str, proposed: bool, evidence: list[dict]) -> bool:
+    # A full name contains its surname. The short form must also occur independently.
+    quotes = [(p["paragraph_number"], _source_label(p["quote"])) for p in evidence]
+    for number, quote in quotes:
+        if full not in quote:
+            continue
+        if re.search(short + r"(?:同学|同學|先生|小姐)?(?:的全名是|全名叫|全名是|本名是|的本名是)[「『]?"
+                     + full + r"(?:[」』，,。.!！?？]|$)", quote):
+            return True
+        introduction = quote.strip(" \t\n「」『』“”。.!！?？") == full
+        for other_number, other in quotes:
+            if abs(number - other_number) > 4 or full in other or short not in other:
+                continue
+            honorific = re.search(short + r"(?:同学|同學|先生|小姐|老师|老師|さん|君)(?!的|の)", other)
+            if honorific and (proposed or introduction):
+                return True
+            if proposed and re.search(short + r"(?=[\s，,。.!！?？、：:「」『』”’]|$)", other):
+                return True
+    return False
+
+
 async def reconcile_character_entries(db, series_id, characters, entries):
     def matches(name):
         key = canonical_name(name)
@@ -358,15 +388,26 @@ async def reconcile_character_entries(db, series_id, characters, entries):
             if any(canonical_name(alias) == key for alias in character_aliases(a.tags))
         ]
 
+    full_names = {canonical_name(a.name) for a in characters.values()}
+    full_names.update(canonical_name(e["name"]) for e in entries if e["kind"] == "character")
+    surname_owners: dict[str, set[str]] = {}
+    for full in full_names:
+        for short in _surname_prefixes(full):
+            surname_owners.setdefault(short, set()).add(full)
+
     resolved = []
     for entry in entries:
         if entry["kind"] != "character":
             continue
         name = entry["name"].strip()
+        name_key = canonical_name(name)
         quotes = _source_label("\n".join(point["quote"] for point in entry["evidence"]))
         aliases = [a.strip() for a in entry.get("aliases", [])
                    if a.strip() and not _generic_role(a) and _name_in_evidence(a, quotes)]
         existing = matches(name)
+        if len(surname_owners.get(name_key, ())) > 1 and not any(canonical_name(a.name) == name_key for a in existing):
+            entry.update(identity_unresolved=True, asset_id=None)
+            continue
         # A bare role can refer to a different speaker's relative. Require a confirmed identity in that case.
         generic_alias = _generic_role(name) and any(
             _source_label(alias) == _source_label(name)
@@ -374,6 +415,19 @@ async def reconcile_character_entries(db, series_id, characters, entries):
         ) and all(canonical_name(a.name) != canonical_name(name) for a in existing)
         target = existing[0] if len(existing) == 1 and not generic_alias else None
         confirmed = {}
+        proposed = {canonical_name(a) for a in [*aliases, *entry.get("previous_names", [])]}
+        prefixes = set(_surname_prefixes(name_key))
+        aliases = [a for a in aliases if canonical_name(a) not in prefixes]
+        for short in sorted(prefixes):
+            # Consider the whole chapter, including names that will only be saved in a later window.
+            if len(surname_owners[short]) != 1 or not _supports_surname(
+                short, name_key, short in proposed, entry["evidence"],
+            ):
+                continue
+            candidates = matches(short)
+            if not candidates or all(canonical_name(a.name) in (short, name_key) for a in candidates):
+                aliases.append(short)
+                confirmed.update((a.id, a) for a in candidates if canonical_name(a.name) == short)
         # A model-proposed consolidation must name an existing record and cite both designations.
         # A shared surname or role is never sufficient to look up and merge two similar names.
         if _name_in_evidence(name, quotes) or aliases:
@@ -386,6 +440,8 @@ async def reconcile_character_entries(db, series_id, characters, entries):
             if len(provisional) == 1:
                 confirmed[provisional[0].id] = provisional[0]
             for old in entry.get("previous_names", []):
+                if canonical_name(old) in prefixes:
+                    continue  # Surnames use the independent evidence and ambiguity checks above.
                 candidates = matches(old)
                 if len(candidates) == 1 and _supports_previous_name(old, name, aliases, entry["evidence"]):
                     confirmed[candidates[0].id] = candidates[0]
@@ -404,7 +460,8 @@ async def reconcile_character_entries(db, series_id, characters, entries):
         if target:
             old_ids = [aid for aid in confirmed if aid != target.id]
             # When called by a known nickname, retain the catalog's canonical name.
-            shorter = canonical_name(target.name).endswith(canonical_name(name))
+            target_key = canonical_name(target.name)
+            shorter = target_key.endswith(name_key) or name_key in _surname_prefixes(target_key)
             new_name = name if not existing and confirmed and not shorter else target.name
             if shorter and name != new_name and _name_in_evidence(name, quotes):
                 aliases.append(name)
