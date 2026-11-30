@@ -8,6 +8,8 @@ Set up the app using the [local quick start](README.md#run-locally). Open a PR a
 `main`, explain the change, and include the checks you ran. For UI work, include a
 screenshot or describe the route and actions reviewers should try.
 
+Install FFmpeg for the video tests.
+
 ```sh
 make lint
 .venv/bin/python -m pytest apps/api/tests -q
