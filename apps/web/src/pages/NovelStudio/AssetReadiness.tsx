@@ -33,13 +33,19 @@ type AssetScope =
 const installCommand = 'npx skills add gwen0x4c3/manga-forge'
 
 function agentInstruction(projectId: string, scope: AssetScope, suggestions: NovelAssetSuggestion[]) {
+    const api = `${window.location.origin}/api/v1`
+    const series = `${api}/novels/series/${projectId}`
     const context = 'chapterId' in scope ? { chapter_id: scope.chapterId } : 'planId' in scope
         ? { plan_id: scope.planId, episode_number: scope.index + 1 }
         : { episode_id: scope.episodeId }
-    const assets = suggestions.map(({ asset_id, name, type, priority, issues, panel_ids, source_refs,
-        reference_status, reference_image_id, reference_prompt }) => (
-        { asset_id, name, type, priority, issues, panel_ids, source_refs, reference_status, reference_image_id, reference_prompt }
-    ))
+    const assets = suggestions.map(({ asset_id, name, type, description, visual_tags, priority, issues, panel_ids,
+        source_refs, reference_status, reference_image_id, reference_image_url, reference_prompt }) => ({
+        asset_id, name, type, description, visual_tags, priority, issues, panel_ids, source_refs,
+        reference_status, reference_image_id, reference_prompt,
+        ...(reference_image_url ? { current_image: new URL(reference_image_url, window.location.origin).href } : {}),
+        gallery_url: `${api}/projects/assets/${asset_id}/images`,
+        ...(type === 'character' ? { original_design_url: `${series}/assets/${asset_id}/original-design` } : {}),
+    }))
     return [
         '使用 manga-forge-asset-curator 为这个 MangaForge 小说改编范围补充资产。若未安装，运行：',
         installCommand,
@@ -48,11 +54,14 @@ function agentInstruction(projectId: string, scope: AssetScope, suggestions: Nov
         `项目 ID：${projectId}`,
         `改编范围：${JSON.stringify({ title: scope.title, ...context })}`,
         '',
-        '只处理下列资产 ID。核对原文段落、已关联的书内插图和现有图集，按缺口补充可绘制的视觉描述和标签，或准备参考图。若书内资料不足，用作品名、角色原名和卷号检索出版社或作品官网，核实出处。保留原有标签、原文依据和可用参考图。',
-        '上传已有图片时，使用书内插图、用户提供的文件或有明确授权的来源。记录 source_url（如有）及 source_note，写清作者、出处与使用依据。来源存疑或需要切换主图时，先请我确认。',
-        '查不到可用形象时按本话的实际镜头判断。反复露脸、需要读者认出，或身形服饰关系到剧情的角色，可以用本作品的作图服务生成一张改编原创设定。只出现一次的普通路人可留给画格临场绘制。',
-        `对需要固定形象的角色，POST ${window.location.origin}/api/v1/novels/series/${projectId}/assets/{asset_id}/original-design。JSON 填 framing（靠脸和表情辨认用 half_body，靠体态、制服全貌或装备辨认用 full_body）、reason（查找结果及定稿理由），可加 design_notes（原创辨识特征）。优先复用已有图。不要把原创造型写成原著事实。`,
-        '完成后逐项列出「角色或资产｜找图结果和出处｜处理结果｜图片链接或待办」。明确区分找到可用图、查过但未找到、找到但不能采用、路人无需查图。写出哪些已上传或复用、哪些已原创定稿（含构图）、哪些留给画格临场画。仅在有出处时断言官方从未展示；请求失败要保留在待办里。',
+        '只处理清单中的资产。已有可用图直接沿用；只在背景出现一次、无需辨认的路人记录为「临场绘制」即可。用户点名要固定形象的角色按需定稿。',
+        `其余先查图集（GET gallery_url）和本卷相关书内插图（GET ${api}/novels/chapters/{chapter_id}，见 data.illustrations）。归属明确的书内图用 PUT ${api}/novels/illustrations/{illustration_id}/assignment，JSON 为 {"asset_id":"对应资产 ID"}。`,
+        `书内没有可用图，再用「书名＋角色名或别名」做一轮网络图片搜索。书名可从 GET ${api}/projects/${projectId} 的 data.title 读取。只核对最相关候选的身份和来源。找到可用图就 POST 到 gallery_url，multipart 字段为 file、kind=reference、source_url、source_note。`,
+        '这一轮仍无可以确认并使用的图，就停止查找。已有查找结果直接接着用。无需查有没有漫画、翻漫画试读或逐页找人，也无需阅读 MangaForge 源码或查询数据库。',
+        '对需要固定形象的角色，现在直接 POST 对应的 original_design_url（application/json）。例如 {"framing":"half_body","reason":"书内插图和图片搜索均未找到可用图，需跨镜头辨认"}。按实际情况填写理由；靠脸和上衣辨认选 half_body，身形、整套服装或装备重要时选 full_body。可在 design_notes 中写原创特征。',
+        `只有需要纠正原文视觉信息时才 PATCH ${series}/assets/{asset_id}/visual-details，可传 description 或完整的 visual_tags 数组。生成设定图无需先修改角色资料。`,
+        '接口按作品设置作图并保存，data.status 为 created 或 reused 后记录 data.image_id 和 data.image_url 即完成，不必再上传或设主图。接口报错时记录 HTTP 状态和返回消息；如连接中断，先查图集再决定是否重试。',
+        '逐项汇报「角色或资产｜找图结果及出处｜已沿用、上传、原创定稿、临场绘制或待办｜图片链接」。原创图写明构图，查不到只写查过哪些来源。',
         '',
         JSON.stringify(assets, null, 2),
     ].join('\n')
