@@ -7,7 +7,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"></a>
 </p>
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
-<p align="center"><a href="#continue-a-manga">Manga continuation</a> · <a href="#adapt-a-novel">Novel adaptation</a> · <a href="#run-locally">Quick start</a></p>
+<p align="center"><a href="https://gwen0x4c3.github.io/manga-forge/">Project website</a> · <a href="#continue-a-manga">Manga continuation</a> · <a href="#adapt-a-novel">Novel adaptation</a> · <a href="#run-locally">Quick start</a></p>
 
 MangaForge extracts the cast, props and unresolved plot threads from an existing manga so you can storyboard and draw its next chapter. It also adapts novels into comics across multiple volumes.
 

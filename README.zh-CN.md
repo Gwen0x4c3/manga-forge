@@ -7,7 +7,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"></a>
 </p>
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
-<p align="center"><a href="#漫画续画">漫画续画</a> · <a href="#小说转漫画">小说转漫画</a> · <a href="#本地启动">本地启动</a></p>
+<p align="center"><a href="https://gwen0x4c3.github.io/manga-forge/zh/">项目官网</a> · <a href="#漫画续画">漫画续画</a> · <a href="#小说转漫画">小说转漫画</a> · <a href="#本地启动">本地启动</a></p>
 
 MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原作的故事续画下一话。也支持按卷导入小说，改编成漫画。
 

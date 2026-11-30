@@ -5,6 +5,10 @@ This file records user-facing changes to MangaForge. New entries go under
 
 ## [Unreleased]
 
+### Added
+
+- Bilingual project website with finished manga samples, workbench screenshots, and a self-hosting guide.
+
 ## [0.1.0] - 2026-11-30
 
 First stable release of the self-hosted MangaForge workbench.

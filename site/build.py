@@ -1,0 +1,43 @@
+"""Build the static MangaForge site. Usage: python3 site/build.py OUTPUT."""
+import argparse
+import html
+import json
+import shutil
+from pathlib import Path
+from string import Template
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+SHOWCASE = REPO / "docs" / "assets" / "showcase"
+IMAGES = (
+    "novel_ch1_p10.webp",
+    "novel_ch1_p26.webp",
+    "story_atlas_timeline.jpg",
+    "bubble_studio.jpg",
+    "novel_ch1_thumbnails.webp",
+)
+
+
+def build(output: Path) -> None:
+    assets = output / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    for name in ("tokens.css", "base.css", "style.css", "site.js"):
+        shutil.copyfile(HERE / name, output / name)
+    for name in IMAGES:
+        shutil.copyfile(SHOWCASE / name, assets / name)
+    for name in ("continuation.webp", "mark.svg"):
+        shutil.copyfile(HERE / "assets" / name, assets / name)
+    template = Template((HERE / "page.html").read_text(encoding="utf-8"))
+    locales = json.loads((HERE / "locales.json").read_text(encoding="utf-8"))
+    for locale, labels in locales.items():
+        folder = output if locale == "en" else output / "zh"
+        folder.mkdir(exist_ok=True)
+        values = {key: html.escape(value) for key, value in labels.items()}
+        (folder / "index.html").write_text(template.substitute(values), encoding="utf-8")
+    (output / ".nojekyll").touch()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    build(parser.parse_args().output)

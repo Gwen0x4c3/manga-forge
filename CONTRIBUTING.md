@@ -19,6 +19,10 @@ npm --prefix apps/web run build
 Add a short entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) when a change
 affects users. Describe any database migration or configuration change in the PR.
 
+The English and Chinese project website share a template in `site/`. Build a
+local preview with `python3 site/build.py /tmp/mangaforge-site` and serve that
+directory with `python3 -m http.server --directory /tmp/mangaforge-site`.
+
 ## Releasing
 
 1. Choose the next version. Move the notes from `Unreleased` to a dated section,
