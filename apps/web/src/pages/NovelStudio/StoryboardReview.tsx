@@ -170,7 +170,7 @@ function ReviewPanel({ id, projectId, panel, index, preview, editable, onChange 
     )
 }
 
-function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, canRender, onRender }: {
+export function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, canRender, onRender, pageNumber }: {
     projectId: string
     episodeId: string
     title: string
@@ -178,6 +178,7 @@ function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, 
     initial: Storyboard
     disabled: boolean
     canRender: boolean
+    pageNumber?: number
     onRender: (memoryId: string) => Promise<unknown>
 }) {
     const sectionId = useId()
@@ -262,10 +263,11 @@ function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, 
             <p className="m-0 text-sm text-[var(--text-secondary)]">{describePageArt(draft)}</p>
             <p className="m-0 text-sm text-[var(--text-secondary)]">同排画格从{draft.reading_direction === 'rtl' ? '右往左' : '左往右'}读</p>
             {draft.pages.map((page, pageIndex) => {
+                if (pageNumber !== undefined && page.page_number !== pageNumber) return null
                 const pagePreview = preview?.pages?.find((item) => item.page_number === page.page_number)
                 const boxes = pagePreview?.boxes ?? []
                 return (
-                    <details key={page.page_number} open={pageIndex === 0}
+                    <details key={page.page_number} open={pageNumber !== undefined || pageIndex === 0}
                         className="space-y-2 rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
                         <summary className="cursor-pointer font-semibold">第 {page.page_number} 页 · {layoutLabels[page.layout] ?? page.layout} · {page.panels.length} 格</summary>
                         {current && pagePreview?.prompt && (
@@ -302,7 +304,7 @@ function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, 
             {canRender && (
                 <div className="flex flex-wrap items-center gap-2">
                     <Button disabled={busy || !valid || draft === initial} loading={save.isPending} onClick={() => save.mutate()}>保存分镜</Button>
-                    <Button theme="solid" disabled={!canConfirm} onClick={() => setConfirming(true)}>确认分镜并开始绘制</Button>
+                    <Button theme="solid" disabled={!canConfirm} onClick={() => setConfirming(true)}>确认绘制整话（{draft.pages.length} 页）</Button>
                     {!valid && <span className="text-sm text-[var(--text-secondary)]">每格需填写分镜绘制提示词。</span>}
                 </div>
             )}

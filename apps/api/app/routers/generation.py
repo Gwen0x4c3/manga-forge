@@ -73,6 +73,7 @@ async def _lock_novel_episode_identity(db: AsyncSession, episode_id: str) -> str
 
 
 def _serialize_run(r: GenerationRun, include_context: bool = False) -> GenerationRunResponse:
+    hidden = {"storyboard_snapshot", "script_requests", "script_system"}
     return GenerationRunResponse(
         id=r.id,
         episode_id=r.episode_id,
@@ -80,7 +81,11 @@ def _serialize_run(r: GenerationRun, include_context: bool = False) -> Generatio
         status=r.status,
         backend=r.backend,
         model=r.model,
-        params={k: v for k, v in r.params.items() if k != "storyboard_snapshot"} if r.params is not None else None,
+        params={
+            **{k: v for k, v in r.params.items() if k not in hidden},
+            **({"script_request_pages": sorted(map(int, r.params["script_requests"]))}
+               if r.params.get("script_requests") else {}),
+        } if r.params is not None else None,
         retrieved_context=r.retrieved_context if include_context else None,
         error=r.error,
         commit_message=r.commit_message,
@@ -495,6 +500,16 @@ async def list_episode_runs(episode_id: str, db: AsyncSession = Depends(get_db))
     )
     runs = result.scalars().all()
     return {"items": [_serialize_run(r, include_context=True) for r in runs]}
+
+
+@router.get("/runs/{run_id}/storyboard-requests/{page_number}")
+async def get_storyboard_request(run_id: str, page_number: int, db: AsyncSession = Depends(get_db)):
+    run = await db.get(GenerationRun, run_id)
+    params = (run.params or {}) if run and run.stage == "novel_adapt" else {}
+    messages = params.get("script_requests", {}).get(str(page_number))
+    if not messages:
+        raise HTTPException(404, "本页没有已记录的分镜请求")
+    return {"messages": [{"role": "system", "content": params["script_system"]}, *messages]}
 
 
 @router.post("/render", response_model=RenderResponse)

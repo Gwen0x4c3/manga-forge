@@ -951,6 +951,8 @@ export const generationService = {
     }) => api.post<{ episode_id: string; episode_number: number; task_id: string; status: string }>('/generation/continue', data),
     getRun: (runId: string) => api.get<GenerationRun>(`/generation/runs/${runId}`),
     listEpisodeRuns: (episodeId: string) => api.get<{ items: GenerationRun[] }>(`/generation/episodes/${episodeId}/runs`),
+    getStoryboardRequest: (runId: string, page: number) =>
+        api.get<{ messages: { role: string; content: string }[] }>(`/generation/runs/${runId}/storyboard-requests/${page}`),
     getGeneratedImages: (episodeId: string, includeCandidates: boolean = false) =>
         api.get<{ items: GeneratedImage[] }>(`/generation/episodes/${episodeId}/images`, {
             params: includeCandidates ? { include_candidates: true } : undefined,

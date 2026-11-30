@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageOps
 from app.config import settings
 from app.core.layout_engine import LayoutEngine
 from app.core.telemetry import usage_context
+from app.models.generation_run import GenerationRun
 from app.services import generation_service, storage_service
 
 # Leave one attachment for the layout template on six-input providers.
@@ -193,6 +194,15 @@ async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
     if len(metas) != len(art.boxes) or len(art._briefs) != len(art.boxes) or not metas:
         raise ValueError("本页分镜资料不完整")
     refs = await asyncio.to_thread(art.attachments)
+    run = await agent.db.get(GenerationRun, agent.run_id) if agent.episode.source == "novel" else None
+    if run:
+        params = dict(run.params or {})
+        params.pop("preparing_page_number", None)
+        params["current_page_request"] = {
+            "page_number": art.page_number, "prompt": art.prompt, "negative_prompt": art.negative_prompt,
+        }
+        run.params = params
+        await agent.db.commit()
     with usage_context(project_id=agent.episode.project_id, episode_id=agent.episode.id, generation_run_id=agent.run_id,
                        operation="image_generate", panel_id=f"page-{art.page_number}"):
         result = await agent.backend.generate(
@@ -212,10 +222,15 @@ async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
                 agent.db, agent.run_id, agent.episode.id, pid, path,
                 meta={**result.meta, **meta, "page_art_path": page_path, "page_signature": signature,
                       "page_number": art.page_number, "page_box": box, "art_box": art_box,
-                      "submitted_prompt": art.prompt},
+                      "submitted_prompt": art.prompt, "submitted_negative_prompt": art.negative_prompt},
                 keep_history=True, commit=False,
             )
             rendered[pid] = path
+        if run:
+            params = dict(run.params)
+            params.pop("current_page_request", None)
+            params["pages_completed"] = params.get("pages_completed", 0) + 1
+            run.params = params
         await agent.db.commit()
     except Exception:
         await agent.db.rollback()

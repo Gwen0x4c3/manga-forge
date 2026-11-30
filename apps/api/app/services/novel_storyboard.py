@@ -3,6 +3,7 @@
 import json
 import re
 
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.llm import get_active_llm_config, get_raw_openai_client
@@ -155,7 +156,7 @@ def panel_asset_ids(panel, catalog):
     return selected
 
 
-async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, language):
+async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, language, *, db=None):
     sources = {}
     for p, fragment in group:
         key = (p.chapter_id, p.number)
@@ -239,14 +240,29 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
     ]
     with usage_context(
-        project_id=episode.project_id, episode_id=episode.id, generation_run_id=run.id, operation="novel_storyboard"
+        project_id=episode.project_id, episode_id=episode.id, generation_run_id=run.id, operation="novel_storyboard",
+        panel_id=f"page-{page_idx}",
     ):
         async with get_raw_openai_client() as client:
             messages[0]["content"] += " Output only JSON matching this schema: " + json.dumps(
                 AdaptedPage.model_json_schema()
             )
             first_valid = None
-            for attempt in range(2):
+            options = _glm_no_thinking_kwargs(cfg.provider_key, cfg.model)
+            if cfg.provider_key != "anthropic":
+                options["response_format"] = {"type": "json_object"}
+            for attempt in range(3):
+                if db is not None:
+                    # Keep the shared instructions once. The page-specific messages are fetched on demand.
+                    params = run.params or {}
+                    requests = params.get("script_requests", {})
+                    run.params = {
+                        **params, "phase": "storyboard", "pages_completed": page_idx - 1,
+                        "page_count": plan["pages_per_episode"],
+                        "script_requests": {**requests, str(page_idx): messages[1:]},
+                        "script_system": messages[0]["content"],
+                    }
+                    await db.commit()
                 try:
                     raw = await _create_completion_text(
                         client,
@@ -254,9 +270,12 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
                         messages=messages,
                         max_tokens=min(cfg.max_tokens or 8192, 8192),
                         timeout=120,
-                        **_glm_no_thinking_kwargs(cfg.provider_key, cfg.model),
+                        **options,
                     )
-                except Exception:
+                except Exception as exc:
+                    if "response_format" in options and "response_format" in str(exc).lower() and attempt < 2:
+                        options.pop("response_format")
+                        continue
                     if first_valid is None:
                         raise
                     page = first_valid
@@ -291,11 +310,20 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
                     if first_valid is not None:
                         page = first_valid
                         break
-                    if attempt:
-                        raise ValueError(f"分镜第 {page_idx} 页结构或引用无效，可从本页重试") from exc
-                    messages.append(
-                        {"role": "user", "content": "Correct the JSON structure and indices: " + str(exc)[:800]}
-                    )
+                    if isinstance(exc, json.JSONDecodeError):
+                        reason = f"JSON 语法错误（第 {exc.lineno} 行第 {exc.colno} 列，{exc.msg}）"
+                    elif isinstance(exc, ValidationError):
+                        issue = exc.errors(include_input=False)[0]
+                        reason = f"{'.'.join(map(str, issue['loc'])) or 'page'}: {issue['msg']}"
+                    else:
+                        reason = str(exc)[:300]
+                    if attempt == 2:
+                        raise ValueError(f"分镜第 {page_idx} 页未通过校验：{reason}。可从本页重试。") from exc
+                    messages = [
+                        *messages[:2], {"role": "assistant", "content": raw},
+                        {"role": "user", "content": f"Repair the previous page: {reason}. Return the complete JSON "
+                         "object. Escape quotes inside strings. Keep source and asset indices within their lists."},
+                    ]
     panels = []
     for j, panel in enumerate(page.panels, 1):
         data = panel.model_dump(exclude={"source_numbers", "visible_asset_numbers"})
@@ -349,7 +377,7 @@ async def build_storyboard(db, episode, run, spec, plan, language):
             }
         page = await draw_script_page(
             episode, run, spec, {**plan, "pages_per_episode": len(groups)},
-            await bounded_page_passage(db, groups[i]), i + 1, previous, language
+            await bounded_page_passage(db, groups[i]), i + 1, previous, language, db=db,
         )
         pages.append(page)
         draft.content = {"pages": list(pages), "output_language": language, "pacing_version": 2}

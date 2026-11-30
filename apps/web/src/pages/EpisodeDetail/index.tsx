@@ -336,7 +336,7 @@ export default function EpisodeDetail() {
                             disabled={imagesLoading || activeStages.has('render') || activeStages.has('novel_adapt')}
                             onClick={() => {
                                 if (episode.source === 'novel' && typeof novelPlanId === 'string' && !studioImages.length) {
-                                    navigate(`${novelPlanUrl}&episode=${encodeURIComponent(episodeId ?? '')}`)
+                                    navigate(`/projects/${projectId}/episodes/${episodeId}/generate?step=3`)
                                     return
                                 }
                                 Modal.confirm({

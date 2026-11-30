@@ -50,6 +50,38 @@ def test_a_nearby_scene_break_wins_over_an_equal_word_count():
 
 
 @pytest.mark.asyncio
+async def test_storyboard_repairs_invalid_json_and_exposes_the_actual_page_request(monkeypatch):
+    @asynccontextmanager
+    async def client():
+        yield object()
+
+    malformed = '{"layout":"splash" "panels":[]}'
+    valid = {"layout": "splash", "panels": [{"panel_id": "p", "scene": "门开了", "prompt": "Opened door",
+                                             "source_numbers": [1], "visible_asset_numbers": []}]}
+    complete = AsyncMock(side_effect=[malformed, json.dumps(valid)])
+    monkeypatch.setattr(novel_storyboard, "get_raw_openai_client", client)
+    monkeypatch.setattr(novel_storyboard, "get_active_llm_config", lambda _: SimpleNamespace(
+        model="test", max_tokens=8192, provider_key="glm_coding",
+    ))
+    monkeypatch.setattr(novel_storyboard, "_create_completion_text", complete)
+    run = SimpleNamespace(id="run", stage="novel_adapt", params={})
+    db = SimpleNamespace(commit=AsyncMock(), get=AsyncMock(return_value=run))
+    page = await novel_storyboard.draw_script_page(
+        SimpleNamespace(id="episode", project_id="project"), run, {"title": "校园"},
+        {"assets": [], "visual_profile": {}, "pages_per_episode": 32},
+        [(SimpleNamespace(chapter_id="c", number=3), "门忽然开了。")], 6, {}, "zh-CN", db=db,
+    )
+    assert page["page_number"] == 6
+    call = complete.await_args.kwargs
+    assert call["response_format"] == {"type": "json_object"}
+    messages = (await generation.get_storyboard_request("run", 6, db))["messages"]
+    assert messages == call["messages"]
+    assert messages[-2]["content"] == malformed and "JSON 语法错误" in messages[-1]["content"]
+    with pytest.raises(HTTPException, match="没有已记录"):
+        await generation.get_storyboard_request("run", 5, db)
+
+
+@pytest.mark.asyncio
 async def test_editorial_pass_keeps_visual_beats_and_cuts_redundant_captions(monkeypatch):
     @asynccontextmanager
     async def client():

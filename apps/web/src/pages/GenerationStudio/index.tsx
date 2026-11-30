@@ -4,7 +4,7 @@ import { novelService } from '@/services/novel'
 import { defaultNovelLanguage, normalizeNovelLanguage, novelLanguageLabel } from '@/utils/novelLanguage'
 import NovelSourceLinks from '@/components/NovelSourceLinks'
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { Link, useParams, useNavigate } from 'react-router-dom'
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     Spin,
     Empty,
@@ -32,10 +32,14 @@ import type {
     GeneratedImage,
     ComposedPage,
     Storyboard,
+    StoryboardPage,
     GenerationContext,
 } from '@/services/project'
 import { formatEpisodeLabel } from '@/utils/episode'
 import BubbleCanvasEditor from '@/components/BubbleCanvasEditor'
+import NovelPageProgress from './NovelPageProgress'
+import PageRenderProgress from './PageRenderProgress'
+import { ReviewForm } from '../NovelStudio/StoryboardReview'
 
 const LAYOUT_OPTIONS = [
     { value: 'splash', label: 'Splash 单幅整页特写 (1格)' },
@@ -59,7 +63,16 @@ export default function GenerationStudio() {
     const [tone, setTone] = useState('main')
     const [contextProfile, setContextProfile] = useState<'quality' | 'balanced' | 'cost'>('quality')
     const [customInstructions, setCustomInstructions] = useState('')
-    const [manualStep, setManualStep] = useState<number | null>(null)
+    const [search, setSearch] = useSearchParams()
+    const requestedStep = Number(search.get('step'))
+    const selectedPage = Number(search.get('page')) || undefined
+    const selectPage = (page: number) => {
+        if (page !== selectedPage) setSearch(prev => {
+            const next = new URLSearchParams(prev)
+            next.set('page', String(page))
+            return next
+        }, { replace: true, preventScrollReset: true })
+    }
 
     const [imageBackend, setImageBackend] = useState<string | undefined>(undefined)
     const [imageModel, setImageModel] = useState<string | undefined>(undefined)
@@ -99,7 +112,7 @@ export default function GenerationStudio() {
         enabled: !!episodeId,
     })
 
-    const { data: runs } = useQuery({
+    const { data: runs, isError: runsError } = useQuery({
         queryKey: ['generation-runs', episodeId],
         queryFn: () => generationService.listEpisodeRuns(episodeId!),
         enabled: !!episodeId,
@@ -114,6 +127,7 @@ export default function GenerationStudio() {
         queryKey: ['generated-images', episodeId, 'all'],
         queryFn: () => generationService.getGeneratedImages(episodeId!, true),
         enabled: !!episodeId,
+        refetchInterval: runs?.items.some(r => r.stage === 'render' && (r.status === 'queued' || r.status === 'running')) ? 3000 : false,
     })
 
     const { data: layoutResult } = useQuery({
@@ -202,8 +216,15 @@ export default function GenerationStudio() {
         return 0
     }, [runs, layoutResult, generatedImagesData, storyboardMemory, episode])
 
-    const activeStep = manualStep ?? computedStep
-    const setActiveStep = (s: number) => setManualStep(s)
+    const activeStep = [1, 2, 3, 4].includes(requestedStep) ? requestedStep - 1 : computedStep
+    const setActiveStep = (step: number | null, replace = false) => {
+        setSearch(prev => {
+            const next = new URLSearchParams(prev)
+            if (step === null) next.delete('step')
+            else next.set('step', String(step + 1))
+            return next
+        }, { replace })
+    }
 
     const baseEpNumber = Math.max(0.01, (episode?.number || 2) - 0.01)
 
@@ -235,7 +256,7 @@ export default function GenerationStudio() {
             }),
         onSuccess: () => {
             setEditedStoryboard(null)
-            setManualStep(null)
+            setActiveStep(null, true)
             Toast.success('分镜脚本生成与一致性审校已启动')
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
@@ -268,7 +289,7 @@ export default function GenerationStudio() {
         },
         onSuccess: () => {
             Toast.success('整页绘制任务已启动')
-            setManualStep(2)
+            setActiveStep(2, true)
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
         onError: () => {},
@@ -288,7 +309,7 @@ export default function GenerationStudio() {
         },
         onSuccess: () => {
             Toast.success('漫画页排版完成')
-            setManualStep(3)
+            setActiveStep(3, true)
             queryClient.invalidateQueries({ queryKey: ['layout-result', episodeId] })
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
             queryClient.invalidateQueries({ queryKey: ['episode', episodeId] })
@@ -336,7 +357,6 @@ export default function GenerationStudio() {
             }),
         onSuccess: (data) => {
             Toast.success('下一话全流程续画已启动')
-            setManualStep(null)
             navigate(`/projects/${projectId}/episodes/${data.episode_id}/generate`)
         },
         onError: () => {},
@@ -374,13 +394,23 @@ export default function GenerationStudio() {
     const runList = runs?.items || []
     const activeRuns = runList.filter((r) => r.status === 'queued' || r.status === 'running')
     const isNovelRunning = activeRuns.some((r) => r.stage === 'novel_adapt')
-    const novelPlanId = runList.find((r) => r.stage === 'novel_adapt')?.params?.plan_id
+    const savedDraft = memories?.find(m => m.type === 'novel_script_draft')?.content.pages
+    const progressPages = serverStoryboard?.pages ?? (Array.isArray(savedDraft) ? savedDraft as StoryboardPage[] : [])
+    const novelRun = runList.find(r => r.stage === 'novel_adapt')
+    const novelPlanId = novelRun?.params?.plan_id
+    const planIndex = novelRun?.params?.index
     const novelPlanUrl = `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
-    const novelReviewUrl = `${novelPlanUrl}&episode=${encodeURIComponent(episodeId ?? '')}`
+    const previewPage = progressPages.find(page => page.page_number === selectedPage) ?? progressPages[0]
+    const firstNovelRender = episode.source === 'novel' && generatedImages.length === 0 && typeof novelPlanId === 'string'
     const isScriptRunning = activeRuns.some((r) => r.stage === 'script')
-    const isRenderRunning = isNovelRunning || activeRuns.some((r) => r.stage === 'render')
+    const isRenderRunning = activeRuns.some(r => r.stage === 'render' || r.stage === 'novel_adapt' && r.params?.render === true)
     const isLayoutRunning = isNovelRunning || activeRuns.some((r) => r.stage === 'layout' || r.stage === 'writeback')
-    const isContinueRunning = activeRuns.some((r) => r.stage === 'continue')
+    const renderingParent = activeRuns.find(r => r.stage === 'novel_adapt' && r.params?.render === true)
+    const pageRender = runList.find(r => r.stage === 'render' && !r.params?.panel_id &&
+        (!renderingParent || r.params?.novel_parent_run_id === renderingParent.id))
+    const showPageRenderProgress = episode.source === 'novel' && (
+        pageRender?.status === 'running' || pageRender?.status === 'queued' || renderingParent?.params?.phase === 'render' ||
+        activeStep === 2 && !!pageRender && !activeRuns.some(r => r.stage === 'render' && r.params?.panel_id))
 
     const composedPages: ComposedPage[] = layoutResult?.pages || []
 
@@ -536,7 +566,9 @@ export default function GenerationStudio() {
                 </div>
             </Modal>
 
-            {(isContinueRunning || activeRuns.length > 0) && (
+            {showPageRenderProgress && <PageRenderProgress run={pageRender} pages={progressPages}
+                planned={Number(renderingParent?.params?.page_count)} images={generatedImagesData?.items ?? []} />}
+            {activeRuns.length > 0 && (!showPageRenderProgress || activeRuns.some(r => r.stage !== 'render' && r.id !== renderingParent?.id)) && (
                 <div
                     className="px-4 py-1.5 border-b text-xs flex items-center justify-between shrink-0"
                     style={{
@@ -581,11 +613,16 @@ export default function GenerationStudio() {
             ) : (
                 <div className="flex-1 min-h-0 overflow-y-auto px-6 py-6">
                     <div className="max-w-[1200px] mx-auto space-y-6">
+                {episode.source === 'novel' && <NovelPageProgress key={episode.id} pages={progressPages}
+                    runs={runList} images={generatedImages} retryUrl={`${novelPlanUrl}&episode=${episode.id}`}
+                    selected={selectedPage} onSelectPage={selectPage}
+                    onPreview={firstNovelRender && activeStep !== 2 && serverStoryboard ? () => setActiveStep(2) : undefined} />}
 
                 {/* STEP 0: CONFIGURE & GENERATE SCRIPT */}
                 {activeStep === 0 && episode?.source === 'novel' && (
                     <div className="max-w-2xl space-y-3 pt-2">
-                        <Empty description="小说分镜根据改编方案中的提纲和原文段落生成。" />
+                        {!runList.some(r => r.stage === 'novel_adapt') &&
+                            <Empty description="小说分镜根据改编方案中的提纲和原文段落生成。" />}
                         <Link to={novelPlanUrl} className="text-sm text-[var(--accent)]">打开小说改编方案</Link>
                         {draftStoryboard && <Button onClick={() => setActiveStep(1)}>查看已有分镜脚本</Button>}
                     </div>
@@ -736,6 +773,7 @@ export default function GenerationStudio() {
 
                                 <div className="space-y-4">
                                     {draftStoryboard.pages.map((page, pIdx) => (
+                                        episode.source === 'novel' && selectedPage && previewPage?.page_number !== page.page_number ? null :
                                         <div key={pIdx} className="border border-[var(--border)] rounded-[6px] p-4 space-y-4 bg-[var(--bg-panel)]">
                                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
                                                 <span className="font-mono font-semibold text-[var(--text-primary)]">
@@ -847,7 +885,7 @@ export default function GenerationStudio() {
                                             </Button>
                                         )}
                                         <Button theme="solid" onClick={() => setActiveStep(2)}>
-                                            确认分镜，下一步整页绘制 →
+                                            {firstNovelRender ? '下一步预览整页绘制 →' : '确认分镜，下一步整页绘制 →'}
                                         </Button>
                                     </div>
                                 </div>
@@ -859,10 +897,30 @@ export default function GenerationStudio() {
                 {/* STEP 2: RENDER PAGE ART */}
                 {activeStep === 2 && (
                     <div className="space-y-5 pt-2">
-                        {episode.source === 'novel' && typeof novelPlanId === 'string' && generatedImages.length === 0 ? (
-                            <div className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
-                                <Link to={novelReviewUrl} className="text-sm font-medium text-[var(--accent)] underline">预览整页提示词与参考图，确认首次绘制</Link>
-                            </div>
+                        {episode.source === 'novel' && !runs ? (runsError ? <Empty description="读取本话任务失败，请刷新重试。" /> : <Spin />) : firstNovelRender ? (
+                            <section aria-label="本话绘制预览" className="space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h2 className="m-0 text-base font-semibold">本话绘制预览</h2>
+                                    <Button size="small" onClick={() => setActiveStep(1)}>返回分镜脚本</Button>
+                                </div>
+                                {storyboardDirty && draftStoryboard ? (
+                                    <Button loading={saveStoryboardMutation.isPending}
+                                        onClick={() => saveStoryboardMutation.mutate(draftStoryboard)}>保存分镜修改并预览</Button>
+                                ) : storyboardMemory && serverStoryboard && typeof planIndex === 'number' && projectId ? (
+                                    <ReviewForm key={storyboardMemory.id} projectId={projectId} episodeId={episode.id}
+                                        title={episode.title || episode.label} memoryId={storyboardMemory.id} initial={serverStoryboard}
+                                        disabled={activeRuns.length > 0} canRender pageNumber={previewPage?.page_number}
+                                        onRender={async memoryId => {
+                                            await novelService.generate(projectId, novelPlanId, planIndex, true, memoryId)
+                                            await Promise.all([
+                                                queryClient.invalidateQueries({ queryKey: ['generation-runs', episode.id] }),
+                                                queryClient.invalidateQueries({ queryKey: ['novel-run', episode.id] }),
+                                                queryClient.invalidateQueries({ queryKey: ['novel-plans', projectId] }),
+                                            ])
+                                        }} />
+                                ) : serverStoryboard ? <Link to={novelPlanUrl} className="text-sm text-[var(--accent)]">查看此话所属的改编方案</Link>
+                                    : <p className="text-sm text-[var(--text-secondary)]">本话分镜完成后可预览。</p>}
+                            </section>
                         ) : <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-[var(--bg-elevated)] rounded-[6px] p-4 border border-[var(--border)] items-end">
                             <div>
                                 <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">图像后端</label>
@@ -909,7 +967,7 @@ export default function GenerationStudio() {
                                 theme="solid"
                                 icon={<IconBolt />}
                                 loading={renderMutation.isPending || isRenderRunning}
-                                disabled={isRenderRunning || !draftStoryboard?.pages?.length}
+                                disabled={isNovelRunning || isRenderRunning || !draftStoryboard?.pages?.length}
                                 onClick={() => Modal.confirm({
                                     title: '确认整页绘制',
                                     content: describePageArt(draftStoryboard),
@@ -921,7 +979,7 @@ export default function GenerationStudio() {
                             </Button>
                         </div>}
 
-                        {isRenderRunning && (
+                        {isRenderRunning && !showPageRenderProgress && (
                             <div className="py-10 text-center space-y-2">
                                 <Spin size="large" />
                                 <div className="text-sm text-[var(--text-secondary)]">

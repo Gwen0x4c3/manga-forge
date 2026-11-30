@@ -12,6 +12,7 @@ from app.models.asset_image import AssetImage
 from app.models.branch import Branch
 from app.models.episode import Episode
 from app.models.episode_memory import EpisodeMemory
+from app.models.generation_run import GenerationRun
 from app.models.novel import NovelChapter, NovelIllustration, NovelSeries, NovelVolume
 from app.models.project import Project
 from app.routers.novel_render import router as render_router
@@ -378,6 +379,9 @@ async def test_full_novel_render_retries_only_unfinished_or_changed_pages(setup_
         AsyncMock(side_effect=lambda *args: list(receipts.values())),
     )
     with Session(engine, expire_on_commit=False) as session:
+        run = GenerationRun(id="run", stage="render", episode_id="episode", status="running")
+        session.add(run)
+        session.commit()
         agent = SimpleNamespace(
             db=AsyncSessionAdapter(session), episode=SimpleNamespace(project_id="novel", id="episode"),
             run_id="run", image_backend_name="test", image_model="test",
@@ -386,18 +390,22 @@ async def test_full_novel_render_retries_only_unfinished_or_changed_pages(setup_
         with pytest.raises(RuntimeError, match="image backend unavailable"):
             await novel_render.render_novel_pages(agent, board)
         assert draw.await_count == 2
+        assert (run.params["pages_completed"], run.params["preparing_page_number"], run.params["page_count"]) == (1, 2, 2)
         saved_first_page = (agent.rendered[first["panel_id"]], agent.rendered[second["panel_id"]])
         fail_second_page = False
         agent.rendered.clear()
         await novel_render.render_novel_pages(agent, board)
         assert draw.await_count == 3
+        assert run.params["pages_completed"] == 2 and "preparing_page_number" not in run.params
         assert (agent.rendered[first["panel_id"]], agent.rendered[second["panel_id"]]) == saved_first_page
         saved_second_page = agent.rendered[third["panel_id"]]
 
         first["dialogue"] = [{"text": "Translated lettering"}]
+        run.params = {}
         agent.rendered.clear()
         await novel_render.render_novel_pages(agent, board)
         assert draw.await_count == 3
+        assert run.params == {"pages_completed": 2, "page_count": 2}
 
         first["prompt"] = "Hero steps inside and looks back"
         agent.rendered.clear()

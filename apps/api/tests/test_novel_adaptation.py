@@ -67,7 +67,7 @@ async def test_auto_serial_preview_edits_and_worker_use_the_same_page_counts(mon
         monkeypatch.setattr("app.core.llm.get_active_model", lambda *args: "fixture")
         group_numbers = []
 
-        async def draw(episode, run, spec, page_plan, group, index, previous, language):
+        async def draw(episode, run, spec, page_plan, group, index, previous, language, **kwargs):
             assert page_plan["pages_per_episode"] == 43
             group_numbers.extend(p.number for p, _ in group)
             return {"page_number": index, "layout": "splash", "panels": [
@@ -110,7 +110,7 @@ def test_cross_volume_adaptation_render_retry_and_shared_design(monkeypatch):
     monkeypatch.setattr("app.core.llm.get_active_model", lambda *args: "fixture")
     page_mock = Mock()
 
-    async def script(episode, run, spec, plan, group, i, previous, language):
+    async def script(episode, run, spec, plan, group, i, previous, language, **kwargs):
         assert language == "zh-CN"
         page_mock(episode.id, i)
         paragraph = group[0][0]
@@ -204,6 +204,7 @@ def test_cross_volume_adaptation_render_retry_and_shared_design(monkeypatch):
         await worker.produce_with_db(db, first["run_id"])
         assert (await worker.stage_run(db, parent, "render")).id == interrupted.id
         assert interrupted.status == "succeeded"
+        assert "current_page_request" not in interrupted.params
         assert (await db.get(Episode, first["episode_id"])).number < (
             await db.get(Episode, second["episode_id"])
         ).number
@@ -211,6 +212,8 @@ def test_cross_volume_adaptation_render_retry_and_shared_design(monkeypatch):
         assert page_mock.call_count == 2 and remote.generate.await_count == 3 and layout.await_count == 3
         assert remote.generate.await_args.kwargs["context"]["require_reference_images"]
         images = (await db.scalars(select(GeneratedImage))).all()
+        assert images[-1].meta["submitted_prompt"] == remote.generate.await_args.kwargs["prompt"]
+        assert images[-1].meta["submitted_negative_prompt"] == remote.generate.await_args.kwargs["negative_prompt"]
         assert images[0].meta["reference_image_ids"] == images[1].meta["reference_image_ids"]
         assert images[0].meta["source_refs"] != images[1].meta["source_refs"]
         assert (await routes.generate("p", plan["id"], 0, True, db))["status"] == "succeeded"

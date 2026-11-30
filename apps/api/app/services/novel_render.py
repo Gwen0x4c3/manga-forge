@@ -658,11 +658,13 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
     if whole_page:
         from app.services.page_render import PageArt, draw_page
 
-        for index, page in enumerate(board.get("pages", []), 1):
-            plans = [plan(panel) for panel in page.get("panels", [])]
-            if not plans:
-                continue
-            page = {**page, "page_number": page.get("page_number") or index}
+        pages = [
+            {**page, "page_number": page.get("page_number") or index}
+            for index, page in enumerate(board.get("pages", []), 1) if page.get("panels")
+        ]
+        run = await agent.db.get(GenerationRun, agent.run_id)
+        for completed, page in enumerate(pages):
+            plans = [plan(panel) for panel in page["panels"]]
             reading_direction = board.get("reading_direction", "ltr")
             signature = fingerprint([
                 "novel_page_art", page["page_number"], page.get("layout"), reading_direction, agent.size,
@@ -673,6 +675,12 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
                     pid = panel_plan.panel["panel_id"]
                     agent.rendered[pid] = existing[pid].image_path
                 continue
+            if run:
+                params = dict(run.params or {})
+                params.pop("current_page_request", None)
+                run.params = {**params, "page_count": len(pages), "pages_completed": completed,
+                              "preparing_page_number": page["page_number"]}
+                await agent.db.commit()
             art = PageArt(page, reading_direction, agent.size)
             metas = []
             for panel_plan in plans:
@@ -681,6 +689,12 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
                 art.add_panel(panel, prompt, panel.get("negative_prompt"), refs, reference_keys=keys)
                 metas.append(meta)
             await draw_page(agent, art, metas=metas, signature=signature)
+        if run:
+            # A resumed render can finish by reusing the remaining pages without a new image request.
+            run.params = {**{k: v for k, v in (run.params or {}).items()
+                             if k not in ("preparing_page_number", "current_page_request")},
+                          "page_count": len(pages), "pages_completed": len(pages)}
+            await agent.db.commit()
     else:
         for panel in panels:
             panel_plan = plan(panel)
