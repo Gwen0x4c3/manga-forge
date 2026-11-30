@@ -1,9 +1,10 @@
 import { CONTINUE_PAGE_ART } from '@/utils/renderArt'
 import { formatEpisodeLabel } from '@/utils/episode'
+import { projectTypeLabel } from '@/utils/project'
 import { useState, useRef, useMemo, useEffect } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-    Spin,
     Button,
     Table,
     Tag,
@@ -11,7 +12,6 @@ import {
     Form,
     Select,
     Toast,
-    Empty,
     Input,
     TextArea,
     Descriptions,
@@ -21,18 +21,6 @@ import {
     Tooltip,
 } from '@douyinfe/semi-ui'
 import type { TagColor } from '@douyinfe/semi-ui/lib/es/tag'
-import {
-    IconPlus,
-    IconForward,
-    IconDelete,
-    IconCopy,
-    IconRefresh,
-    IconSearch,
-    IconLink,
-    IconBolt,
-    IconEdit,
-    IconImage,
-} from '@douyinfe/semi-icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
     projectService,
@@ -58,17 +46,33 @@ import type {
 import StoryAtlas from '@/components/StoryAtlas'
 import UsagePanel from '@/components/UsagePanel'
 import DeleteProjectButton from '@/components/DeleteProjectButton'
-import EpisodeSourceTag from '@/components/EpisodeSourceTag'
 import NovelSourceMemory from './NovelSourceMemory'
+import {
+    IconPlus,
+    IconForward,
+    IconDelete,
+    IconCopy,
+    IconRefresh,
+    IconSearch,
+    IconLink,
+    IconBolt,
+    IconEdit,
+} from "@/components/StudioIcons"
+
+/** Two lines in a card column: the first `limit` characters, then an ellipsis; the full text rides in `title`. */
+function brief(text: string, limit: number) {
+    return text.length > limit ? `${text.slice(0, limit)}…` : text
+}
+
 
 const STATUS_META: Record<string, { label: string; color: TagColor }> = {
-    imported: { label: '已导入 · 待理解', color: 'blue' },
-    understood: { label: '已理解剧情', color: 'cyan' },
-    scripted: { label: '已生成分镜', color: 'green' },
-    rendered: { label: '已生成原画', color: 'orange' },
-    published: { label: '已排版成稿', color: 'purple' },
+    imported: { label: '已导入，待理解', color: 'grey' },
+    understood: { label: '已理解剧情', color: 'grey' },
+    scripted: { label: '已生成分镜', color: 'grey' },
+    rendered: { label: '已生成原画', color: 'grey' },
+    published: { label: '已排版成稿', color: 'grey' },
     draft: { label: '草稿', color: 'grey' },
-    generating: { label: '生成中', color: 'violet' },
+    generating: { label: '生成中', color: 'amber' },
 }
 
 const PIT_STATUS_META: Record<string, { label: string; color: TagColor }> = {
@@ -77,10 +81,10 @@ const PIT_STATUS_META: Record<string, { label: string; color: TagColor }> = {
     abandoned: { label: '已搁置', color: 'grey' },
 }
 
-const CATEGORY_LABELS: Record<string, { text: string; color: TagColor }> = {
-    regular: { text: '正篇', color: 'blue' },
-    special: { text: '番外', color: 'orange' },
-    extra: { text: '加笔', color: 'purple' },
+const CATEGORY_LABELS: Record<string, string> = {
+    regular: '正篇',
+    special: '番外',
+    extra: '加笔',
 }
 
 const ASSET_TYPE_OPTIONS = [
@@ -91,12 +95,18 @@ const ASSET_TYPE_OPTIONS = [
     { value: 'style', label: '画风基准' },
 ]
 
-const ASSET_TYPE_META: Record<string, { label: string; color: TagColor }> = {
-    character: { label: '角色', color: 'blue' },
-    item: { label: '道具物品', color: 'orange' },
-    location: { label: '关键场景', color: 'green' },
-    outfit: { label: '服装造型', color: 'purple' },
-    style: { label: '画风基准', color: 'cyan' },
+const ASSET_TYPE_META: Record<string, string> = {
+    character: '角色',
+    item: '道具物品',
+    location: '关键场景',
+    outfit: '服装造型',
+    style: '画风基准',
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+    novel: '小说改编',
+    generated: '漫画续画',
+    import_mangadex: '原作 (MangaDex)',
 }
 
 interface ImportFormValues {
@@ -122,6 +132,120 @@ function splitPitClues(desc?: string): { summary: string; clues: string[] } {
         }
     }
     return { summary: summaryLines.join(' '), clues }
+}
+
+/** `2026-11-27T03:53:35` → `2026-11-27`: the recorded local date, no zone shift. */
+function formatDate(iso: string) {
+    return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : iso
+}
+
+function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+    return (
+        <div className="mf-empty">
+            <div className="mf-empty-title text-[14px]">{title}</div>
+            {children}
+        </div>
+    )
+}
+
+function LoadError({ text }: { text: string }) {
+    return (
+        <div
+            role="alert"
+            className="rounded-[6px] bg-[var(--status-danger-soft)] px-4 py-2.5 text-[13px] text-[var(--status-danger)]"
+        >
+            {text}
+        </div>
+    )
+}
+
+/** One figure with its label (and unit) for the header's stat row. */
+function Stat({ label, value, unit }: { label: string; value: ReactNode; unit?: string }) {
+    return (
+        <div className="flex items-baseline gap-1.5">
+            <dt className="mf-label">{label}</dt>
+            <dd className="m-0 mf-num text-[13px] font-semibold leading-[1.5] text-[var(--text-primary)]">
+                {value}
+                {unit && <span className="ml-1 mf-label font-normal">{unit}</span>}
+            </dd>
+        </div>
+    )
+}
+
+/** A term and its prose value; lives inside a <dl> whose rows are split by hairlines. */
+function FactRow({ term, children }: { term: string; children: ReactNode }) {
+    return (
+        <div className="py-3 first:pt-0 last:pb-0">
+            <dt className="mf-label">{term}</dt>
+            <dd className="m-0 mt-1 text-[14px] leading-[1.7] text-[var(--text-primary)]">{children}</dd>
+        </div>
+    )
+}
+
+/** Table-shaped placeholder: a head rule and `rows` hairline rows of skeleton bars. */
+function TableSkeleton({ rows = 8 }: { rows?: number }) {
+    return (
+        <div aria-busy="true" className="border-y border-[var(--border)]">
+            <div className="flex gap-6 px-4 h-10 items-center">
+                {[10, 24, 8, 14, 16, 10, 18].map((w, i) => (
+                    <span key={i} className="mf-skeleton h-3" style={{ width: `${w}%` }} />
+                ))}
+            </div>
+            {Array.from({ length: rows }, (_, r) => (
+                <div
+                    key={r}
+                    className="flex gap-6 px-4 h-[52px] items-center border-t border-[var(--border-subtle)]"
+                >
+                    {[8, 26, 6, 12, 14, 8].map((w, i) => (
+                        <span key={i} className="mf-skeleton h-3.5" style={{ width: `${w}%` }} />
+                    ))}
+                </div>
+            ))}
+        </div>
+    )
+}
+
+/** Header-shaped placeholder while the project itself loads. */
+function PageSkeleton() {
+    return (
+        <div aria-busy="true" className="space-y-6">
+            <div className="space-y-3">
+                <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 space-y-2.5">
+                        <div className="mf-skeleton h-7 w-56" />
+                        <div className="mf-skeleton h-3.5 w-2/3" />
+                    </div>
+                    <div className="flex gap-2">
+                        <div className="mf-skeleton h-8 w-28" />
+                        <div className="mf-skeleton h-8 w-28" />
+                        <div className="mf-skeleton h-8 w-32" />
+                    </div>
+                </div>
+                <div className="flex gap-6">
+                    <div className="mf-skeleton h-3.5 w-24" />
+                    <div className="mf-skeleton h-3.5 w-20" />
+                    <div className="mf-skeleton h-3.5 w-20" />
+                </div>
+            </div>
+            <div className="mf-skeleton h-10" />
+            <TableSkeleton rows={10} />
+        </div>
+    )
+}
+
+/** Grid-shaped placeholder for the asset gallery. */
+function AssetGridSkeleton({ count = 8 }: { count?: number }) {
+    return (
+        <div aria-busy="true" className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
+            {Array.from({ length: count }, (_, i) => (
+                <div key={i} className="space-y-2">
+                    <div className="mf-skeleton aspect-[3/4] rounded-lg" />
+                    <div className="mf-skeleton h-4 w-2/3" />
+                    <div className="mf-skeleton h-3 w-1/2" />
+                </div>
+            ))}
+        </div>
+    )
 }
 
 export default function ProjectDetail() {
@@ -199,21 +323,21 @@ export default function ProjectDetail() {
     const [pitPage, setPitPage] = useState(1)
     const [pitPageSize, setPitPageSize] = useState(50)
 
-    const { data: project, isLoading: projectLoading } = useQuery({
+    const { data: project, isLoading: projectLoading, isError: projectError } = useQuery({
         queryKey: ['project', projectId],
         queryFn: () => projectService.get(projectId!),
         enabled: !!projectId,
         refetchInterval: batchTaskNotice ? 4000 : false,
     })
 
-    const { data: branches } = useQuery({
+    const { data: branches, isError: branchesError } = useQuery({
         queryKey: ['branches', projectId],
         queryFn: () => branchService.list(projectId!),
         enabled: !!projectId,
     })
 
     const unfilteredPage = sourceGroup ? 1 : episodePage
-    const { data: episodesData, isLoading: episodesLoading } = useQuery({
+    const { data: episodesData, isLoading: episodesLoading, isError: episodesError } = useQuery({
         queryKey: ['episodes', projectId, selectedBranch, unfilteredPage, episodePageSize],
         queryFn: () => episodeService.list(projectId!, selectedBranch, { page: unfilteredPage, page_size: episodePageSize }),
         enabled: !!projectId,
@@ -230,14 +354,14 @@ export default function ProjectDetail() {
     })
     const directory = sourceGroup ? filtered.data : episodesData
 
-    const { data: pitsData, isLoading: pitsLoading } = useQuery({
+    const { data: pitsData, isLoading: pitsLoading, isError: pitsError } = useQuery({
         queryKey: ['pits', projectId, pitStatusFilter, pitPage, pitPageSize],
         queryFn: () => pitService.list(projectId!, pitStatusFilter || undefined, { page: pitPage, page_size: pitPageSize }),
         enabled: !!projectId,
         refetchInterval: batchTaskNotice ? 4500 : false,
     })
 
-    const { data: assetsData, isLoading: assetsLoading } = useQuery({
+    const { data: assetsData, isLoading: assetsLoading, isError: assetsError } = useQuery({
         queryKey: ['assets', projectId, assetTypeFilter, assetPage, assetPageSize],
         queryFn: () => assetService.list(projectId!, assetTypeFilter || undefined, { page: assetPage, page_size: assetPageSize }),
         enabled: !!projectId,
@@ -407,7 +531,7 @@ export default function ProjectDetail() {
                 return
             }
             setBatchTaskNotice(
-                `正在按话数顺序理解全书（共 ${res.total} 话 · 并发 x${res.concurrency}），人物设定、主线脉络与伏笔将自动跨话传递...`,
+                `正在按话数顺序理解全书（共 ${res.total} 话，并发 x${res.concurrency}），人物设定、主线脉络与伏笔将自动跨话传递...`,
             )
             Toast.success(`已提交 ${res.total} 话按序理解任务（单话并发 x${res.concurrency}）`)
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
@@ -637,14 +761,9 @@ export default function ProjectDetail() {
         onError: () => {},
     })
 
-    if (projectLoading) {
-        return (
-            <div className="py-20 flex justify-center">
-                <Spin size="large" />
-            </div>
-        )
-    }
-    if (!project) return <Empty description="未找到该连载项目" />
+    if (projectLoading) return <PageSkeleton />
+    if (projectError) return <LoadError text="作品信息加载失败，请稍后刷新重试。" />
+    if (!project) return <EmptyState title="未找到该连载项目" />
 
     const hasSourceMemory = project.workspace_kind === 'novel' || project.workspace_kind === 'mixed'
     if ((activeView === 'pits' || activeView === 'story') && hasSourceMemory
@@ -692,9 +811,9 @@ export default function ProjectDetail() {
             title: '话数',
             dataIndex: 'label',
             key: 'label',
-            width: 112,
+            width: 100,
             render: (text: string, record: Episode) => (
-                <span className="font-mono font-semibold text-[var(--text-primary)]">
+                <span className="mf-num text-[13px] font-semibold text-[var(--text-primary)]">
                     {formatEpisodeLabel(text, record.number)}
                 </span>
             ),
@@ -703,9 +822,10 @@ export default function ProjectDetail() {
             title: '章节标题',
             dataIndex: 'title',
             key: 'title',
+            width: 240,
             render: (text: string, record: Episode) => (
                 <span
-                    className="font-medium text-[var(--text-primary)] hover:text-[var(--accent)] cursor-pointer transition-colors"
+                    className="text-[13px] font-medium text-[var(--text-primary)] hover:text-[var(--accent)] cursor-pointer transition-colors"
                     onClick={() => navigate(`/projects/${projectId}/episodes/${record.id}`)}
                 >
                     {text || '（未命名章节）'}
@@ -717,23 +837,24 @@ export default function ProjectDetail() {
             dataIndex: 'category',
             key: 'category',
             width: 84,
-            render: (text: string) => {
-                const cat = CATEGORY_LABELS[text]
-                return cat ? <Tag color={cat.color}>{cat.text}</Tag> : <Tag>{text}</Tag>
-            },
+            render: (text: string) => (
+                <span className="text-[13px] text-[var(--text-secondary)]">{CATEGORY_LABELS[text] || text}</span>
+            ),
         },
         {
             title: '来源',
             dataIndex: 'source',
             key: 'source',
             width: 134,
-            render: (text: string) => <EpisodeSourceTag source={text} />,
+            render: (text: string) => (
+                <span className="text-[13px] text-[var(--text-secondary)]">{SOURCE_LABELS[text] || '漫画原作'}</span>
+            ),
         },
         {
             title: '当前状态',
             dataIndex: 'status',
             key: 'status',
-            width: 170,
+            width: 150,
             render: (text: string, record: Episode) => {
                 const isRunning =
                     understandProgress?.active &&
@@ -746,9 +867,9 @@ export default function ProjectDetail() {
                     return (
                         <Tooltip content={understandProgress?.phase_label || '正在执行多模态剧情理解...'}>
                             <Tag color="violet">
-                                <span className="inline-flex items-center gap-1.5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-                                    理解中 · {pct}%
+                                <span role="status" className="inline-flex items-center gap-1.5 mf-num">
+                                    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />
+                                    <span>理解中 {pct}%</span>
                                 </span>
                             </Tag>
                         </Tooltip>
@@ -767,13 +888,13 @@ export default function ProjectDetail() {
             key: 'updated_at',
             width: 120,
             render: (text: string) => (
-                <span className="text-[13px] font-mono text-[var(--text-muted)]">{new Date(text).toLocaleDateString()}</span>
+                <span className="mf-num text-[13px] text-[var(--text-muted)]">{formatDate(text)}</span>
             ),
         },
         {
             title: '操作',
             key: 'actions',
-            width: 350,
+            width: 330,
             render: (_: unknown, record: Episode) => {
                 const isRunning =
                     understandProgress?.active &&
@@ -782,55 +903,61 @@ export default function ProjectDetail() {
                 const isQueued =
                     understandProgress?.active && (understandProgress.queued_episode_ids || []).includes(record.id)
                 return (
-                <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
-                    <Button size="small" onClick={() => navigate(`/projects/${projectId}/episodes/${record.id}`)}>
-                        阅读与解析
-                    </Button>
-                    {record.status === 'imported' && (
+                    <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
                         <Button
                             size="small"
                             theme="light"
-                            type="primary"
-                            icon={<IconBolt />}
-                            loading={isRunning || singleUnderstandMutation.isPending}
-                            disabled={isRunning || isQueued}
-                            onClick={() => singleUnderstandMutation.mutate(record.id)}
+                            onClick={() => navigate(`/projects/${projectId}/episodes/${record.id}`)}
                         >
-                            {isRunning ? '理解中...' : isQueued ? '排队中' : '理解本话'}
+                            阅读与解析
                         </Button>
-                    )}
-                    {['generated', 'novel'].includes(record.source) && (
+                        {record.status === 'imported' && (
+                            <Button
+                                size="small"
+                                theme="light"
+                                type="primary"
+                                icon={<IconBolt />}
+                                loading={isRunning || singleUnderstandMutation.isPending}
+                                disabled={isRunning || isQueued}
+                                onClick={() => singleUnderstandMutation.mutate(record.id)}
+                            >
+                                {isRunning ? '理解中...' : isQueued ? '排队中' : '理解本话'}
+                            </Button>
+                        )}
+                        {['generated', 'novel'].includes(record.source) && (
+                            <Button
+                                size="small"
+                                theme="light"
+                                onClick={() => navigate(`/projects/${projectId}/episodes/${record.id}/generate`)}
+                            >
+                                分镜工坊
+                            </Button>
+                        )}
+                        {['understood', 'published'].includes(record.status) && (
+                            <Button
+                                size="small"
+                                theme="borderless"
+                                icon={<IconForward />}
+                                onClick={() => openContinueModal(record.id)}
+                            >
+                                续画
+                            </Button>
+                        )}
                         <Button
                             size="small"
-                            theme="light"
-                            onClick={() => navigate(`/projects/${projectId}/episodes/${record.id}/generate`)}
-                        >
-                            分镜工坊
-                        </Button>
-                    )}
-                    {['understood', 'published'].includes(record.status) && (
-                        <Button
-                            size="small"
-                            icon={<IconForward />}
-                            onClick={() => openContinueModal(record.id)}
-                        >
-                            续画
-                        </Button>
-                    )}
-                    <Button
-                        size="small"
-                        type="danger"
-                        theme="borderless"
-                        icon={<IconDelete />}
-                        onClick={() => {
-                            Modal.confirm({
-                                title: '确认删除该章节？',
-                                content: `将删除“第 ${record.label} 话 ${record.title || ''}”，关联伏笔状态将自动安全回退。`,
-                                onOk: () => deleteEpisodeMutation.mutate(record.id),
-                            })
-                        }}
-                    />
-                </div>
+                            type="danger"
+                            theme="borderless"
+                            icon={<IconDelete />}
+                            aria-label="删除章节"
+                            onClick={() => {
+                                Modal.confirm({
+                                    title: '确认删除该章节？',
+                                    content: `将删除“第 ${record.label} 话 ${record.title || ''}”，关联伏笔状态将自动安全回退。`,
+                                    onOk: () => deleteEpisodeMutation.mutate(record.id),
+                                })
+                            }}
+                        />
+                    </div>
                 )
             },
         },
@@ -842,14 +969,12 @@ export default function ProjectDetail() {
             dataIndex: 'priority',
             key: 'priority',
             width: 110,
-            render: (prio: number) =>
-                prio >= 8 ? (
-                    <Tag color="red">主线核心 ({prio})</Tag>
-                ) : prio >= 4 ? (
-                    <Tag color="orange">重要支线 ({prio})</Tag>
-                ) : (
-                    <Tag color="grey">细节线索 ({prio})</Tag>
-                ),
+            render: (prio: number) => (
+                <span className="text-[13px] text-[var(--text-primary)]">
+                    {prio >= 8 ? '主线核心' : prio >= 4 ? '重要支线' : '细节线索'}
+                    <span className="mf-num ml-1 text-[var(--text-muted)]">({prio})</span>
+                </span>
+            ),
         },
         {
             title: '伏笔与悬念详情',
@@ -859,16 +984,16 @@ export default function ProjectDetail() {
                 const { summary, clues } = splitPitClues(record.description || record.title)
                 return (
                     <div className="space-y-1.5 py-1">
-                        <div className="font-semibold text-[var(--text-primary)] text-sm">{record.title}</div>
+                        <div className="text-[14px] font-semibold text-[var(--text-primary)]">{record.title}</div>
                         {summary && summary !== record.title && (
-                            <div className="text-xs text-[var(--text-secondary)] leading-relaxed">{summary}</div>
+                            <div className="text-[12px] leading-relaxed text-[var(--text-secondary)]">{summary}</div>
                         )}
                         {clues.length > 0 && (
                             <div className="space-y-1 pt-1">
                                 {clues.map((c, idx) => (
                                     <div
                                         key={idx}
-                                        className="text-xs bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-secondary)] rounded-[4px] px-2 py-1"
+                                        className="rounded bg-[var(--bg-elevated)] px-2 py-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]"
                                     >
                                         {c}
                                     </div>
@@ -895,11 +1020,11 @@ export default function ProjectDetail() {
             key: 'introduced_episode_id',
             width: 160,
             render: (introId: string, record: Pit) => (
-                <div className="space-y-1 text-xs">
+                <div className="space-y-1 text-[12px]">
                     <div>
                         <span className="text-[var(--text-muted)]">埋设：</span>
                         <span
-                            className="text-[var(--accent)] hover:underline cursor-pointer"
+                            className="mf-link cursor-pointer"
                             onClick={() => navigate(`/projects/${projectId}/episodes/${introId}`)}
                         >
                             {epLabelById[introId] || '查看章节'}
@@ -909,7 +1034,7 @@ export default function ProjectDetail() {
                         <div>
                             <span className="text-[var(--text-muted)]">回收：</span>
                             <span
-                                className="text-emerald-500 hover:underline cursor-pointer"
+                                className="text-[var(--status-ok)] hover:underline cursor-pointer"
                                 onClick={() => navigate(`/projects/${projectId}/episodes/${record.resolved_episode_id}`)}
                             >
                                 {epLabelById[record.resolved_episode_id] || '查看章节'}
@@ -924,7 +1049,9 @@ export default function ProjectDetail() {
             dataIndex: 'trigger_hint',
             key: 'trigger_hint',
             width: 220,
-            render: (text: string) => <span className="text-xs text-[var(--text-muted)]">{text || '-'}</span>,
+            render: (text: string) => (
+                <span className="text-[12px] text-[var(--text-muted)]">{text || '暂无'}</span>
+            ),
         },
         {
             title: '操作',
@@ -953,24 +1080,33 @@ export default function ProjectDetail() {
             dataIndex: 'name',
             key: 'name',
             render: (text: string, record: Branch) => (
-                <span className="flex items-center gap-2 font-medium">
+                <span className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
                     {text}
-                    {record.is_default && (
-                        <Tag color="green" size="small">
-                            主世界线
-                        </Tag>
-                    )}
+                    {record.is_default && <Tag size="small">主世界线</Tag>}
                 </span>
             ),
         },
-        { title: '分支说明', dataIndex: 'description', key: 'description', render: (t: string) => t || '-' },
-        { title: '章节数', dataIndex: 'episode_count', key: 'episode_count', width: 90, render: (t: number) => t ?? 0 },
+        {
+            title: '分支说明',
+            dataIndex: 'description',
+            key: 'description',
+            render: (t: string) => <span className="text-[13px] text-[var(--text-secondary)]">{t || '暂无'}</span>,
+        },
+        {
+            title: '章节数',
+            dataIndex: 'episode_count',
+            key: 'episode_count',
+            width: 90,
+            render: (t: number) => <span className="mf-num text-[13px]">{t ?? 0}</span>,
+        },
         {
             title: '最新话数',
             dataIndex: 'latest_episode_number',
             key: 'latest_episode_number',
             width: 110,
-            render: (t: number | null) => (t != null ? `第 ${t} 话` : '-'),
+            render: (t: number | null) => (
+                <span className="mf-num text-[13px]">{t != null ? `第 ${Number(t)} 话` : '暂无'}</span>
+            ),
         },
         {
             title: '派生自',
@@ -978,9 +1114,9 @@ export default function ProjectDetail() {
             key: 'base_branch_id',
             width: 130,
             render: (t: string) => {
-                if (!t) return '-'
+                if (!t) return <span className="text-[13px] text-[var(--text-secondary)]">暂无</span>
                 const b = branches?.find((item) => item.id === t)
-                return b ? <Tag>{b.name}</Tag> : t
+                return <span className="text-[13px] text-[var(--text-secondary)]">{b ? b.name : t}</span>
             },
         },
         {
@@ -994,6 +1130,7 @@ export default function ProjectDetail() {
                         type="danger"
                         theme="light"
                         icon={<IconDelete />}
+                        aria-label="删除分支"
                         loading={deleteBranchMutation.isPending}
                         onClick={() => {
                             Modal.confirm({
@@ -1012,32 +1149,46 @@ export default function ProjectDetail() {
         activeView === 'characters' ||
         activeView === 'qa' ||
         (activeView === 'pits' && pitViewMode === 'timeline')
+    // The pits table renders inside the full-bleed shell, so it owns its scrolling and padding.
+    const isPitsTable = activeView === 'pits' && pitViewMode === 'table'
+    const directoryLoading = sourceGroup ? filtered.isLoading : episodesLoading
+    const directoryError = sourceGroup ? filtered.isError : episodesError
+    const directoryEmpty = !directoryLoading && !directoryError && (directory?.items?.length || 0) === 0
 
     return (
-        <div className={isFullBleedAtlas ? 'h-full w-full flex flex-col overflow-hidden' : 'space-y-6'}>
+        <div
+            className={
+                isFullBleedAtlas
+                    ? 'h-full w-full flex flex-col overflow-hidden'
+                    : isPitsTable
+                      ? 'h-full overflow-y-auto'
+                      : undefined
+            }
+        >
             {isFullBleedAtlas ? (
                 <div className="flex-1 min-h-0 flex flex-col">
                     {activeView === 'pits' && (
-                        <div className="h-9 shrink-0 px-4 border-b border-[var(--border)] bg-[var(--bg-panel)] flex items-center justify-between text-xs">
-                            <span className="text-[var(--text-muted)]">
-                                {hasSourceMemory ? '续作伏笔时间线' : '伏笔追踪时间线'} · {pitsData?.total || 0} 条{pitStatusFilter === 'open' ? '待回收' : ''}
-                            </span>
-                            <div className="flex items-center gap-2">
-                                {hasSourceMemory && <Link to="?view=pits&mode=source" className="text-[var(--accent)] hover:underline">查看原著伏笔</Link>}
-                                <button
-                                    type="button"
-                                    onClick={() => setPitViewMode('table')}
-                                    className="px-2 py-0.5 rounded-[4px] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
-                                >
+                        <div className="mf-toolbar shrink-0 justify-between">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-[13px] text-[var(--text-muted)] truncate">
+                                    {hasSourceMemory ? '续作伏笔时间线' : '伏笔追踪时间线'}
+                                </span>
+                                <span className="mf-num shrink-0 text-[13px] text-[var(--text-muted)]">
+                                    {pitsData?.total || 0} 条{pitStatusFilter === 'open' ? '待回收' : ''}
+                                </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                {hasSourceMemory && (
+                                    <Link to="?view=pits&mode=source" className="mf-link text-[13px]">
+                                        查看原著伏笔
+                                    </Link>
+                                )}
+                                <Button size="small" theme="light" onClick={() => setPitViewMode('table')}>
                                     管理列表
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCreatePit(true)}
-                                    className="px-2 py-0.5 rounded-[4px] bg-[var(--accent)] text-white font-medium hover:opacity-90 cursor-pointer transition-opacity"
-                                >
-                                    + 手动埋设伏笔
-                                </button>
+                                </Button>
+                                <Button size="small" theme="solid" icon={<IconPlus />} onClick={() => setShowCreatePit(true)}>
+                                    手动埋设伏笔
+                                </Button>
                             </div>
                         </div>
                     )}
@@ -1053,18 +1204,87 @@ export default function ProjectDetail() {
                     </div>
                 </div>
             ) : (
-                <>
-                    {/* Compact Editorial Masthead & Inline Summary Strip */}
-                    <header className="pb-5 border-b border-[var(--border)] space-y-3">
-                        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-                            <div className="space-y-2 min-w-0">
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                    <h1 className="font-editorial text-2xl font-bold tracking-tight text-[var(--text-primary)] m-0">
-                                        {project.title}
-                                    </h1>
+                <div className={isPitsTable ? 'max-w-[1380px] mx-auto px-6 py-6 space-y-6' : 'space-y-6'}>
+                    {/* Page header: the work, its description, its figures, and the actions */}
+                    <header className="space-y-3">
+                        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                            <div className="min-w-0 flex-1 space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h1 className="mf-title m-0 text-[24px]">{project.title}</h1>
+                                    {storyBible?.art_style && <Tag>画风已锚定</Tag>}
+                                    {projectTypeLabel(project).split(' / ').map((label) => (
+                                        <Tag key={label}>{label}</Tag>
+                                    ))}
+                                </div>
+                                <p className="m-0 max-w-[72ch] text-[14px] leading-relaxed text-[var(--text-secondary)]">
+                                    {project.description || '导入连载章节并执行多模态理解后，系统将自动提取人物/道具/场景设定、主线脉络与伏笔。'}
+                                </p>
+                            </div>
+                            <div className="flex shrink-0 flex-wrap items-center gap-2 xl:justify-end">
+                                    <Button
+                                        theme="light"
+                                        icon={<IconLink />}
+                                        onClick={() => navigate(`/projects/${projectId}/imports/mangadex`)}
+                                    >
+                                        MangaDex 抓取
+                                    </Button>
+                                    <Button theme="light" icon={<IconPlus />} onClick={() => setShowImport(true)}>
+                                        导入章节
+                                    </Button>
+                                    <Tooltip content="单话内多模态读图与裁剪并发度（话间始终严格串行；高并发 API 服务商建议调至 3x～6x）">
+                                        <Select
+                                            size="default"
+                                            aria-label="单话理解并发度"
+                                            style={{ width: 142 }}
+                                            value={effectiveConcurrency}
+                                            onChange={(v) => setUnderstandConcurrency(Number(v) || 1)}
+                                        >
+                                            <Select.Option value={1}>并发 1x (串行)</Select.Option>
+                                            <Select.Option value={2}>并发 2x</Select.Option>
+                                            <Select.Option value={3}>并发 3x</Select.Option>
+                                            <Select.Option value={4}>并发 4x</Select.Option>
+                                            <Select.Option value={6}>并发 6x</Select.Option>
+                                            <Select.Option value={8}>并发 8x</Select.Option>
+                                        </Select>
+                                    </Tooltip>
+                                    <Button
+                                        theme="light"
+                                        icon={<IconBolt />}
+                                        loading={batchUnderstandMutation.isPending}
+                                        onClick={() => batchUnderstandMutation.mutate(false)}
+                                    >
+                                        一键理解全书{unanalyzedCount > 0 ? ` (${unanalyzedCount})` : ''}
+                                    </Button>
+                                    <Button
+                                        icon={<IconForward />}
+                                        theme={activeView === 'episodes' ? 'solid' : 'light'}
+                                        disabled={episodes.length === 0}
+                                        onClick={() => openContinueModal()}
+                                    >
+                                        智能续画下一话
+                                    </Button>
                                     <DeleteProjectButton project={project} onDeleted={() => navigate('/projects', { replace: true })} />
+                                </div>
+                        </div>
+                        <dl className="m-0 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+                            <Stat label="连载" value={episodesData?.total || 0} unit="话" />
+                            <Stat label="已理解" value={understandProgress?.understood_count ?? understoodCount} />
+                            <Stat label="资产" value={assetsData?.total || 0} unit="项" />
+                            <Stat label="伏笔" value={pitsData?.total || 0} unit="条" />
+                            {mainPlot?.current_arc && (
+                                <div className="flex min-w-0 items-baseline gap-1.5">
+                                    <dt className="mf-label shrink-0">当前篇章</dt>
+                                    <dd className="m-0 max-w-[48ch] truncate text-[13px] font-medium leading-[1.5] text-[var(--text-primary)]">
+                                        {mainPlot.current_arc}
+                                    </dd>
+                                </div>
+                            )}
+                            <div className="ml-auto flex items-center gap-2">
+                                <dt className="mf-label shrink-0">输出语言</dt>
+                                <dd className="m-0">
                                     <Select
                                         size="small"
+                                        aria-label="记忆与输出偏好语言"
                                         value={project.language || 'zh'}
                                         loading={updateLanguageMutation.isPending}
                                         onChange={(val) => updateLanguageMutation.mutate(String(val))}
@@ -1075,172 +1295,82 @@ export default function ProjectDetail() {
                                             { value: 'ja', label: '日本語' },
                                         ]}
                                     />
-                                    {storyBible?.art_style && (
-                                        <span className="px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-panel)] text-xs font-medium text-[var(--text-secondary)]">
-                                            画风已锚定
-                                        </span>
-                                    )}
-                                </div>
-                                <p className="text-sm text-[var(--text-secondary)] m-0 max-w-3xl leading-relaxed">
-                                    {project.description || '导入连载章节并执行多模态理解后，系统将自动提取人物/道具/场景设定、主线脉络与伏笔。'}
-                                </p>
+                                </dd>
                             </div>
-
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                <Button
-                                    icon={<IconLink />}
-                                    onClick={() => navigate(`/projects/${projectId}/imports/mangadex`)}
-                                >
-                                    MangaDex 抓取
-                                </Button>
-                                <Button
-                                    icon={<IconPlus />}
-                                    onClick={() => setShowImport(true)}
-                                >
-                                    导入章节
-                                </Button>
-                                <Tooltip content="单话内多模态读图与裁剪并发度（话间始终严格串行；高并发 API 服务商建议调至 3x～6x）">
-                                    <Select
-                                        size="default"
-                                        style={{ width: 142 }}
-                                        value={effectiveConcurrency}
-                                        onChange={(v) => setUnderstandConcurrency(Number(v) || 1)}
-                                    >
-                                        <Select.Option value={1}>并发 1x (串行)</Select.Option>
-                                        <Select.Option value={2}>并发 2x</Select.Option>
-                                        <Select.Option value={3}>并发 3x</Select.Option>
-                                        <Select.Option value={4}>并发 4x</Select.Option>
-                                        <Select.Option value={6}>并发 6x</Select.Option>
-                                        <Select.Option value={8}>并发 8x</Select.Option>
-                                    </Select>
-                                </Tooltip>
-                                <Button
-                                    icon={<IconBolt />}
-                                    loading={batchUnderstandMutation.isPending}
-                                    onClick={() => batchUnderstandMutation.mutate(false)}
-                                >
-                                    一键理解全书{unanalyzedCount > 0 ? ` (${unanalyzedCount})` : ''}
-                                </Button>
-                                <Button
-                                    icon={<IconForward />}
-                                    theme="solid"
-                                    disabled={episodes.length === 0}
-                                    onClick={() => openContinueModal()}
-                                >
-                                    智能续画下一话
-                                </Button>
-                            </div>
-                        </div>
-
-                        {/* Inline Monospace Summary Strip (No KPI Card Grid) */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[var(--text-secondary)] font-mono pt-1">
-                            <span>
-                                连载 <strong className="text-[var(--text-primary)]">{episodesData?.total || 0}</strong> 话（已理解 {understandProgress?.understood_count ?? understoodCount}）
-                            </span>
-                            <span className="text-[var(--border)]">/</span>
-                            <span>
-                                资产 <strong className="text-[var(--text-primary)]">{assetsData?.total || 0}</strong> 项
-                            </span>
-                            <span className="text-[var(--border)]">/</span>
-                            <span>
-                                伏笔 <strong className="text-[var(--accent)]">{pitsData?.total || 0}</strong> 条
-                            </span>
-                            {mainPlot?.current_arc && (
-                                <>
-                                    <span className="text-[var(--border)]">/</span>
-                                    <span className="font-sans text-[var(--text-primary)] truncate max-w-lg">
-                                        当前篇章：{mainPlot.current_arc}
-                                    </span>
-                                </>
-                            )}
-                        </div>
+                        </dl>
                     </header>
 
-                    {/* OVERALL UNDERSTANDING PROGRESS BAR */}
+                    {/* Whole-book understanding progress */}
                     {understandProgress && understandProgress.total_episodes > 0 && (
-                        <div
-                            className="rounded-[6px] border px-4 py-3 space-y-2 transition-colors"
-                            style={{
-                                borderColor: understandProgress.active ? 'var(--accent)' : 'var(--border)',
-                                backgroundColor: 'var(--bg-panel)',
-                            }}
-                        >
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span
-                                        className={`inline-block w-2 h-2 rounded-full ${understandProgress.active ? 'animate-pulse' : ''}`}
+                        <div className="mf-well px-4">
+                            <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[12px]">
+                                {understandProgress.active ? (
+                                    <span role="status" className="flex shrink-0 items-center gap-2 font-medium text-[var(--text-primary)]">
+                                        <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[var(--accent)]" />
+                                        正在按序理解剧情
+                                    </span>
+                                ) : (
+                                    <span className="shrink-0 font-medium text-[var(--text-primary)]">全书理解进度</span>
+                                )}
+                                <span className="mf-num shrink-0 text-[var(--text-secondary)]">
+                                    {understandProgress.batch_total
+                                        ? `批次 ${understandProgress.batch_completed ?? 0} / ${understandProgress.batch_total} 话`
+                                        : `${understandProgress.understood_count} / ${understandProgress.total_episodes} 话`}
+                                </span>
+                                {understandProgress.batch_total && (
+                                    <span className="mf-num shrink-0 text-[var(--text-muted)]">
+                                        总库 {understandProgress.understood_count} / {understandProgress.total_episodes} 话
+                                    </span>
+                                )}
+                                <span className="mf-num shrink-0 text-[var(--text-muted)]">
+                                    并发 x{understandProgress.concurrency}
+                                </span>
+                                <div
+                                    role="progressbar"
+                                    aria-label="全书理解进度"
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={Math.round(understandProgress.overall_pct)}
+                                    className="h-1 min-w-[64px] flex-1 overflow-hidden rounded-full bg-[var(--bg-hover)]"
+                                >
+                                    <div
+                                        className="h-full rounded-full"
                                         style={{
-                                            backgroundColor: understandProgress.active
-                                                ? 'var(--accent)'
-                                                : understandProgress.overall_pct >= 100
-                                                  ? 'var(--status-ok)'
-                                                  : 'var(--text-muted)',
+                                            width: `${Math.max(understandProgress.active ? 2 : 0, Math.min(100, understandProgress.overall_pct))}%`,
+                                            backgroundColor: understandProgress.overall_pct >= 100 ? 'var(--status-ok)' : 'var(--accent)',
                                         }}
                                     />
-                                    <span className="font-semibold text-[var(--text-primary)]">
-                                        {understandProgress.active ? '正在按序理解剧情' : '全书理解进度'}
-                                    </span>
-                                    <span className="font-mono text-[var(--text-secondary)]">
-                                        {understandProgress.batch_total
-                                            ? `批次 ${understandProgress.batch_completed ?? 0}/${understandProgress.batch_total} 话 · 总库 ${understandProgress.understood_count}/${understandProgress.total_episodes} 话`
-                                            : `${understandProgress.understood_count} / ${understandProgress.total_episodes} 话`}
-                                    </span>
-                                    <span className="px-1.5 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] font-mono text-[11px] text-[var(--text-secondary)]">
-                                        并发 x{understandProgress.concurrency}
-                                    </span>
                                 </div>
-                                <div className="flex items-center gap-3 font-mono">
-                                    {understandProgress.active && understandProgress.current_episode_label && (
-                                        <span className="text-[var(--text-secondary)]">
-                                            当前：第 {understandProgress.current_episode_label} 话
-                                            {understandProgress.phase_label ? ` · ${understandProgress.phase_label}` : ''}
-                                            {` (${understandProgress.episode_pct}%)`}
-                                            {typeof understandProgress.elapsed_sec === 'number'
-                                                ? ` · ${Math.floor(understandProgress.elapsed_sec / 60)}m${String(understandProgress.elapsed_sec % 60).padStart(2, '0')}s`
-                                                : ''}
+                                <strong
+                                    className="mf-num shrink-0 text-[13px] font-semibold"
+                                    style={{
+                                        color: understandProgress.overall_pct >= 100 ? 'var(--status-ok)' : 'var(--accent)',
+                                    }}
+                                >
+                                    {understandProgress.overall_pct.toFixed(1)}%
+                                </strong>
+                            </div>
+
+                            {understandProgress.active && understandProgress.current_episode_label && (
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-3 text-[12px] text-[var(--text-secondary)]">
+                                    <span className="shrink-0">当前：第 {understandProgress.current_episode_label} 话</span>
+                                    {understandProgress.phase_label && <span className="shrink-0">{understandProgress.phase_label}</span>}
+                                    <span className="mf-num shrink-0">({understandProgress.episode_pct}%)</span>
+                                    {typeof understandProgress.elapsed_sec === 'number' && (
+                                        <span className="mf-num shrink-0">
+                                            {Math.floor(understandProgress.elapsed_sec / 60)}m{String(understandProgress.elapsed_sec % 60).padStart(2, '0')}s
                                         </span>
                                     )}
-                                    <strong
-                                        className="text-sm"
-                                        style={{
-                                            color:
-                                                understandProgress.overall_pct >= 100
-                                                    ? 'var(--status-ok)'
-                                                    : 'var(--accent)',
-                                        }}
-                                    >
-                                        {understandProgress.overall_pct.toFixed(1)}%
-                                    </strong>
-                                </div>
-                            </div>
-
-                            <div className="w-full h-2 rounded-full overflow-hidden bg-[var(--bg-elevated)]">
-                                <div
-                                    className="h-full rounded-full transition-all duration-500"
-                                    style={{
-                                        width: `${Math.max(understandProgress.active ? 2 : 0, Math.min(100, understandProgress.overall_pct))}%`,
-                                        backgroundColor:
-                                            understandProgress.overall_pct >= 100
-                                                ? 'var(--status-ok)'
-                                                : 'var(--accent)',
-                                    }}
-                                />
-                            </div>
-
-                            {understandProgress.active && (
-                                <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
-                                    <span className="shrink-0 font-mono">本话阶段进度</span>
-                                    <div className="flex-1 h-1 rounded-full overflow-hidden bg-[var(--bg-elevated)]">
-                                        <div
-                                            className="h-full rounded-full transition-all duration-500"
-                                            style={{
-                                                width: `${Math.max(4, understandProgress.episode_pct)}%`,
-                                                backgroundColor: 'var(--accent)',
-                                                opacity: 0.7,
-                                            }}
-                                        />
-                                    </div>
-                                    <span className="font-mono shrink-0">{understandProgress.episode_pct}%</span>
+                                    <span className="flex min-w-[200px] flex-1 items-center gap-2">
+                                        <span className="shrink-0 text-[var(--text-muted)]">本话阶段进度</span>
+                                        <span className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--bg-hover)]">
+                                            <span
+                                                className="block h-full rounded-full bg-[var(--accent)]"
+                                                style={{ width: `${Math.max(4, understandProgress.episode_pct)}%` }}
+                                            />
+                                        </span>
+                                        <span className="mf-num shrink-0">{understandProgress.episode_pct}%</span>
+                                    </span>
                                 </div>
                             )}
                         </div>
@@ -1256,49 +1386,54 @@ export default function ProjectDetail() {
 
                     {/* VIEW: EPISODES */}
                     {activeView === 'episodes' && (
-                        <section className="space-y-4">
-                            <RadioGroup
-                                aria-label="章节来源"
-                                type="button"
-                                value={sourceGroup}
-                                options={[
-                                    { label: '全部章节', value: '' },
-                                    { label: '漫画原作', value: 'import' },
-                                    { label: '小说改编', value: 'novel' },
-                                    { label: '漫画续画', value: 'generated' },
-                                ]}
-                                onChange={(e) => {
-                                    const next = new URLSearchParams(searchParams)
-                                    if (e.target.value) next.set('source', e.target.value)
-                                    else next.delete('source')
-                                    setEpisodePage(1)
-                                    setSearchParams(next, { replace: true })
-                                }}
-                            />
-                            <div className="flex flex-wrap justify-between items-center gap-3">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[13px] text-[var(--text-secondary)] font-medium">世界线分支：</span>
-                                    <Select
-                                        size="small"
-                                        value={selectedBranch || ''}
-                                        onChange={(v) => {
-                                            setSelectedBranch(v ? String(v) : undefined)
+                        <section className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <RadioGroup
+                                        aria-label="章节来源"
+                                        type="button"
+                                        value={sourceGroup}
+                                        options={[
+                                            { label: '全部章节', value: '' },
+                                            { label: '漫画原作', value: 'import' },
+                                            { label: '小说改编', value: 'novel' },
+                                            { label: '漫画续画', value: 'generated' },
+                                        ]}
+                                        onChange={(e) => {
+                                            const next = new URLSearchParams(searchParams)
+                                            if (e.target.value) next.set('source', e.target.value)
+                                            else next.delete('source')
                                             setEpisodePage(1)
+                                            setSearchParams(next, { replace: true })
                                         }}
-                                        style={{ width: 180 }}
-                                    >
-                                        <Select.Option value="">全部分支</Select.Option>
-                                        {branches?.map((b) => (
-                                            <Select.Option key={b.id} value={b.id}>
-                                                {b.name} {b.is_default ? '(默认)' : ''}
-                                            </Select.Option>
-                                        ))}
-                                    </Select>
+                                    />
+                                    <div className="flex items-center gap-2">
+                                        <span className="mf-label" id="episode-branch-label">
+                                            世界线分支
+                                        </span>
+                                        <Select
+                                            size="small"
+                                            aria-labelledby="episode-branch-label"
+                                            value={selectedBranch || ''}
+                                            onChange={(v) => {
+                                                setSelectedBranch(v ? String(v) : undefined)
+                                                setEpisodePage(1)
+                                            }}
+                                            style={{ width: 180 }}
+                                        >
+                                            <Select.Option value="">全部分支</Select.Option>
+                                            {branches?.map((b) => (
+                                                <Select.Option key={b.id} value={b.id}>
+                                                    {b.name} {b.is_default ? '(默认)' : ''}
+                                                </Select.Option>
+                                            ))}
+                                        </Select>
+                                    </div>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     {understoodCount > 0 && (
                                         <Button
-                                            size="small"
+                                            theme="light"
                                             loading={consolidateMemoryMutation.isPending}
                                             onClick={() => consolidateMemoryMutation.mutate()}
                                         >
@@ -1307,7 +1442,7 @@ export default function ProjectDetail() {
                                     )}
                                     {episodes.length > 0 && (
                                         <Button
-                                            size="small"
+                                            theme="light"
                                             icon={<IconRefresh />}
                                             onClick={() => {
                                                 Modal.confirm({
@@ -1323,12 +1458,33 @@ export default function ProjectDetail() {
                                 </div>
                             </div>
 
-                            <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] overflow-hidden">
+                            {directoryError && <LoadError text="章节目录加载失败，请稍后刷新重试。" />}
+                            {directoryLoading ? (
+                                <TableSkeleton />
+                            ) : directoryEmpty && !sourceGroup ? (
+                                <div className="border-y border-[var(--border)]">
+                                    <EmptyState title="还没有章节">
+                                        <div>导入漫画章节或从 MangaDex 抓取后，这里会按话数列出目录。</div>
+                                        <div className="flex gap-2 pt-2">
+                                            <Button theme="light" icon={<IconPlus />} onClick={() => setShowImport(true)}>
+                                                导入章节
+                                            </Button>
+                                            <Button
+                                                theme="light"
+                                                icon={<IconLink />}
+                                                onClick={() => navigate(`/projects/${projectId}/imports/mangadex`)}
+                                            >
+                                                MangaDex 抓取
+                                            </Button>
+                                        </div>
+                                    </EmptyState>
+                                </div>
+                            ) : (
                                 <Table
                                     columns={episodeColumns}
                                     dataSource={directory?.items ?? []}
-                                    loading={sourceGroup ? filtered.isLoading : episodesLoading}
                                     empty="当前筛选下没有章节"
+                                    scroll={{ x: 1150 }}
                                     rowKey="id"
                                     pagination={{
                                         currentPage: episodePage,
@@ -1341,155 +1497,124 @@ export default function ProjectDetail() {
                                         },
                                     }}
                                 />
-                            </div>
+                            )}
                         </section>
                     )}
 
                     {/* VIEW: STORY BIBLE & MAIN PLOTLINE */}
                     {activeView === 'story' && (
-                        <section className="space-y-8 max-w-5xl">
+                        <section className="max-w-[880px] space-y-6">
                             {hasSourceMemory && (
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <h2 className="m-0 text-lg font-semibold">续作设定与剧情记忆</h2>
-                                    <Link to="?view=story&mode=source" className="text-sm text-[var(--accent)] hover:underline">查看原著事实与设定</Link>
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <h2 className="mf-title m-0 text-[20px]">续作设定与剧情记忆</h2>
+                                    <Link to="?view=story&mode=source" className="mf-link text-[14px]">
+                                        查看原著事实与设定
+                                    </Link>
                                 </div>
                             )}
-                            {/* Main Plotline */}
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between pb-2 border-b border-[var(--border)]">
-                                    <div>
-                                        <h2 className="font-editorial text-lg font-bold text-[var(--text-primary)] m-0">
-                                            主线核心脉络与篇章追踪
-                                        </h2>
-                                        <p className="text-xs text-[var(--text-muted)] m-0 mt-0.5">
+
+                            <div className="space-y-3">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="space-y-1">
+                                        <h2 className="mf-title m-0 text-[20px]">主线核心脉络与篇章追踪</h2>
+                                        <p className="m-0 text-[12px] text-[var(--text-muted)]">
                                             由多模态理解引擎随章节推进自动提炼，续画分镜时作为最高优先级叙事纲领注入
                                         </p>
                                     </div>
                                     {storyBible?.last_updated_episode && (
-                                        <span className="px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-panel)] text-xs font-mono text-[var(--text-secondary)]">
-                                            同步至第 {storyBible.last_updated_episode} 话
+                                        <span className="mf-label shrink-0">
+                                            同步至第 <span className="mf-num">{storyBible.last_updated_episode}</span> 话
                                         </span>
                                     )}
                                 </div>
 
                                 {!mainPlot?.core_conflict && !mainPlot?.current_arc ? (
-                                    <Empty description="尚未提炼主线脉络。请先导入章节并执行「一键理解全书」。" />
+                                    <EmptyState title="尚未提炼主线脉络">
+                                        <div>请先导入章节并执行「一键理解全书」。</div>
+                                    </EmptyState>
                                 ) : (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[var(--border)] rounded-[6px] overflow-hidden border border-[var(--border)]">
-                                        <div className="bg-[var(--bg-panel)] p-4 space-y-1.5">
-                                            <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent)]">
-                                                Core Conflict · 全书核心矛盾
-                                            </div>
-                                            <div className="text-sm text-[var(--text-primary)] leading-relaxed">
-                                                {mainPlot?.core_conflict || '-'}
-                                            </div>
-                                        </div>
-                                        <div className="bg-[var(--bg-panel)] p-4 space-y-1.5">
-                                            <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                                                Current Arc · 当前所在篇章
-                                            </div>
-                                            <div className="text-sm text-[var(--text-primary)] leading-relaxed">
-                                                {mainPlot?.current_arc || '-'}
-                                            </div>
-                                        </div>
-                                        <div className="bg-[var(--bg-panel)] p-4 space-y-1.5">
-                                            <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                                                Protagonist Goal · 主角当前目标
-                                            </div>
-                                            <div className="text-sm text-[var(--text-primary)] leading-relaxed">
-                                                {mainPlot?.protagonist_goal || '-'}
-                                            </div>
-                                        </div>
-                                        <div className="bg-[var(--bg-panel)] p-4 space-y-1.5">
-                                            <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                                                Next Hook · 下一话衔接钩子
-                                            </div>
-                                            <div className="text-sm text-[var(--text-primary)] leading-relaxed">
-                                                {mainPlot?.next_hook || mainPlot?.arc_progress || '-'}
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <dl className="m-0 divide-y divide-[var(--border)]">
+                                        <FactRow term="全书核心矛盾">{mainPlot?.core_conflict || '暂无'}</FactRow>
+                                        <FactRow term="当前所在篇章">{mainPlot?.current_arc || '暂无'}</FactRow>
+                                        <FactRow term="主角当前目标">{mainPlot?.protagonist_goal || '暂无'}</FactRow>
+                                        <FactRow term="下一话衔接钩子">{mainPlot?.next_hook || mainPlot?.arc_progress || '暂无'}</FactRow>
+                                    </dl>
                                 )}
 
                                 {storyBible?.art_style && (
-                                    <div className="rounded-[6px] bg-[var(--bg-panel)] px-4 py-3 border border-[var(--border)] text-xs text-[var(--text-secondary)]">
-                                        <span className="font-semibold text-[var(--text-primary)]">原作画风特征锚点：</span>
-                                        {storyBible.art_style}
-                                    </div>
+                                    <dl className="m-0 border-t border-[var(--border)] pt-3">
+                                        <FactRow term="原作画风特征锚点">{storyBible.art_style}</FactRow>
+                                    </dl>
                                 )}
                             </div>
 
-                            {/* Core Foundational Rules */}
                             {coreRules.length > 0 && (
-                                <div className="space-y-2.5">
-                                    <h3 className="text-xs font-mono uppercase tracking-wider text-[var(--text-muted)] m-0">
-                                        奠基核心设定法则 · Core Rules ({coreRules.length})
-                                    </h3>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                        {coreRules.map((rule, idx) => (
-                                            <div
-                                                key={idx}
-                                                className="rounded-[4px] bg-[var(--bg-panel)] border-l-2 border-l-[var(--accent)] border border-[var(--border)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] leading-relaxed"
-                                            >
-                                                {rule}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                <dl className="m-0">
+                                    <dt className="mf-label border-b border-[var(--border)] pb-2">
+                                        奠基核心设定法则 <span className="mf-num">({coreRules.length})</span>
+                                    </dt>
+                                    <dd className="m-0">
+                                        <ul className="m-0 list-none p-0 divide-y divide-[var(--border-subtle)]">
+                                            {coreRules.map((rule, idx) => (
+                                                <li key={idx} className="py-2.5 text-[14px] leading-[1.7] text-[var(--text-primary)]">
+                                                    {rule}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </dd>
+                                </dl>
                             )}
 
-                            {/* Auto-discovered World Rules */}
                             {discoveredRules.length > 0 && (
-                                <div className="space-y-2.5">
-                                    <h3 className="text-xs font-mono uppercase tracking-wider text-[var(--text-muted)] m-0">
-                                        自动提炼的世界观与设定法则 ({discoveredRules.length})
-                                    </h3>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                        {discoveredRules.map((rule, idx) => (
-                                            <div
-                                                key={idx}
-                                                className="rounded-[4px] bg-[var(--bg-panel)] border border-[var(--border)] px-3.5 py-2 text-xs text-[var(--text-secondary)] leading-relaxed"
-                                            >
-                                                • {rule}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+                                <dl className="m-0">
+                                    <dt className="mf-label border-b border-[var(--border)] pb-2">
+                                        自动提炼的世界观与设定法则 <span className="mf-num">({discoveredRules.length})</span>
+                                    </dt>
+                                    <dd className="m-0">
+                                        <ul className="m-0 list-disc space-y-2 p-0 pl-5 pt-2.5">
+                                            {discoveredRules.map((rule, idx) => (
+                                                <li key={idx} className="text-[14px] leading-[1.7] text-[var(--text-secondary)]">
+                                                    {rule}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </dd>
+                                </dl>
                             )}
 
-                            {/* Arc Summaries */}
                             {arcSummaries.length > 0 && (
-                                <div className="space-y-2.5">
-                                    <h3 className="text-xs font-mono uppercase tracking-wider text-[var(--text-muted)] m-0">
-                                        层级篇章压缩摘要 ({arcSummaries.length})
-                                    </h3>
-                                    <div className="divide-y divide-[var(--border)] rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)]">
+                                <dl className="m-0">
+                                    <dt className="mf-label border-b border-[var(--border)] pb-2">
+                                        层级篇章压缩摘要 <span className="mf-num">({arcSummaries.length})</span>
+                                    </dt>
+                                    <dd className="m-0 divide-y divide-[var(--border-subtle)]">
                                         {arcSummaries.map((arc, idx) => (
-                                            <div key={arc.key || idx} className="px-4 py-3 text-xs space-y-1">
-                                                <div className="font-mono font-semibold text-[var(--text-primary)]">
-                                                    第 {arc.start_episode} – {arc.end_episode} 话
+                                            <div key={arc.key || idx} className="space-y-1 py-2.5">
+                                                <div className="mf-num text-[13px] font-semibold text-[var(--text-primary)]">
+                                                    第 {arc.start_episode} 至 {arc.end_episode} 话
                                                 </div>
-                                                <div className="text-[var(--text-secondary)] leading-relaxed">{arc.summary}</div>
+                                                <div className="text-[14px] leading-[1.7] text-[var(--text-secondary)]">{arc.summary}</div>
                                             </div>
                                         ))}
-                                    </div>
-                                </div>
+                                    </dd>
+                                </dl>
                             )}
 
-                            {/* Rolling Long Summary (Editable) */}
-                            <div className="space-y-2.5">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <h3 className="text-sm font-semibold text-[var(--text-primary)] m-0">
+                            {/* Rolling long summary (editable) */}
+                            <div className="space-y-2 border-t border-[var(--border)] pt-4">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="space-y-0.5">
+                                        <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
                                             长程滚动剧情记忆 (Long Summary)
                                         </h3>
-                                        <span className="text-xs text-[var(--text-muted)]">
+                                        <p className="m-0 text-[12px] text-[var(--text-muted)]">
                                             按话数去重累积，超出预算时自动保真压缩关键状态与伏笔
-                                        </span>
+                                        </p>
                                     </div>
                                     {!editingSummary ? (
                                         <Button
                                             size="small"
+                                            theme="light"
                                             icon={<IconEdit />}
                                             onClick={() => {
                                                 setLongSummaryDraft(project.long_summary || '')
@@ -1502,6 +1627,7 @@ export default function ProjectDetail() {
                                         <div className="flex gap-2">
                                             <Button
                                                 size="small"
+                                                theme="light"
                                                 onClick={() => {
                                                     setEditingSummary(false)
                                                     setLongSummaryDraft(project.long_summary || '')
@@ -1531,19 +1657,19 @@ export default function ProjectDetail() {
                                 {editingSummary ? (
                                     <TextArea value={longSummaryDraft} onChange={setLongSummaryDraft} rows={8} />
                                 ) : (
-                                    <div className="rounded-[6px] bg-[var(--bg-panel)] border border-[var(--border)] p-4 text-sm text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
+                                    <p className="m-0 whitespace-pre-wrap text-[14px] leading-[1.7] text-[var(--text-secondary)]">
                                         {project.long_summary || '暂无长程摘要，执行章节理解后自动生成。'}
-                                    </div>
+                                    </p>
                                 )}
                             </div>
 
-                            {/* Manual Canon Rules + RAG Search */}
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2 border-t border-[var(--border)]">
+                            {/* Manual canon rules + RAG search */}
+                            <div className="grid grid-cols-1 gap-6 border-t border-[var(--border)] pt-4 lg:grid-cols-2">
                                 <div className="space-y-2">
-                                    <h4 className="text-sm font-semibold text-[var(--text-primary)] m-0">
+                                    <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
                                         作者硬设定 (Canon Rules JSON)
-                                    </h4>
-                                    <p className="text-xs text-[var(--text-muted)] m-0">
+                                    </h3>
+                                    <p className="m-0 text-[12px] text-[var(--text-muted)]">
                                         人工录入不可违背的世界法则、战力体系或人物铁律（自动保留 story_bible）
                                     </p>
                                     <TextArea
@@ -1579,25 +1705,28 @@ export default function ProjectDetail() {
                                         >
                                             保存硬设定
                                         </Button>
-                                        {!canonValid && <Tag color="red">JSON 格式有误</Tag>}
+                                        {!canonValid && (
+                                            <span className="text-[12px] text-[var(--status-danger)]">JSON 格式有误</span>
+                                        )}
                                     </div>
                                 </div>
 
                                 <div className="space-y-2">
-                                    <h4 className="text-sm font-semibold text-[var(--text-primary)] m-0">
+                                    <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
                                         跨章节剧情记忆检索 (RAG / 分词召回)
-                                    </h4>
-                                    <p className="text-xs text-[var(--text-muted)] m-0">
+                                    </h3>
+                                    <p className="m-0 text-[12px] text-[var(--text-muted)]">
                                         输入人物、道具或事件关键词，测试跨话历史记忆召回效果
                                     </p>
                                     <div className="flex gap-2">
                                         <Input
                                             value={ragQuery}
                                             onChange={setRagQuery}
-                                            placeholder="例如：星之匣 / 炎龙 / 冰精灵..."
+                                            aria-label="检索跨章节剧情记忆"
+                                            placeholder="例如：星之匣 / 炎龙 / 冰精灵…"
                                         />
                                         <Button
-                                            theme="solid"
+                                            theme="light"
                                             icon={<IconSearch />}
                                             onClick={() => {
                                                 if (!ragQuery.trim()) return
@@ -1610,26 +1739,26 @@ export default function ProjectDetail() {
                                             检索
                                         </Button>
                                     </div>
-                                    <div className="space-y-2 max-h-56 overflow-y-auto pt-1">
+                                    <div className="max-h-56 space-y-2 overflow-y-auto pt-1">
                                         {ragResults.map((r, i) => (
                                             <div
                                                 key={i}
-                                                className="rounded-[4px] border border-[var(--border)] bg-[var(--bg-panel)] p-2.5 text-xs space-y-1"
+                                                className="space-y-1 border-t border-[var(--border)] pt-2 first:border-t-0 first:pt-0"
                                             >
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2 text-[12px]">
                                                     {r.payload?.episode_number != null && (
-                                                        <span className="font-mono text-[11px] text-[var(--accent)] font-semibold">
+                                                        <span className="mf-num font-semibold text-[var(--accent)]">
                                                             第 {String(r.payload.episode_number)} 话
                                                         </span>
                                                     )}
-                                                    <span className="text-[11px] text-[var(--text-muted)]">
+                                                    <span className="text-[var(--text-muted)]">
                                                         {String(r.payload?.type || 'memory')}
                                                     </span>
-                                                    <span className="text-[11px] font-mono text-[var(--text-muted)] ml-auto">
+                                                    <span className="mf-num ml-auto text-[var(--text-muted)]">
                                                         {r.score?.toFixed(3)}
                                                     </span>
                                                 </div>
-                                                <div className="text-[var(--text-secondary)] leading-relaxed">
+                                                <div className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
                                                     {String(r.payload?.content || '')}
                                                 </div>
                                             </div>
@@ -1643,10 +1772,11 @@ export default function ProjectDetail() {
                     {/* VIEW: VISUAL ASSETS GALLERY */}
                     {activeView === 'assets' && (
                         <section className="space-y-4">
-                            <div className="flex flex-wrap justify-between items-center gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Select
                                         size="small"
+                                        aria-label="资产类型"
                                         value={assetTypeFilter || ''}
                                         onChange={(v) => {
                                             setAssetTypeFilter(v ? String(v) : undefined)
@@ -1664,6 +1794,7 @@ export default function ProjectDetail() {
                                     <RadioGroup
                                         type="button"
                                         buttonSize="small"
+                                        aria-label="资产视图"
                                         value={assetViewMode}
                                         onChange={(e) => setAssetViewMode(e.target.value as 'gallery' | 'table')}
                                         options={[
@@ -1672,126 +1803,129 @@ export default function ProjectDetail() {
                                         ]}
                                     />
                                 </div>
-                                <div className="flex flex-wrap gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     {selectedAssetIds.length >= 2 && (
-                                        <Button size="small" icon={<IconCopy />} theme="solid" onClick={() => setShowAssetMerge(true)}>
+                                        <Button
+                                            size="small"
+                                            theme="light"
+                                            icon={<IconCopy />}
+                                            onClick={() => setShowAssetMerge(true)}
+                                        >
                                             合并选中 ({selectedAssetIds.length})
                                         </Button>
                                     )}
                                     <Button
                                         size="small"
+                                        theme="light"
                                         icon={<IconSearch />}
                                         loading={clusterMutation.isPending}
                                         onClick={() => clusterMutation.mutate()}
                                     >
                                         相似聚类去重
                                     </Button>
-                                    <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => setShowCreateAsset(true)}>
+                                    <Button size="small" theme="solid" icon={<IconPlus />} onClick={() => setShowCreateAsset(true)}>
                                         新增资产
                                     </Button>
                                 </div>
                             </div>
 
+                            {assetsError && <LoadError text="创作资产加载失败，请稍后刷新重试。" />}
                             {assetsLoading ? (
-                                <div className="py-12 flex justify-center">
-                                    <Spin />
-                                </div>
+                                <AssetGridSkeleton />
                             ) : assets.length === 0 ? (
-                                <Empty description="暂无资产记录。理解漫画章节后将自动识别角色、关键道具与场景，并自动截取参考图。" />
+                                <EmptyState title="暂无资产记录">
+                                    <div>理解漫画章节后会自动识别角色、关键道具与场景，并截取参考图；也可以手动新增。</div>
+                                    <Button
+                                        size="small"
+                                        theme="light"
+                                        icon={<IconPlus />}
+                                        className="mt-2"
+                                        onClick={() => setShowCreateAsset(true)}
+                                    >
+                                        新增资产
+                                    </Button>
+                                </EmptyState>
                             ) : assetViewMode === 'gallery' ? (
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                                <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
                                     {assets.map((asset) => {
-                                        const meta = ASSET_TYPE_META[asset.type] || { label: asset.type, color: 'grey' as TagColor }
+                                        const typeLabel = ASSET_TYPE_META[asset.type] || asset.type
                                         const epCount = Object.keys(asset.episode_ids || {}).length
                                         const vtags = asset.tags?.visual_tags || []
+                                        const aliases = asset.tags?.aliases || []
                                         const checked = selectedAssetIds.includes(asset.id)
                                         return (
-                                            <div
+                                            <article
                                                 key={asset.id}
-                                                className={`rounded-[6px] border p-3.5 flex flex-col justify-between space-y-3 transition-colors ${
+                                                className={`flex flex-col overflow-hidden rounded-lg border transition-colors ${
                                                     checked
                                                         ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                                                         : 'border-[var(--border)] bg-[var(--bg-panel)] hover:border-[var(--text-muted)]'
                                                 }`}
                                             >
-                                                <div className="space-y-3">
-                                                    <div className="flex items-start gap-3">
-                                                        <div
-                                                            onClick={() => setImageAsset(asset)}
-                                                            className="w-18 h-22 rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border)] overflow-hidden shrink-0 flex items-center justify-center cursor-pointer"
-                                                        >
-                                                            {asset.preview_image_path ? (
-                                                                <img
-                                                                    src={storageFileUrl(asset.preview_image_path)}
-                                                                    alt={asset.name}
-                                                                    className="w-full h-full object-cover"
-                                                                />
-                                                            ) : (
-                                                                <div className="text-center text-[10px] text-[var(--text-muted)] px-1">
-                                                                    <IconImage />
-                                                                    <div>上传</div>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                        <div className="min-w-0 flex-1 space-y-1">
-                                                            <div className="flex items-start justify-between gap-1">
-                                                                <div
-                                                                    className="font-semibold text-[var(--text-primary)] text-sm truncate"
-                                                                    title={asset.name}
-                                                                >
-                                                                    {asset.name}
-                                                                </div>
-                                                                <Checkbox
-                                                                    checked={checked}
-                                                                    onChange={(e) => {
-                                                                        if (e.target.checked) {
-                                                                            setSelectedAssetIds([...selectedAssetIds, asset.id])
-                                                                        } else {
-                                                                            setSelectedAssetIds(selectedAssetIds.filter((id) => id !== asset.id))
-                                                                        }
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                            <div className="flex flex-wrap gap-1 text-[10px]">
-                                                                <span className="px-1.5 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
-                                                                    {meta.label}
-                                                                </span>
-                                                                {epCount > 0 && (
-                                                                    <span className="px-1.5 py-0.5 rounded-[4px] border border-[var(--border)] text-[var(--text-muted)] font-mono">
-                                                                        {epCount} 话
-                                                                    </span>
-                                                                )}
-                                                                {asset.tags?.role && (
-                                                                    <span className="px-1.5 py-0.5 rounded-[4px] border border-[var(--border)] text-[var(--text-muted)]">
-                                                                        {asset.tags.role}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            {asset.tags?.aliases && asset.tags.aliases.length > 0 && (
-                                                                <div className="text-[11px] text-[var(--text-muted)] truncate">
-                                                                    别名：{asset.tags.aliases.join(' / ')}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    <p className="text-xs text-[var(--text-secondary)] line-clamp-3 m-0 leading-relaxed">
-                                                        {asset.description || '暂无外貌或设定描述'}
-                                                    </p>
-
-                                                    {asset.tags?.speech_style && (
-                                                        <div className="rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
-                                                            <span className="font-semibold text-[var(--text-primary)]">语气：</span>
-                                                            {asset.tags.speech_style}
-                                                        </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setImageAsset(asset)}
+                                                    aria-label={`查看 ${asset.name} 的参考图`}
+                                                    className="block w-full aspect-[3/4] cursor-pointer overflow-hidden bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)]"
+                                                >
+                                                    {asset.preview_image_path ? (
+                                                        <img
+                                                            src={storageFileUrl(asset.preview_image_path)}
+                                                            alt={asset.name}
+                                                            loading="lazy"
+                                                            className="h-full w-full object-cover"
+                                                        />
+                                                    ) : (
+                                                        <span className="flex h-full w-full items-center justify-center px-3 text-center">
+                                                            <span className="mf-title text-[16px] text-[var(--text-secondary)]">
+                                                                {asset.name}
+                                                            </span>
+                                                        </span>
                                                     )}
-
+                                                </button>
+                                                <div className="flex flex-1 flex-col gap-2 p-3">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <h3
+                                                            className="m-0 min-w-0 flex-1 truncate text-[14px] font-semibold leading-[1.4] text-[var(--text-primary)]"
+                                                            title={asset.name}
+                                                        >
+                                                            {asset.name}
+                                                        </h3>
+                                                        <Checkbox
+                                                            checked={checked}
+                                                            aria-label={`选择 ${asset.name}`}
+                                                            onChange={(e) => {
+                                                                if (e.target.checked) {
+                                                                    setSelectedAssetIds([...selectedAssetIds, asset.id])
+                                                                } else {
+                                                                    setSelectedAssetIds(selectedAssetIds.filter((id) => id !== asset.id))
+                                                                }
+                                                            }}
+                                                        />
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[12px] text-[var(--text-muted)]">
+                                                        <span>{typeLabel}</span>
+                                                        {epCount > 0 && <span className="mf-num">{epCount} 话</span>}
+                                                        {asset.tags?.role && <span>{asset.tags.role}</span>}
+                                                        {aliases.length > 0 && (
+                                                            <span className="truncate">别名：{aliases.join(' / ')}</span>
+                                                        )}
+                                                    </div>
+                                                    <p className="m-0 text-[13px] leading-[1.6] text-[var(--text-secondary)]" title={asset.description || undefined}>
+                                                        {asset.description ? brief(asset.description, 30) : '暂无外貌或设定描述'}
+                                                    </p>
+                                                    {asset.tags?.speech_style && (
+                                                        <p className="m-0 text-[12px] leading-[1.5] text-[var(--text-secondary)]">
+                                                            <span className="font-medium text-[var(--text-primary)]">语气：</span>
+                                                            {asset.tags.speech_style}
+                                                        </p>
+                                                    )}
                                                     {vtags.length > 0 && (
                                                         <div className="flex flex-wrap gap-1">
                                                             {vtags.slice(0, 4).map((t, idx) => (
                                                                 <span
                                                                     key={idx}
-                                                                    className="text-[10px] bg-[var(--bg-elevated)] text-[var(--text-muted)] px-1.5 py-0.5 rounded-[4px] font-mono"
+                                                                    className="rounded border border-[var(--border)] px-2 py-1.5 text-[12px] leading-[1.4] text-[var(--text-muted)]"
                                                                 >
                                                                     {String(t)}
                                                                 </span>
@@ -1799,21 +1933,21 @@ export default function ProjectDetail() {
                                                         </div>
                                                     )}
                                                 </div>
-
-                                                <div className="flex items-center justify-between pt-2.5 border-t border-[var(--border)]">
-                                                    <div className="flex gap-1">
-                                                        <Button size="small" onClick={() => setImageAsset(asset)}>
+                                                <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] px-3 py-2">
+                                                    <div className="flex items-center gap-1">
+                                                        <Button size="small" theme="light" onClick={() => setImageAsset(asset)}>
                                                             参考图 ({asset.image_count || 0})
                                                         </Button>
-                                                        <Button size="small" onClick={() => setEditingAsset(asset)}>
+                                                        <Button size="small" theme="light" onClick={() => setEditingAsset(asset)}>
                                                             编辑
                                                         </Button>
                                                     </div>
-                                                    <div className="flex gap-1">
+                                                    <div className="flex items-center gap-1">
                                                         <Button
                                                             size="small"
                                                             theme="borderless"
                                                             icon={<IconSearch />}
+                                                            aria-label="查看相似资产"
                                                             onClick={() => {
                                                                 assetService
                                                                     .findSimilar(asset.id)
@@ -1829,6 +1963,7 @@ export default function ProjectDetail() {
                                                             type="danger"
                                                             theme="borderless"
                                                             icon={<IconDelete />}
+                                                            aria-label={`删除 ${asset.name}`}
                                                             onClick={() => {
                                                                 Modal.confirm({
                                                                     title: `确认删除资产 "${asset.name}"？`,
@@ -1838,66 +1973,72 @@ export default function ProjectDetail() {
                                                         />
                                                     </div>
                                                 </div>
-                                            </div>
+                                            </article>
                                         )
                                     })}
                                 </div>
                             ) : (
-                                <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] overflow-hidden">
-                                    <Table
-                                        rowKey="id"
-                                        dataSource={assets}
-                                        pagination={false}
-                                        columns={[
-                                            { title: '名称', dataIndex: 'name', key: 'name', width: 150 },
-                                            {
-                                                title: '类型',
-                                                dataIndex: 'type',
-                                                key: 'type',
-                                                width: 110,
-                                                render: (t: string) => {
-                                                    const m = ASSET_TYPE_META[t]
-                                                    return <Tag color={m?.color || 'grey'}>{m?.label || t}</Tag>
-                                                },
-                                            },
-                                            { title: '外貌与设定描述', dataIndex: 'description', key: 'description' },
-                                            {
-                                                title: '参考图',
-                                                dataIndex: 'image_count',
-                                                key: 'image_count',
-                                                width: 90,
-                                                render: (c: number) => `${c || 0} 张`,
-                                            },
-                                            {
-                                                title: '操作',
-                                                key: 'actions',
-                                                width: 180,
-                                                render: (_: unknown, record: Asset) => (
-                                                    <div className="flex gap-1">
-                                                        <Button size="small" onClick={() => setImageAsset(record)}>
-                                                            参考图
-                                                        </Button>
-                                                        <Button size="small" onClick={() => setEditingAsset(record)}>
-                                                            编辑
-                                                        </Button>
-                                                    </div>
-                                                ),
-                                            },
-                                        ]}
-                                    />
-                                </div>
+                                <Table
+                                    rowKey="id"
+                                    dataSource={assets}
+                                    pagination={false}
+                                    columns={[
+                                        {
+                                            title: '名称',
+                                            dataIndex: 'name',
+                                            key: 'name',
+                                            width: 150,
+                                            render: (t: string) => <span className="font-medium text-[var(--text-primary)]">{t}</span>,
+                                        },
+                                        {
+                                            title: '类型',
+                                            dataIndex: 'type',
+                                            key: 'type',
+                                            width: 110,
+                                            render: (t: string) => (
+                                                <span className="text-[var(--text-secondary)]">{ASSET_TYPE_META[t] || t}</span>
+                                            ),
+                                        },
+                                        { title: '外貌与设定描述', dataIndex: 'description', key: 'description' },
+                                        {
+                                            title: '参考图',
+                                            dataIndex: 'image_count',
+                                            key: 'image_count',
+                                            width: 90,
+                                            render: (c: number) => <span className="mf-num">{c || 0} 张</span>,
+                                        },
+                                        {
+                                            title: '操作',
+                                            key: 'actions',
+                                            width: 180,
+                                            render: (_: unknown, record: Asset) => (
+                                                <div className="flex gap-1">
+                                                    <Button size="small" theme="light" onClick={() => setImageAsset(record)}>
+                                                        参考图
+                                                    </Button>
+                                                    <Button size="small" theme="light" onClick={() => setEditingAsset(record)}>
+                                                        编辑
+                                                    </Button>
+                                                </div>
+                                            ),
+                                        },
+                                    ]}
+                                />
                             )}
                         </section>
                     )}
 
                     {/* VIEW: PITS TABLE MODE */}
-                    {activeView === 'pits' && pitViewMode === 'table' && (
-                        <section className="space-y-4">
-                            <div className="flex flex-wrap justify-between items-center gap-3">
+                    {isPitsTable && (
+                        <section className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex items-center gap-2">
-                                    <span className="text-xs text-[var(--text-secondary)] font-medium">伏笔状态：</span>
+                                    <span className="mf-label" id="pit-status-label">
+                                        伏笔状态
+                                    </span>
                                     <Select
                                         size="small"
+                                        aria-labelledby="pit-status-label"
                                         value={pitStatusFilter ?? ''}
                                         onChange={(v) => {
                                             setPitStatusFilter(v ? String(v) : undefined)
@@ -1911,22 +2052,28 @@ export default function ProjectDetail() {
                                         <Select.Option value="abandoned">已搁置</Select.Option>
                                     </Select>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                    {hasSourceMemory && <Link to="?view=pits&mode=source" className="text-sm text-[var(--accent)] hover:underline">查看原著伏笔</Link>}
-                                    <Button size="small" onClick={() => setPitViewMode('timeline')}>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {hasSourceMemory && (
+                                        <Link to="?view=pits&mode=source" className="mf-link text-[13px]">
+                                            查看原著伏笔
+                                        </Link>
+                                    )}
+                                    <Button size="small" theme="light" onClick={() => setPitViewMode('timeline')}>
                                         返回时间线轨道视图
                                     </Button>
-                                    <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => setShowCreatePit(true)}>
+                                    <Button size="small" theme="solid" icon={<IconPlus />} onClick={() => setShowCreatePit(true)}>
                                         手动埋设新伏笔
                                     </Button>
                                 </div>
                             </div>
 
-                            <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] overflow-hidden">
+                            {pitsError && <LoadError text="伏笔加载失败，请稍后刷新重试。" />}
+                            {pitsLoading ? (
+                                <TableSkeleton rows={4} />
+                            ) : (
                                 <Table
                                     columns={pitColumns}
                                     dataSource={pitsData?.items || []}
-                                    loading={pitsLoading}
                                     rowKey="id"
                                     pagination={{
                                         currentPage: pitPage,
@@ -1939,27 +2086,28 @@ export default function ProjectDetail() {
                                         },
                                     }}
                                 />
-                            </div>
+                            )}
                         </section>
                     )}
 
                     {/* VIEW: BRANCHES */}
                     {activeView === 'branches' && (
-                        <section className="space-y-6">
+                        <section className="space-y-4">
                             {projectId && (
                                 <StoryAtlas projectId={projectId} defaultBranchId={selectedBranch} mode="branches" />
                             )}
 
-                            <div className="flex flex-wrap justify-between items-center gap-3">
-                                <span className="text-xs text-[var(--text-muted)]">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <p className="m-0 max-w-[60ch] text-[13px] text-[var(--text-muted)]">
                                     从任意章节 Fork 出独立世界线探索 IF 剧情，续画上下文严格隔离不串线
-                                </span>
-                                <div className="flex flex-wrap gap-2">
-                                    <Button size="small" icon={<IconCopy />} onClick={() => setShowFork(true)}>
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Button size="small" theme="light" icon={<IconCopy />} onClick={() => setShowFork(true)}>
                                         派生分支 (Fork)
                                     </Button>
                                     <Button
                                         size="small"
+                                        theme="light"
                                         icon={<IconSearch />}
                                         onClick={() => {
                                             setDiffResult(null)
@@ -1970,6 +2118,7 @@ export default function ProjectDetail() {
                                     </Button>
                                     <Button
                                         size="small"
+                                        theme="light"
                                         onClick={() => {
                                             setDiffResult(null)
                                             setShowMerge(true)
@@ -1977,20 +2126,19 @@ export default function ProjectDetail() {
                                     >
                                         合并成果
                                     </Button>
-                                    <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => setShowCreateBranch(true)}>
+                                    <Button size="small" theme="solid" icon={<IconPlus />} onClick={() => setShowCreateBranch(true)}>
                                         新建空分支
                                     </Button>
                                 </div>
                             </div>
 
-                            <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] overflow-hidden">
-                                <Table
-                                    columns={branchColumns}
-                                    dataSource={branches || []}
-                                    rowKey="id"
-                                    pagination={false}
-                                />
-                            </div>
+                            {branchesError && <LoadError text="分支加载失败，请稍后刷新重试。" />}
+                            <Table
+                                columns={branchColumns}
+                                dataSource={branches || []}
+                                rowKey="id"
+                                pagination={false}
+                            />
                         </section>
                     )}
 
@@ -2000,7 +2148,7 @@ export default function ProjectDetail() {
                             <UsagePanel projectId={projectId} />
                         </section>
                     )}
-                </>
+                </div>
             )}
 
             {/* MODAL: IMPORT EPISODE */}
@@ -2060,7 +2208,7 @@ export default function ProjectDetail() {
                     </div>
                     <Form.Checkbox field="auto_understand" label="导入后立即执行多模态剧情理解（若一次导入多话，建议取消勾选后用「一键按序理解全书」）" />
                     <div className="mb-4">
-                        <label className="block text-sm font-medium mb-1">漫画页面图片或单话 ZIP 压缩包</label>
+                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">漫画页面图片或单话 ZIP 压缩包</label>
                         <input
                             type="file"
                             multiple
@@ -2069,7 +2217,7 @@ export default function ProjectDetail() {
                             className="block w-full text-sm text-[var(--text-secondary)] file:mr-4 file:py-1.5 file:px-3 file:rounded-[4px] file:border file:border-[var(--border)] file:text-xs file:font-medium file:bg-[var(--bg-elevated)] file:text-[var(--text-primary)] hover:file:border-[var(--accent)]"
                         />
                         {uploadFiles.length > 0 && (
-                            <div className="mt-1.5 text-xs text-[var(--accent)]">已选择 {uploadFiles.length} 个文件（将按文件名自然序排列页码）</div>
+                            <div className="mt-1.5 text-[12px] text-[var(--accent)]">已选择 {uploadFiles.length} 个文件（将按文件名自然序排列页码）</div>
                         )}
                     </div>
                     <div className="flex justify-end gap-2">
@@ -2096,7 +2244,7 @@ export default function ProjectDetail() {
                         description={`系统会根据上话结尾、角色状态和未解伏笔等资料编写并审校分镜。${CONTINUE_PAGE_ART}`}
                     />
                     <div>
-                        <label className="block text-sm font-medium mb-1">接续自哪一话（严格截断未来剧透）</label>
+                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">接续自哪一话（严格截断未来剧透）</label>
                         <Select
                             value={continueForm.base_episode_id}
                             onChange={(v) => setContinueForm({ ...continueForm, base_episode_id: String(v || '') })}
@@ -2105,14 +2253,14 @@ export default function ProjectDetail() {
                         >
                             {episodes.map((e: Episode) => (
                                 <Select.Option key={e.id} value={e.id}>
-                                    第 {e.label} 话 - {e.title || STATUS_META[e.status]?.label || e.status}
+                                    第 {e.label} 话：{e.title || STATUS_META[e.status]?.label || e.status}
                                 </Select.Option>
                             ))}
                         </Select>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <div>
-                            <label className="block text-sm font-medium mb-1">本话叙事基调</label>
+                            <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">本话叙事基调</label>
                             <Select
                                 value={continueForm.tone}
                                 onChange={(v) => setContinueForm({ ...continueForm, tone: String(v || 'main') })}
@@ -2126,7 +2274,7 @@ export default function ProjectDetail() {
                             </Select>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium mb-1">上下文预算策略</label>
+                            <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">上下文预算策略</label>
                             <Select
                                 value={continueForm.context_profile}
                                 onChange={(v) =>
@@ -2137,14 +2285,14 @@ export default function ProjectDetail() {
                                 }
                                 style={{ width: '100%' }}
                             >
-                                <Select.Option value="quality">效果优先 · 200K+ (64K 预算)</Select.Option>
-                                <Select.Option value="balanced">均衡模式 · 128K (28K 预算)</Select.Option>
-                                <Select.Option value="cost">成本优先 · 32K (10K 预算)</Select.Option>
+                                <Select.Option value="quality">效果优先 200K+ (64K 预算)</Select.Option>
+                                <Select.Option value="balanced">均衡模式 128K (28K 预算)</Select.Option>
+                                <Select.Option value="cost">成本优先 32K (10K 预算)</Select.Option>
                             </Select>
                         </div>
                     </div>
                     <div>
-                        <label className="block text-sm font-medium mb-1">自定义新话标题（可选）</label>
+                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">自定义新话标题（可选）</label>
                         <Input
                             value={continueForm.title}
                             onChange={(v) => setContinueForm({ ...continueForm, title: v })}
@@ -2152,17 +2300,17 @@ export default function ProjectDetail() {
                         />
                     </div>
                     <div>
-                        <label className="block text-sm font-medium mb-1">导演剧情指令（可选）</label>
+                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">导演剧情指令（可选）</label>
                         <TextArea
                             value={continueForm.custom_instructions}
                             onChange={(v) => setContinueForm({ ...continueForm, custom_instructions: v })}
-                            placeholder="例如：本话让小樱和阿明解读爷爷留下的发光信件，揭示星之匣真正的来历，结尾引出新的神秘人物..."
+                            placeholder="例如：本话让小樱和阿明解读爷爷留下的发光信件，揭示星之匣真正的来历，结尾引出新的神秘人物…"
                             rows={3}
                         />
                     </div>
                     <div className="grid grid-cols-3 gap-3">
                         <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">生图引擎</label>
+                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">生图引擎</label>
                             <Select
                                 value={continueForm.image_backend}
                                 onChange={(v) => setContinueForm({ ...continueForm, image_backend: v ? String(v) : undefined })}
@@ -2178,7 +2326,7 @@ export default function ProjectDetail() {
                             </Select>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">生图模型</label>
+                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">生图模型</label>
                             <Select
                                 value={continueForm.image_model}
                                 onChange={(v) => setContinueForm({ ...continueForm, image_model: v ? String(v) : undefined })}
@@ -2191,13 +2339,13 @@ export default function ProjectDetail() {
                             </Select>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">整页画幅</label>
+                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">整页画幅</label>
                             <Select
                                 value={continueForm.image_size}
                                 onChange={(v) => setContinueForm({ ...continueForm, image_size: String(v || '1024x1024') })}
                                 style={{ width: '100%' }}
                             >
-                                <Select.Option value="1024x1024">自动 · 竖版漫画页</Select.Option>
+                                <Select.Option value="1024x1024">自动 (竖版漫画页)</Select.Option>
                                 <Select.Option value="1024x1536">1024x1536 (竖构图)</Select.Option>
                             </Select>
                         </div>
@@ -2236,7 +2384,7 @@ export default function ProjectDetail() {
                     <Form.Select field="introduced_episode_id" label="埋设章节" style={{ width: '100%' }} rules={[{ required: true }]}>
                         {episodes.map((e: Episode) => (
                             <Select.Option key={e.id} value={e.id}>
-                                第 {e.label} 话 - {e.title || e.status}
+                                第 {e.label} 话：{e.title || e.status}
                             </Select.Option>
                         ))}
                     </Form.Select>
@@ -2270,14 +2418,14 @@ export default function ProjectDetail() {
                         }}
                         initValues={{ resolved_episode_id: episodes[episodes.length - 1]?.id }}
                     >
-                        <div className="mb-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
-                            <div className="font-bold text-slate-900 mb-1">{resolvingPit.title}</div>
+                        <div className="mb-4 rounded-[6px] bg-[var(--bg-elevated)] p-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                            <div className="mb-1 font-semibold text-[var(--text-primary)]">{resolvingPit.title}</div>
                             <div>{resolvingPit.description}</div>
                         </div>
                         <Form.Select field="resolved_episode_id" label="在哪一话完成回收" style={{ width: '100%' }} rules={[{ required: true }]}>
                             {episodes.map((e: Episode) => (
                                 <Select.Option key={e.id} value={e.id}>
-                                    第 {e.label} 话 - {e.title || e.status}
+                                    第 {e.label} 话：{e.title || e.status}
                                 </Select.Option>
                             ))}
                         </Form.Select>
@@ -2293,7 +2441,7 @@ export default function ProjectDetail() {
 
             {/* MODAL: ASSET IMAGES */}
             <Modal
-                title={`视觉参考锚点 · ${imageAsset?.name || ''}`}
+                title={`视觉参考锚点：${imageAsset?.name || ''}`}
                 visible={!!imageAsset}
                 onCancel={() => setImageAsset(null)}
                 footer={null}
@@ -2343,15 +2491,24 @@ export default function ProjectDetail() {
                     >
                         上传并设为主图
                     </Button>
-                    <span className="text-xs text-[var(--text-muted)]">更换主图会保留旧参考图，之后出图优先使用新主图。</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">更换主图会保留旧参考图，之后出图优先使用新主图。</span>
                 </div>
 
                 {assetImagesLoading ? (
-                    <Spin />
+                    <div aria-busy="true" className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
+                        {Array.from({ length: 3 }, (_, i) => (
+                            <div key={i} className="space-y-2 rounded-lg border border-[var(--border)] p-2.5">
+                                <div className="mf-skeleton aspect-[4/3]" />
+                                <div className="mf-skeleton h-6 w-1/2" />
+                            </div>
+                        ))}
+                    </div>
                 ) : (assetImagesData?.items || []).length === 0 ? (
-                    <Empty description="暂无参考图，可上传角色立绘或漫画截图" />
+                    <EmptyState title="暂无参考图">
+                        <div>可上传角色立绘或漫画截图。</div>
+                    </EmptyState>
                 ) : (
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
                         {(assetImagesData?.items || []).map((img) => {
                             const isPrimary = Boolean(img.meta?.manual_primary)
                             const isAutomaticPrimary = !isPrimary && Boolean(img.meta?.is_primary)
@@ -2361,19 +2518,19 @@ export default function ProjectDetail() {
                             return (
                                 <div
                                     key={img.id}
-                                    className="rounded-[6px] p-2.5 space-y-2 bg-[var(--bg-panel)] border"
-                                    style={{ borderColor: isPrimary ? 'var(--accent)' : 'var(--border)' }}
+                                    className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg-panel)] p-2.5"
+                                    style={isPrimary ? { borderColor: 'var(--accent)' } : undefined}
                                 >
-                                    <div className="w-full h-36 rounded-[4px] overflow-hidden flex items-center justify-center bg-[var(--bg-canvas)]">
+                                    <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-[var(--bg-canvas)]">
                                         <img
                                             src={storageFileUrl(img.image_path)}
                                             alt={img.kind}
-                                            className="max-w-full max-h-full object-contain"
+                                            className="max-h-full max-w-full object-contain"
                                         />
                                     </div>
                                     <div className="flex items-center justify-between gap-1.5">
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                            <Tag size="small" color={isPrimary ? 'red' : img.kind === 'reference' ? 'indigo' : 'grey'}>
+                                        <div className="flex min-w-0 items-center gap-1.5">
+                                            <Tag size="small" style={isPrimary || isAutomaticPrimary ? { backgroundColor: 'var(--accent-subtle)', color: 'var(--accent)' } : undefined}>
                                                 {isPrimary
                                                     ? '主图'
                                                     : isAutomaticPrimary
@@ -2385,12 +2542,12 @@ export default function ProjectDetail() {
                                                           : '候选图'}
                                             </Tag>
                                             {typeof score === 'number' && score > 0 && (
-                                                <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+                                                <span className="mf-num whitespace-nowrap text-[12px] text-[var(--text-muted)]">
                                                     {score.toFixed(1)}
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="flex items-center gap-0.5 shrink-0">
+                                        <div className="flex shrink-0 items-center gap-0.5">
                                             {!isPrimary && (
                                                 <Button
                                                     size="small"
@@ -2406,17 +2563,18 @@ export default function ProjectDetail() {
                                                 type="danger"
                                                 theme="borderless"
                                                 icon={<IconDelete />}
+                                                aria-label="删除参考图"
                                                 loading={deleteImageMutation.isPending}
                                                 onClick={() => deleteImageMutation.mutate(img.id)}
                                             />
                                         </div>
                                     </div>
                                     {(sourceNote || sourceUrl) && (
-                                        <div className="space-y-0.5 text-xs text-[var(--text-muted)]">
+                                        <div className="space-y-0.5 text-[12px] text-[var(--text-muted)]">
                                             {sourceNote && <div className="truncate" title={sourceNote}>{sourceNote}</div>}
                                             {/^https?:\/\//i.test(sourceUrl) && (
                                                 <a
-                                                    className="block truncate text-[var(--accent)]"
+                                                    className="mf-link block truncate"
                                                     href={sourceUrl}
                                                     rel="noreferrer"
                                                     target="_blank"
@@ -2538,7 +2696,7 @@ export default function ProjectDetail() {
 
             <Modal title="相似资产检索结果" visible={showSimilar} onCancel={() => setShowSimilar(false)} footer={null}>
                 {similarAssets.length === 0 ? (
-                    <Empty description="未找到其他相似资产" />
+                    <EmptyState title="未找到其他相似资产" />
                 ) : (
                     <Table
                         dataSource={similarAssets}
@@ -2553,7 +2711,7 @@ export default function ProjectDetail() {
                                 dataIndex: 'similarity',
                                 key: 'similarity',
                                 width: 100,
-                                render: (v: number) => `${(v * 100).toFixed(1)}%`,
+                                render: (v: number) => <span className="mf-num">{(v * 100).toFixed(1)}%</span>,
                             },
                         ]}
                     />
@@ -2578,12 +2736,12 @@ export default function ProjectDetail() {
                             ]}
                         />
                         {clusterData.clusters.length === 0 ? (
-                            <Empty description="当前资产命名清晰，未发现重复簇" />
+                            <EmptyState title="当前资产命名清晰，未发现重复簇" />
                         ) : (
                             clusterData.clusters.map((group, idx) => (
-                                <div key={idx} className="border border-slate-200 rounded-xl p-3 space-y-2">
+                                <div key={idx} className="space-y-2 rounded-lg border border-[var(--border)] p-3">
                                     <div className="flex items-center justify-between">
-                                        <span className="font-bold text-sm">{group.representative_name}</span>
+                                        <span className="text-[14px] font-semibold text-[var(--text-primary)]">{group.representative_name}</span>
                                         <Button
                                             size="small"
                                             theme="light"
@@ -2644,7 +2802,7 @@ export default function ProjectDetail() {
                     <Form.Select field="episode_id" label="分叉起点章节（将完整克隆该话及之前的记忆与页面）" style={{ width: '100%' }} rules={[{ required: true }]}>
                         {episodes.map((e: Episode) => (
                             <Select.Option key={e.id} value={e.id}>
-                                第 {e.label} 话 - {e.title || e.status}
+                                第 {e.label} 话：{e.title || e.status}
                             </Select.Option>
                         ))}
                     </Form.Select>
@@ -2708,8 +2866,8 @@ export default function ProjectDetail() {
                             rowKey={(r?: { number: number }) => String(r?.number ?? '')}
                             columns={[
                                 { title: '话数', dataIndex: 'label', key: 'label', width: 80 },
-                                { title: '源分支标题', dataIndex: 'title_source', key: 'title_source', render: (t: string | null) => t || '-' },
-                                { title: '目标分支标题', dataIndex: 'title_target', key: 'title_target', render: (t: string | null) => t || '-' },
+                                { title: '源分支标题', dataIndex: 'title_source', key: 'title_source', render: (t: string | null) => t || '无' },
+                                { title: '目标分支标题', dataIndex: 'title_target', key: 'title_target', render: (t: string | null) => t || '无' },
                                 { title: '源状态', dataIndex: 'source_status', key: 'source_status', width: 100, render: (t: string | null) => t || '无' },
                                 { title: '目标状态', dataIndex: 'target_status', key: 'target_status', width: 100, render: (t: string | null) => t || '无' },
                             ]}
@@ -2761,7 +2919,7 @@ export default function ProjectDetail() {
                 ) : (
                     <div className="space-y-4">
                         {mergeItems.length === 0 ? (
-                            <Empty description="源分支没有目标分支缺失的新增章节、资产或伏笔" />
+                            <EmptyState title="源分支没有目标分支缺失的新增章节、资产或伏笔" />
                         ) : (
                             <Table
                                 size="small"

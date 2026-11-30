@@ -47,6 +47,20 @@ const TAIL_OPTIONS = [
 
 type InspectorTab = 'props' | 'layers' | 'history'
 
+const STAGE_LABELS: Record<string, string> = {
+    script: '分镜脚本',
+    render: '原画渲染',
+    layout: '排版',
+    writeback: '回写',
+    novel_adapt: '小说改编',
+}
+const STATUS_LABELS: Record<string, string> = {
+    queued: '已排队',
+    running: '运行中',
+    succeeded: '已完成',
+    failed: '失败',
+}
+
 export default function BubbleCanvasEditor({
     episodeId,
     pages,
@@ -59,7 +73,9 @@ export default function BubbleCanvasEditor({
     onDirtyChange,
 }: Props) {
     const [activePageNo, setActivePageNo] = useState<number>(pages[0]?.page_number || 1)
-    const [thumbRailOpen, setThumbRailOpen] = useState(true)
+    const [thumbRailOpen, setThumbRailOpen] = useState(
+        () => !(typeof window !== 'undefined' && window.matchMedia('(max-width: 60rem)').matches),
+    )
     const [showOverlay, setShowOverlay] = useState(true)
     const [inspectorTab, setInspectorTab] = useState<InspectorTab>('props')
     const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -71,6 +87,18 @@ export default function BubbleCanvasEditor({
     const [dragOverrides, setDragOverrides] = useState<Record<string, { pageX: number; pageY: number }>>({})
 
     const sheetRef = useRef<HTMLDivElement | null>(null)
+    const canvasRef = useRef<HTMLDivElement | null>(null)
+    // Fit: the sheet's width against the canvas, so the whole page is in view on any screen
+    const manualZoomRef = useRef(false)
+    const fitToCanvas = useCallback(() => {
+        const c = canvasRef.current
+        const s = sheetRef.current
+        if (!c || !s) return
+        const z = Math.max(0.4, Math.min(1, Number(((c.clientWidth - 64) / Math.max(1, s.offsetWidth)).toFixed(2))))
+        manualZoomRef.current = false
+        setZoom(z)
+        setPan({ x: 0, y: 0 })
+    }, [])
     const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
     const bubbleDragRef = useRef<{
         key: string
@@ -92,6 +120,15 @@ export default function BubbleCanvasEditor({
     useEffect(() => {
         onDirtyChange?.(dirty)
     }, [dirty, onDirtyChange])
+
+    useEffect(() => {
+        fitToCanvas()
+        const el = canvasRef.current
+        if (!el || typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(() => { if (!manualZoomRef.current) fitToCanvas() })
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [fitToCanvas, pages.length])
 
     useEffect(() => {
         if (pages.length > 0 && !pages.some((p) => p.page_number === activePageNo)) {
@@ -127,14 +164,15 @@ export default function BubbleCanvasEditor({
                 setSpaceDown(true)
             } else if (e.key === '=' || e.key === '+') {
                 e.preventDefault()
+                manualZoomRef.current = true
                 setZoom((z) => Math.min(2.2, Number((z + 0.15).toFixed(2))))
             } else if (e.key === '-') {
                 e.preventDefault()
+                manualZoomRef.current = true
                 setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))
             } else if (e.key === '0') {
                 e.preventDefault()
-                setZoom(0.88)
-                setPan({ x: 0, y: 0 })
+                fitToCanvas()
             } else if (e.key.toLowerCase() === 'h') {
                 setShowOverlay((v) => !v)
             }
@@ -148,7 +186,7 @@ export default function BubbleCanvasEditor({
             window.removeEventListener('keydown', onKeyDown)
             window.removeEventListener('keyup', onKeyUp)
         }
-    }, [handleSyncRecompose])
+    }, [handleSyncRecompose, fitToCanvas])
 
     const currentPage = pages.find((p) => p.page_number === activePageNo) || pages[0]
     if (!currentPage) return null
@@ -281,27 +319,34 @@ export default function BubbleCanvasEditor({
         ? locateDialogueInDraft(localStoryboard, selectedBubble.panel_id, selectedBubble.dialogue_index)
         : null
 
+    const toolBtn =
+        'w-8 h-8 shrink-0 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+    const segBtn = (on: boolean) =>
+        `h-8 px-2.5 rounded-[4px] border-0 cursor-pointer flex items-center gap-1.5 text-[13px] whitespace-nowrap shrink-0 transition-colors ${
+            on ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]' : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        }`
+    const hairline = <span aria-hidden="true" className="h-4 w-px mx-1 shrink-0" style={{ backgroundColor: 'var(--border)' }} />
+    const stamp = 'px-2 py-0.5 rounded-[3px] bg-[var(--paper)] text-[var(--paper-ink)] text-[12px] shadow-[var(--shadow-sheet)]'
+
     return (
-        <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="flex-1 min-h-0 flex max-[60rem]:flex-col overflow-hidden">
             {/* LEFT RAIL: Collapsible Page Thumbnails */}
             {thumbRailOpen ? (
                 <aside
-                    className="w-40 shrink-0 border-r flex flex-col min-h-0 select-none"
-                    style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
+                    className="w-[184px] shrink-0 border-r flex flex-col min-h-0 select-none bg-[var(--bg-panel)] border-[var(--border)]"
                 >
                     <div
-                        className="h-10 px-3 border-b flex items-center justify-between shrink-0"
-                        style={{ borderColor: 'var(--border)' }}
+                        className="h-10 px-3 border-b flex items-center justify-between gap-2 shrink-0 border-[var(--border)]"
                     >
-                        <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
-                            页面 ({pages.length})
+                        <span className="text-[13px] font-semibold flex items-baseline gap-1.5 text-[var(--text-primary)]">
+                            页面 <span className="mf-num font-normal text-[var(--text-muted)]">{pages.length}</span>
                         </span>
                         <button
                             type="button"
                             title="折叠页面栏"
+                            aria-label="折叠页面栏"
                             onClick={() => setThumbRailOpen(false)}
-                            className="w-6 h-6 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
-                            style={{ color: 'var(--text-secondary)' }}
+                            className="w-7 h-7 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)]"
                         >
                             <IconSidebarToggle size={13} />
                         </button>
@@ -309,39 +354,38 @@ export default function BubbleCanvasEditor({
                     <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
                         {pages.map((p) => {
                             const active = p.page_number === currentPage.page_number
+                            const panelCount = p.panel_boxes?.length ?? 0
                             return (
                                 <button
                                     key={p.page_number}
                                     type="button"
+                                    aria-pressed={active}
                                     onClick={() => {
                                         setActivePageNo(p.page_number)
                                         setSelectedKey(null)
                                         setPan({ x: 0, y: 0 })
                                     }}
-                                    className="w-full text-left bg-transparent border-0 p-0 cursor-pointer group"
+                                    className="block w-full text-left bg-transparent border-0 p-0 cursor-pointer group"
                                 >
                                     <div
-                                        className="rounded overflow-hidden border-2 transition-colors"
-                                        style={{
-                                            backgroundColor: 'var(--paper)',
-                                            borderColor: active ? 'var(--accent)' : 'var(--border)',
-                                        }}
+                                        className="mf-paper-sheet rounded-[4px] overflow-hidden"
+                                        style={{ outline: active ? '2px solid var(--accent)' : '2px solid transparent', outlineOffset: 2 }}
                                     >
                                         <img
                                             src={storageFileUrl(p.image_path)}
-                                            alt={`P${p.page_number}`}
+                                            alt={`第 ${p.page_number} 页`}
                                             className="w-full aspect-[210/297] object-cover block"
                                         />
                                     </div>
-                                    <div className="mt-1 flex items-center justify-between px-0.5 text-[11px]">
+                                    <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5 text-[12px]">
                                         <span
-                                            className="font-mono font-medium"
-                                            style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                                            className="mf-num"
+                                            style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}
                                         >
                                             P{String(p.page_number).padStart(2, '0')}
                                         </span>
-                                        <span className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
-                                            {p.layout}
+                                        <span className="mf-num truncate" style={{ color: 'var(--text-muted)' }}>
+                                            {panelCount} 格
                                         </span>
                                     </div>
                                 </button>
@@ -351,23 +395,23 @@ export default function BubbleCanvasEditor({
                 </aside>
             ) : (
                 <div
-                    className="w-9 shrink-0 border-r flex flex-col items-center py-2.5 gap-2"
-                    style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
+                    className="w-10 shrink-0 border-r flex flex-col items-center py-2.5 gap-2 bg-[var(--bg-panel)] border-[var(--border)]"
                 >
                     <button
                         type="button"
                         title="展开页面缩略图"
+                        aria-label="展开页面缩略图"
                         onClick={() => setThumbRailOpen(true)}
-                        className="w-6 h-6 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
-                        style={{ color: 'var(--text-secondary)' }}
+                        className="w-7 h-7 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)]"
                     >
                         <IconSidebarToggle size={14} />
                     </button>
                 </div>
             )}
 
-            {/* CENTER INFINITE CANVAS (#303034 dark studio desk + archival #F5F3EF paper sheet) */}
+            {/* CENTER CANVAS (flat canvas colour, paper sheet on top) */}
             <div
+                ref={canvasRef}
                 onWheel={onCanvasWheel}
                 onPointerDown={onCanvasPointerDown}
                 onPointerMove={onCanvasPointerMove}
@@ -376,27 +420,14 @@ export default function BubbleCanvasEditor({
                     spaceDown ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
                 }`}
             >
-                {/* Top-left subtle manuscript metadata stamp */}
-                <div
-                    className="absolute top-3 left-3.5 z-10 flex items-center gap-2 text-[11px] font-mono px-2.5 py-1 rounded border"
-                    style={{
-                        backgroundColor: 'var(--bg-panel)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-secondary)',
-                    }}
-                >
-                    <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-                        PAGE {String(currentPage.page_number).padStart(2, '0')}
-                    </span>
-                    <span style={{ color: 'var(--border)' }}>|</span>
-                    <span>{currentPage.layout}</span>
-                    <span style={{ color: 'var(--border)' }}>|</span>
-                    <span>{writingMode === 'vertical' ? '竖排日漫' : '横排'}</span>
-                    <span style={{ color: 'var(--border)' }}>|</span>
-                    <span>2480 × 3508</span>
+                {/* Page facts, top left */}
+                <div className="absolute top-3 left-3.5 z-10 flex items-center gap-2">
+                    <span className={`${stamp} font-semibold mf-num`}>第 {currentPage.page_number} 页</span>
+                    <span className={stamp}>{writingMode === 'vertical' ? '竖排日漫' : '横排'}</span>
+                    <span className={`${stamp} mf-num`}>2480 × 3508</span>
                 </div>
 
-                {/* Archival Paper Manuscript Sheet */}
+                {/* Paper Manuscript Sheet */}
                 <div
                     style={{
                         transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
@@ -406,12 +437,12 @@ export default function BubbleCanvasEditor({
                 >
                     <div
                         ref={sheetRef}
-                        className="relative mf-paper-sheet overflow-hidden"
+                        className="relative mf-paper-sheet rounded-[4px] overflow-hidden"
                         style={{ width: 540 }}
                     >
                         <img
                             src={storageFileUrl(currentPage.image_path)}
-                            alt={`Composed Page ${currentPage.page_number}`}
+                            alt={`第 ${currentPage.page_number} 页成稿`}
                             className="w-full block pointer-events-none"
                         />
 
@@ -420,7 +451,7 @@ export default function BubbleCanvasEditor({
                                 {panelBoxes.map((pb) => (
                                     <div
                                         key={pb.panel_id}
-                                        className="absolute border border-black/15 pointer-events-none"
+                                        className="absolute border border-[var(--paper-ink)]/15 pointer-events-none"
                                         style={{
                                             left: `${pb.x_pct * 100}%`,
                                             top: `${pb.y_pct * 100}%`,
@@ -428,7 +459,7 @@ export default function BubbleCanvasEditor({
                                             height: `${pb.h_pct * 100}%`,
                                         }}
                                     >
-                                        <span className="absolute bottom-1 right-1 bg-[#18181B]/75 text-[#F4F4F5] text-[9px] font-mono px-1 py-0.5 rounded-[2px]">
+                                        <span className="absolute bottom-1 right-1 rounded-[2px] px-1 py-0.5 text-[12px] bg-[var(--paper)] text-[var(--paper-ink)]">
                                             {pb.panel_id}
                                         </span>
                                     </div>
@@ -445,10 +476,10 @@ export default function BubbleCanvasEditor({
                                             onPointerMove={handleBubbleMove}
                                             onPointerUp={handleBubbleUp}
                                             title="拖动调整气泡坐标"
-                                            className={`absolute rounded-[3px] cursor-grab active:cursor-grabbing ${
+                                            className={`absolute rounded-[3px] cursor-grab active:cursor-grabbing transition-colors ${
                                                 isSel
-                                                    ? 'border-[1.5px] border-[#E64B35] bg-[#E64B35]/10'
-                                                    : 'border border-dashed border-[#18181B]/45 hover:border-[#E64B35]/80 hover:bg-[#E64B35]/5'
+                                                    ? 'border-[1.5px] border-[var(--accent)] bg-[var(--accent-subtle)]'
+                                                    : 'border border-dashed border-[var(--paper-ink)]/45 hover:border-[var(--accent)] hover:bg-[var(--accent-subtle)]'
                                             }`}
                                             style={{
                                                 left: `${pos.pageX * 100}%`,
@@ -458,8 +489,10 @@ export default function BubbleCanvasEditor({
                                             }}
                                         >
                                             {isSel && (
-                                                <span className="absolute -top-4 left-0 text-[9px] font-mono px-1 py-[1px] rounded-[2px] bg-[#E64B35] text-white whitespace-nowrap pointer-events-none">
-                                                    {b.panel_id}#{b.dialogue_index + 1} · {b.speaker || '对白'}
+                                                <span className="absolute -top-5 left-0 flex items-baseline gap-1.5 px-1.5 py-[2px] rounded-[2px] bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] whitespace-nowrap pointer-events-none">
+                                                    <span>画格 {b.panel_id}</span>
+                                                    <span>气泡 {b.dialogue_index + 1}</span>
+                                                    {b.speaker && <span>{b.speaker}</span>}
                                                 </span>
                                             )}
                                         </div>
@@ -472,132 +505,127 @@ export default function BubbleCanvasEditor({
 
                 {/* FLOATING CANVAS TOOLBAR (Bottom Center) */}
                 <div
-                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2.5 py-1.5 rounded-md border whitespace-nowrap max-w-[calc(100%-24px)] overflow-x-auto"
-                    style={{
-                        backgroundColor: 'var(--bg-panel)',
-                        borderColor: 'var(--border)',
-                        boxShadow: '0 4px 16px rgba(0,0,0,0.28)',
-                    }}
+                    role="toolbar"
+                    aria-label="画布工具栏"
+                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 h-10 px-2 rounded-lg border whitespace-nowrap max-w-[calc(100%-24px)] overflow-x-auto bg-[var(--bg-panel)] border-[var(--border)] shadow-[var(--shadow-pop)] max-[60rem]:h-auto max-[60rem]:flex-wrap max-[60rem]:justify-center max-[60rem]:whitespace-normal max-[60rem]:py-1"
                 >
-                    <button
-                        type="button"
-                        title="缩小 (-)"
-                        onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}
-                        className="w-7 h-7 shrink-0 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
-                        style={{ color: 'var(--text-secondary)' }}
-                    >
-                        <IconZoomOut size={14} />
-                    </button>
-                    <span
-                        className="w-11 shrink-0 text-center text-[11px] font-mono"
-                        style={{ color: 'var(--text-primary)' }}
-                    >
-                        {Math.round(zoom * 100)}%
-                    </span>
-                    <button
-                        type="button"
-                        title="放大 (+)"
-                        onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.15).toFixed(2))))}
-                        className="w-7 h-7 shrink-0 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
-                        style={{ color: 'var(--text-secondary)' }}
-                    >
-                        <IconZoomIn size={14} />
-                    </button>
-                    <button
-                        type="button"
-                        title="适应画布 (0)"
-                        onClick={() => {
-                            setZoom(0.88)
-                            setPan({ x: 0, y: 0 })
-                        }}
-                        className="w-7 h-7 shrink-0 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
-                        style={{ color: 'var(--text-secondary)' }}
-                    >
-                        <IconFit size={14} />
-                    </button>
-
-                    <span className="h-4 w-px mx-1 shrink-0" style={{ backgroundColor: 'var(--border)' }} />
-
-                    {/* Writing Mode Switch */}
-                    <div
-                        className="flex shrink-0 rounded border p-0.5 whitespace-nowrap"
-                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border)' }}
-                    >
-                        {(['vertical', 'horizontal'] as const).map((m) => {
-                            const active = writingMode === m
-                            return (
-                                <button
-                                    key={m}
-                                    type="button"
-                                    onClick={() => onWritingModeChange(m)}
-                                    className="px-2 py-0.5 text-[11px] rounded-[3px] border-0 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                                    style={{
-                                        backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                                        color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                                        fontWeight: active ? 600 : 400,
-                                    }}
-                                >
-                                    {m === 'vertical' ? '竖排' : '横排'}
-                                </button>
-                            )
-                        })}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                            type="button"
+                            title="缩小 (-)"
+                            aria-label="缩小"
+                            onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2)))) }}
+                            className={toolBtn}
+                        >
+                            <IconZoomOut size={14} />
+                        </button>
+                        <span className="w-11 shrink-0 text-center text-[13px] mf-num text-[var(--text-primary)]">
+                            {Math.round(zoom * 100)}%
+                        </span>
+                        <button
+                            type="button"
+                            title="放大 (+)"
+                            aria-label="放大"
+                            onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.min(2.2, Number((z + 0.15).toFixed(2)))) }}
+                            className={toolBtn}
+                        >
+                            <IconZoomIn size={14} />
+                        </button>
+                        <button
+                            type="button"
+                            title="适应画布 (0)"
+                            aria-label="适应画布"
+                            onClick={fitToCanvas}
+                            className={toolBtn}
+                        >
+                            <IconFit size={14} />
+                        </button>
                     </div>
 
-                    <button
-                        type="button"
-                        title="显示/隐藏气泡热区 (H)"
-                        onClick={() => setShowOverlay((v) => !v)}
-                        className="h-7 px-2 shrink-0 rounded border text-[11px] cursor-pointer transition-colors whitespace-nowrap"
-                        style={{
-                            backgroundColor: showOverlay ? 'var(--bg-elevated)' : 'transparent',
-                            borderColor: showOverlay ? 'var(--border)' : 'transparent',
-                            color: showOverlay ? 'var(--text-primary)' : 'var(--text-secondary)',
-                        }}
+                    {hairline}
+
+                    {/* Writing mode + overlay, segmented */}
+                    <div
+                        role="group"
+                        aria-label="排字方向与热区"
+                        className="flex shrink-0 rounded-md bg-[var(--bg-elevated)] p-0.5"
                     >
-                        热区 (H)
-                    </button>
-
-                    <span className="h-4 w-px mx-1 shrink-0" style={{ backgroundColor: 'var(--border)' }} />
-
-                    <Button
-                        size="small"
-                        theme="solid"
-                        className="shrink-0 whitespace-nowrap"
-                        loading={recomposing}
-                        onClick={handleSyncRecompose}
-                    >
-                        应用重排 (⌘↵)
-                    </Button>
-
-                    <span className="h-4 w-px mx-1 shrink-0" style={{ backgroundColor: 'var(--border)' }} />
-
-                    {(['pdf', 'cbz', 'webtoon'] as const).map((fmt) => (
+                        {(['vertical', 'horizontal'] as const).map((m) => (
+                            <button
+                                key={m}
+                                type="button"
+                                aria-pressed={writingMode === m}
+                                onClick={() => onWritingModeChange(m)}
+                                className={segBtn(writingMode === m)}
+                            >
+                                {m === 'vertical' ? '竖排' : '横排'}
+                            </button>
+                        ))}
                         <button
-                            key={fmt}
                             type="button"
-                            onClick={() =>
-                                window.open(`/api/v1/generation/episodes/${episodeId}/export?format=${fmt}`, '_blank')
-                            }
-                            className="h-7 px-2 shrink-0 rounded border-0 bg-transparent hover:bg-[var(--bg-hover)] text-[11px] font-mono uppercase cursor-pointer flex items-center gap-1 whitespace-nowrap"
-                            style={{ color: 'var(--text-secondary)' }}
+                            title="显示/隐藏气泡热区 (H)"
+                            aria-pressed={showOverlay}
+                            onClick={() => setShowOverlay((v) => !v)}
+                            className={segBtn(showOverlay)}
                         >
-                            <IconDownload size={12} />
-                            {fmt === 'webtoon' ? '条漫' : fmt}
+                            热区
                         </button>
-                    ))}
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0 max-[60rem]:basis-full max-[60rem]:justify-center">
+                        {hairline}
+
+                        <Button
+                            size="small"
+                            theme="solid"
+                            className="shrink-0 whitespace-nowrap"
+                            loading={recomposing}
+                            onClick={handleSyncRecompose}
+                        >
+                            <span className="inline-flex items-center gap-1.5">
+                                应用重排
+                                <span className="mf-num text-[12px] px-1 rounded-[3px] bg-[var(--scrim)]" style={{ color: 'var(--accent-ink)' }}>⌘↵</span>
+                            </span>
+                        </Button>
+
+                        {hairline}
+
+                        {([
+                            { fmt: 'pdf', label: 'PDF' },
+                            { fmt: 'cbz', label: 'CBZ' },
+                            { fmt: 'webtoon', label: '条漫' },
+                        ] as const).map(({ fmt, label }) => (
+                            <button
+                                key={fmt}
+                                type="button"
+                                onClick={() =>
+                                    window.open(`/api/v1/generation/episodes/${episodeId}/export?format=${fmt}`, '_blank')
+                                }
+                                className="h-8 px-2 shrink-0 rounded-md border-0 bg-transparent hover:bg-[var(--bg-hover)] text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer flex items-center gap-1 whitespace-nowrap transition-colors"
+                            >
+                                <IconDownload size={14} />
+                                {label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
             </div>
 
             {/* RIGHT COLLAPSIBLE RESIZABLE INSPECTOR (Properties / Layers / History) */}
             <ResizableInspector
                 title="编辑属性"
-                subtitle={`${bubbleLayouts.length} 气泡`}
+                headerExtra={
+                    <span role="status" className="mf-num text-[12px] text-[var(--text-muted)]">
+                        {bubbleLayouts.length} 气泡
+                    </span>
+                }
             >
                 <div className="space-y-4">
-                    {/* Compact 3-tab Switch */}
+                    {/* 3-tab switch */}
                     <div
-                        className="grid grid-cols-3 rounded border p-0.5"
-                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border)' }}
+                        role="tablist"
+                        aria-label="检查器视图"
+                        className="grid grid-cols-3 rounded-md bg-[var(--bg-elevated)] p-0.5"
                     >
                         {[
                             { key: 'props' as const, label: '属性', icon: IconSliders },
@@ -610,15 +638,12 @@ export default function BubbleCanvasEditor({
                                 <button
                                     key={t.key}
                                     type="button"
+                                    role="tab"
+                                    aria-selected={active}
                                     onClick={() => setInspectorTab(t.key)}
-                                    className="h-7 rounded-[3px] border-0 flex items-center justify-center gap-1.5 text-[11px] cursor-pointer transition-colors"
-                                    style={{
-                                        backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                                        color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                                        fontWeight: active ? 600 : 400,
-                                    }}
+                                    className={segBtn(active)}
                                 >
-                                    <Icon size={12} />
+                                    <Icon size={13} />
                                     {t.label}
                                 </button>
                             )
@@ -628,14 +653,15 @@ export default function BubbleCanvasEditor({
                     {inspectorTab === 'props' && (
                         <>
                             {bubbleLayouts.length === 0 ? (
-                                <div className="text-xs py-6 text-center" style={{ color: 'var(--text-muted)' }}>
+                                <div className="text-[13px] py-6 text-center text-[var(--text-muted)]">
                                     当前页暂无气泡图层，点击底部「应用重排」生成可交互气泡。
                                 </div>
                             ) : selectedBubble && selectedDraftLoc ? (
-                                <div className="space-y-3.5 text-xs">
-                                    <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                        <span className="font-mono text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
-                                            PANEL {selectedBubble.panel_id} · BUBBLE #{selectedBubble.dialogue_index + 1}
+                                <div className="space-y-3.5 text-[13px]">
+                                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+                                        <span className="flex items-baseline gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
+                                            <span>画格 {selectedBubble.panel_id}</span>
+                                            <span className="text-[var(--text-secondary)] font-normal">气泡 {selectedBubble.dialogue_index + 1}</span>
                                         </span>
                                         <button
                                             type="button"
@@ -653,15 +679,14 @@ export default function BubbleCanvasEditor({
                                                     }
                                                 })
                                             }}
-                                            className="text-[11px] bg-transparent border-0 cursor-pointer hover:underline"
-                                            style={{ color: 'var(--text-secondary)' }}
+                                            className="text-[13px] h-7 px-1.5 rounded-md bg-transparent border-0 cursor-pointer hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors"
                                         >
                                             重置坐标
                                         </button>
                                     </div>
 
                                     <div className="space-y-1">
-                                        <label className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                                        <label className="block mf-label">
                                             说话人
                                         </label>
                                         <Input
@@ -676,7 +701,7 @@ export default function BubbleCanvasEditor({
                                     </div>
 
                                     <div className="space-y-1">
-                                        <label className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                                        <label className="block mf-label">
                                             台词文案
                                         </label>
                                         <TextArea
@@ -692,7 +717,7 @@ export default function BubbleCanvasEditor({
 
                                     <div className="grid grid-cols-2 gap-2.5">
                                         <div className="space-y-1">
-                                            <label className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                                            <label className="block mf-label">
                                                 气泡形态
                                             </label>
                                             <Select
@@ -715,7 +740,7 @@ export default function BubbleCanvasEditor({
                                             </Select>
                                         </div>
                                         <div className="space-y-1">
-                                            <label className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                                            <label className="block mf-label">
                                                 尾尖方向
                                             </label>
                                             <Select
@@ -744,9 +769,9 @@ export default function BubbleCanvasEditor({
                                     </div>
 
                                     <div className="space-y-1 pt-1">
-                                        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                                        <div className="flex items-center justify-between mf-label">
                                             <span>字号比例</span>
-                                            <span className="font-mono" style={{ color: 'var(--text-primary)' }}>
+                                            <span className="mf-num text-[var(--text-primary)]">
                                                 {((selectedDraftLoc.dialogue.custom_box?.font_scale ?? 1) * 100).toFixed(0)}%
                                             </span>
                                         </div>
@@ -763,14 +788,11 @@ export default function BubbleCanvasEditor({
                                         />
                                     </div>
 
-                                    <div
-                                        className="pt-2.5 border-t grid grid-cols-2 gap-2 text-[11px] font-mono"
-                                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                                    >
-                                        <div>
+                                    <div className="pt-2.5 border-t grid grid-cols-2 gap-2 text-[12px] border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                                        <div className="mf-num">
                                             X: {((selectedDraftLoc.dialogue.custom_box?.x_pct ?? selectedBubble.x_pct) * 100).toFixed(1)}%
                                         </div>
-                                        <div>
+                                        <div className="mf-num">
                                             Y: {((selectedDraftLoc.dialogue.custom_box?.y_pct ?? selectedBubble.y_pct) * 100).toFixed(1)}%
                                         </div>
                                     </div>
@@ -785,12 +807,9 @@ export default function BubbleCanvasEditor({
                                 const pbBubbles = bubbleLayouts.filter((b) => b.panel_id === pb.panel_id)
                                 return (
                                     <div key={pb.panel_id} className="space-y-0.5">
-                                        <div
-                                            className="px-2 py-1 text-[11px] font-mono font-semibold flex items-center justify-between"
-                                            style={{ color: 'var(--text-secondary)' }}
-                                        >
-                                            <span>PANEL {pb.panel_id}</span>
-                                            <span style={{ color: 'var(--text-muted)' }}>{pbBubbles.length}</span>
+                                        <div className="px-2 py-1 text-[12px] flex items-center justify-between text-[var(--text-secondary)]">
+                                            <span className="font-semibold">画格 {pb.panel_id}</span>
+                                            <span className="mf-num text-[var(--text-muted)]">{pbBubbles.length}</span>
                                         </div>
                                         {pbBubbles.map((b) => {
                                             const k = bubbleKey(b)
@@ -799,21 +818,22 @@ export default function BubbleCanvasEditor({
                                                 <button
                                                     key={k}
                                                     type="button"
+                                                    aria-pressed={active}
                                                     onClick={() => {
                                                         setSelectedKey(k)
                                                         setInspectorTab('props')
                                                     }}
-                                                    className="w-full text-left px-2.5 py-1.5 rounded border-0 cursor-pointer transition-colors flex items-center justify-between gap-2"
+                                                    className="w-full text-left px-2.5 h-8 rounded-md border-0 cursor-pointer transition-colors flex items-center justify-between gap-2 hover:bg-[var(--bg-hover)]"
                                                     style={{
-                                                        backgroundColor: active ? 'var(--accent-subtle)' : 'transparent',
+                                                        backgroundColor: active ? 'var(--accent-subtle)' : undefined,
                                                         color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
                                                     }}
                                                 >
-                                                    <span className="truncate text-xs">
+                                                    <span className="truncate text-[13px]">
                                                         {b.speaker ? `${b.speaker}: ` : ''}
                                                         {b.text}
                                                     </span>
-                                                    <span className="text-[10px] font-mono shrink-0" style={{ color: 'var(--text-muted)' }}>
+                                                    <span className="text-[12px] shrink-0 text-[var(--text-muted)]">
                                                         {b.style}
                                                     </span>
                                                 </button>
@@ -828,25 +848,21 @@ export default function BubbleCanvasEditor({
                     {inspectorTab === 'history' && (
                         <div className="space-y-1.5">
                             {runs.length === 0 ? (
-                                <div className="text-xs py-6 text-center" style={{ color: 'var(--text-muted)' }}>
+                                <div className="text-[13px] py-6 text-center text-[var(--text-muted)]">
                                     暂无执行记录
                                 </div>
                             ) : (
                                 runs.slice(0, 14).map((r) => (
                                     <div
                                         key={r.id}
-                                        className="px-2.5 py-2 rounded border text-xs space-y-0.5"
-                                        style={{
-                                            backgroundColor: 'var(--bg-app)',
-                                            borderColor: 'var(--border-subtle)',
-                                        }}
+                                        className="px-2.5 py-2 mf-well text-[13px] space-y-0.5"
                                     >
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-mono text-[11px] font-semibold uppercase" style={{ color: 'var(--text-primary)' }}>
-                                                {r.stage}
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-semibold text-[var(--text-primary)]">
+                                                {STAGE_LABELS[r.stage] || r.stage}
                                             </span>
                                             <span
-                                                className="text-[10px] font-mono"
+                                                className="text-[12px]"
                                                 style={{
                                                     color:
                                                         r.status === 'succeeded'
@@ -856,16 +872,16 @@ export default function BubbleCanvasEditor({
                                                               : 'var(--status-warn)',
                                                 }}
                                             >
-                                                {r.status}
+                                                {STATUS_LABELS[r.status] || r.status}
                                             </span>
                                         </div>
                                         {r.commit_message && (
-                                            <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                                            <div className="text-[12px] truncate text-[var(--text-secondary)]">
                                                 {r.commit_message}
                                             </div>
                                         )}
                                         {r.created_at && (
-                                            <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                                            <div className="mf-num text-[12px] text-[var(--text-muted)]">
                                                 {r.created_at.slice(0, 19).replace('T', ' ')}
                                             </div>
                                         )}

@@ -69,7 +69,7 @@ export default function ImportChapter({ projectId, volumes, initialVolume, onSav
                     <div className="grid grid-cols-2 gap-3">
                         <Field label="所属卷">
                             <Select value={target} style={{ width: '100%' }}
-                                optionList={[...volumes.map((v) => ({ value: v.id, label: `卷 ${v.number} · ${v.title}` })),
+                                optionList={[...volumes.map((v) => ({ value: v.id, label: `卷 ${v.number} ${v.title}` })),
                                     { value: 'new', label: '新建卷' }]}
                                 onChange={(id) => {
                                     setTarget(String(id))
@@ -98,18 +98,18 @@ export default function ImportChapter({ projectId, volumes, initialVolume, onSav
                         }} />
                     <Field label="章节标题"><Input value={title} onChange={setTitle} maxLength={255}
                         placeholder={album ? '卷首彩页' : '第一话 初恋×前奏曲'} /></Field>
-                    {album ? <p className="text-sm">保存后，在「原著插图」中上传本章图片。</p> : <>
+                    {album ? <p className="m-0 text-[13px] leading-[1.6] text-[var(--text-secondary)]">保存后，在「原著插图」中上传本章图片。</p> : <>
                         <Field label="本章正文"><TextArea value={text} onChange={setText} disabled={Boolean(file)}
                             rows={7} placeholder="直接粘贴这一话的正文，小标题会保留在本章内。" /></Field>
                         <Field label="或上传单章文件（UTF-8 TXT / MD，最多 16 MiB）">
-                            <input ref={fileInput} type="file" accept=".txt,.md,text/plain,text/markdown" className="block w-full text-sm"
+                            <input ref={fileInput} type="file" accept=".txt,.md,text/plain,text/markdown" className="block w-full text-[13px]"
                                 onChange={(e) => {
                                     const selected = e.target.files?.[0]
                                     setFile(selected)
                                     if (selected && !title.trim()) setTitle(selected.name.replace(/\.[^.]+$/, '').slice(0, 255))
                                 }} />
                         </Field>
-                        {file && <Button size="small" onClick={() => {
+                        {file && <Button size="small" theme="light" onClick={() => {
                             setFile(undefined)
                             if (fileInput.current) fileInput.current.value = ''
                         }}>移除所选文件</Button>}

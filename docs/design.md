@@ -266,3 +266,9 @@
 - `packages/backends/image-*`（ComfyUI/SDWebUI 适配器）
 - `docs/`（PRD、架构、插件协议、免责声明）
 - `examples/`（示例数据与 demo pipeline）
+
+---
+
+## 10. 界面设计系统
+
+工作台的视觉与交互规则（主题、色彩与字体 tokens、表面、控件、外壳、各工作区布局、状态）单独维护在 [design-system.md](design-system.md)，tokens 的源头是 `apps/web/src/tokens.css`。

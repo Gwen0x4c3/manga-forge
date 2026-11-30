@@ -53,3 +53,5 @@ handoff/
 *.sql
 *.sql.gz
 *.dump
+
+.hallmark/

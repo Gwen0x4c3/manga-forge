@@ -1,0 +1,256 @@
+/* MangaForge Workbench · design tokens. Source of truth for docs/design-system.md.
+ * Every colour and font in the app resolves to a name declared here; nothing
+ * downstream declares a value. Consumed through var() in Tailwind arbitrary
+ * values (text-[var(--text-secondary)]) and in hand-written CSS. */
+
+:root {
+  /* ---- Type -------------------------------------------------------------- */
+  --font-body: "Inter", "Geist", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "Hiragino Mincho ProN", "SimSun", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --text-caption: 12px;   /* labels, captions, table heads: the floor */
+  --text-ui: 13px;        /* controls, toolbars, dense data */
+  --text-body: 14px;      /* prose inside panels */
+  --text-prose: 16px;     /* long-form reading */
+  --text-title: 20px;     /* section and page titles */
+  --text-page: 24px;      /* chapter titles */
+  --text-display: 32px;   /* work titles */
+  --line-height-ui: 1.5;
+  --line-height-prose: 1.75;
+
+  /* ---- Space (Tailwind's 4px unit; names for hand-written CSS) ---------- */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px;
+  --space-lg: 24px; --space-xl: 32px; --space-2xl: 48px; --space-3xl: 64px; --space-4xl: 96px;
+
+  /* ---- Shape ------------------------------------------------------------- */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --control-h: 32px;
+  --control-h-sm: 28px;
+  --nav-w: 232px;
+  --nav-w-collapsed: 56px;
+  --topbar-h: 44px;
+
+  /* ---- Motion ------------------------------------------------------------ */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* ---- Layers ------------------------------------------------------------ */
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300;
+  --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+}
+
+/* ---- Light (default): neutral workbench --------------------------------- */
+:root,
+[data-theme="light"] {
+  --bg-app: #FDFDFE;        /* interface base, the content area */
+  --bg-chrome: #F6F6F8;     /* global navigation and top bar */
+  --bg-panel: #FFFFFF;      /* raised panels, cards, workspace panes */
+  --bg-elevated: #F3F3F5;   /* wells, inputs, quiet fills */
+  --bg-hover: #ECECEF;
+  --bg-canvas: #E7E7E9;     /* around the artwork */
+  --paper: #FFFFFF;         /* the sheet under a page image */
+  --paper-ink: #1D1D23;
+  --text-primary: #1D1D23;
+  --text-secondary: #55555F;
+  --text-muted: #6A6A75;
+  --text-disabled: #A3A3AC;
+  --border: #E2E2E6;
+  --border-subtle: #ECECEF;
+  --border-field: #82828D;  /* a field's edge needs 3:1 */
+  --accent: #494166;
+  --accent-hover: #3C3557;
+  --accent-active: #322C4A;
+  --accent-ink: #FFFFFF;
+  --accent-subtle: rgba(73, 65, 102, 0.10);
+  --accent-soft: rgba(73, 65, 102, 0.16);
+  --status-ok: #1E7F49;
+  --status-warn: #9A6210;
+  --status-danger: #B8322A;
+  --status-error: #B8322A;
+  --status-ok-soft: rgba(30, 127, 73, 0.10);
+  --status-warn-soft: rgba(154, 98, 16, 0.12);
+  --status-danger-soft: rgba(184, 50, 42, 0.08);
+  --shadow-sheet: 0 1px 2px rgba(29, 29, 35, 0.06), 0 6px 20px rgba(29, 29, 35, 0.08);
+  --shadow-pop: 0 4px 6px rgba(29, 29, 35, 0.05), 0 12px 32px rgba(29, 29, 35, 0.12);
+  --shadow-control: 0 0 0 1px var(--border), 0 1px 2px rgba(29, 29, 35, 0.06);
+  --scrim: rgba(29, 29, 35, 0.40);
+
+  --color-paper: var(--bg-app);
+  --color-paper-2: var(--bg-elevated);
+  --color-paper-3: var(--bg-canvas);
+  --color-ink: var(--text-primary);
+  --color-ink-2: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-rule: var(--border);
+  --color-rule-2: var(--border-subtle);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-focus: var(--accent);
+  --color-error: var(--status-danger);
+  --color-success: var(--status-ok);
+  --color-warning: var(--status-warn);
+}
+
+/* ---- Dark (kept): same roles, derived, never inverted ------------------ */
+[data-theme="dark"] {
+  --bg-app: #18181b;
+  --bg-chrome: #1e1e21;
+  --bg-panel: #222225;
+  --bg-elevated: #29292d;
+  --bg-hover: #2e2e33;
+  --bg-canvas: #303034;
+  --paper: #f5f3ef;
+  --paper-ink: #18181b;
+  --text-primary: #f4f4f5;
+  --text-secondary: #b4b4be;
+  --text-muted: #94949f;
+  --text-disabled: #62626c;
+  --border: #38383d;
+  --border-subtle: #2b2b30;
+  --border-field: #74747f;
+  --accent: #a6a0d2;
+  --accent-hover: #b7b2de;
+  --accent-active: #c6c2e6;
+  --accent-ink: #1d1d23;
+  --accent-subtle: rgba(166, 160, 210, 0.16);
+  --accent-soft: rgba(166, 160, 210, 0.24);
+  --status-ok: #4ade80;
+  --status-warn: #f59e0b;
+  --status-danger: #f0655a;
+  --status-error: #f0655a;
+  --status-ok-soft: rgba(74, 222, 128, 0.14);
+  --status-warn-soft: rgba(245, 158, 11, 0.14);
+  --status-danger-soft: rgba(240, 101, 90, 0.14);
+  --shadow-sheet: 0 2px 12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-pop: 0 4px 6px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-control: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --scrim: rgba(0, 0, 0, 0.55);
+}
+
+/* ---- Sepia (opt-in, off by default): warm paper surfaces ---------------- */
+[data-theme="sepia"] {
+  --bg-app: #f5f3ef;
+  --bg-chrome: #efede8;
+  --bg-panel: #fffefa;
+  --bg-elevated: #faf9f6;
+  --bg-hover: #eeebe4;
+  --bg-canvas: #e6e2da;
+  --paper: #fffdfa;
+  --paper-ink: #1d1d23;
+  --text-primary: #1d1d23;
+  --text-secondary: #52525b;
+  --text-muted: #6c6c75;
+  --text-disabled: #a8a59e;
+  --border: #ddd8ce;
+  --border-subtle: #ebe7df;
+  --border-field: #86827a;
+  --accent: #494166;
+  --accent-hover: #3c3557;
+  --accent-active: #322c4a;
+  --accent-ink: #ffffff;
+  --accent-subtle: rgba(73, 65, 102, 0.10);
+  --accent-soft: rgba(73, 65, 102, 0.16);
+  --status-ok: #1e7f49;
+  --status-warn: #9a6210;
+  --status-danger: #b8322a;
+  --status-error: #b8322a;
+  --status-ok-soft: rgba(30, 127, 73, 0.10);
+  --status-warn-soft: rgba(154, 98, 16, 0.12);
+  --status-danger-soft: rgba(184, 50, 42, 0.08);
+  --shadow-sheet: 0 1px 2px rgba(24, 24, 27, 0.06), 0 6px 20px rgba(24, 24, 27, 0.08);
+  --shadow-pop: 0 4px 6px rgba(24, 24, 27, 0.05), 0 12px 32px rgba(24, 24, 27, 0.12);
+  --shadow-control: 0 0 0 1px var(--border), 0 1px 2px rgba(24, 24, 27, 0.06);
+  --scrim: rgba(24, 24, 27, 0.40);
+
+  --color-paper: var(--bg-app);
+  --color-paper-2: var(--bg-elevated);
+  --color-paper-3: var(--bg-canvas);
+  --color-ink: var(--text-primary);
+  --color-ink-2: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-rule: var(--border);
+  --color-rule-2: var(--border-subtle);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-focus: var(--accent);
+  --color-error: var(--status-danger);
+  --color-success: var(--status-ok);
+  --color-warning: var(--status-warn);
+}
+
+/* ---- Semi UI: its semantic palette reads the same roles ----------------- */
+html:not([data-theme]) body,
+html[data-theme="light"] body,
+html[data-theme="sepia"] body,
+html[data-theme="dark"] body[theme-mode="dark"] {
+  --semi-color-bg-0: var(--bg-app);
+  --semi-color-bg-1: var(--bg-panel);
+  --semi-color-bg-2: var(--bg-elevated);
+  --semi-color-bg-3: var(--bg-hover);
+  --semi-color-bg-4: var(--bg-canvas);
+  --semi-color-text-0: var(--text-primary);
+  --semi-color-text-1: var(--text-primary);
+  --semi-color-text-2: var(--text-secondary);
+  --semi-color-text-3: var(--text-muted);
+  --semi-color-border: var(--border);
+  --semi-color-fill-0: color-mix(in oklab, var(--text-primary) 5%, transparent);
+  --semi-color-fill-1: color-mix(in oklab, var(--text-primary) 9%, transparent);
+  --semi-color-fill-2: color-mix(in oklab, var(--text-primary) 13%, transparent);
+  --semi-color-primary: var(--accent);
+  --semi-color-primary-hover: var(--accent-hover);
+  --semi-color-primary-active: var(--accent-active);
+  --semi-color-primary-disabled: color-mix(in oklab, var(--accent) 35%, transparent);
+  --semi-color-primary-light-default: var(--accent-subtle);
+  --semi-color-primary-light-hover: var(--accent-soft);
+  --semi-color-primary-light-active: color-mix(in oklab, var(--accent) 28%, transparent);
+  --semi-color-secondary: var(--text-secondary);
+  --semi-color-secondary-hover: var(--text-primary);
+  --semi-color-secondary-active: var(--text-primary);
+  --semi-color-secondary-light-default: var(--bg-elevated);
+  --semi-color-secondary-light-hover: var(--bg-hover);
+  --semi-color-secondary-light-active: var(--bg-hover);
+  --semi-color-tertiary: var(--text-muted);
+  --semi-color-tertiary-hover: var(--text-secondary);
+  --semi-color-tertiary-active: var(--text-secondary);
+  --semi-color-tertiary-light-default: var(--bg-elevated);
+  --semi-color-tertiary-light-hover: var(--bg-hover);
+  --semi-color-tertiary-light-active: var(--bg-hover);
+  --semi-color-success: var(--status-ok);
+  --semi-color-success-hover: var(--status-ok);
+  --semi-color-success-active: var(--status-ok);
+  --semi-color-success-light-default: var(--status-ok-soft);
+  --semi-color-success-light-hover: var(--status-ok-soft);
+  --semi-color-success-light-active: var(--status-ok-soft);
+  --semi-color-danger: var(--status-danger);
+  --semi-color-danger-hover: var(--status-danger);
+  --semi-color-danger-active: var(--status-danger);
+  --semi-color-danger-light-default: var(--status-danger-soft);
+  --semi-color-danger-light-hover: var(--status-danger-soft);
+  --semi-color-danger-light-active: var(--status-danger-soft);
+  --semi-color-warning: var(--status-warn);
+  --semi-color-warning-hover: var(--status-warn);
+  --semi-color-warning-active: var(--status-warn);
+  --semi-color-warning-light-default: var(--status-warn-soft);
+  --semi-color-warning-light-hover: var(--status-warn-soft);
+  --semi-color-warning-light-active: var(--status-warn-soft);
+  --semi-color-link: var(--accent);
+  --semi-color-link-hover: var(--accent-hover);
+  --semi-color-link-active: var(--accent-active);
+  --semi-color-link-visited: var(--accent);
+  --semi-color-focus-border: var(--accent);
+  --semi-color-disabled-text: var(--text-disabled);
+  --semi-color-disabled-border: var(--border);
+  --semi-color-disabled-bg: var(--bg-elevated);
+  --semi-color-disabled-fill: transparent;
+  --semi-color-shadow: color-mix(in oklab, var(--text-primary) 8%, transparent);
+  --semi-color-overlay-bg: var(--scrim);
+  --semi-color-nav-bg: var(--bg-chrome);
+}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banner, Button, Empty, Input, InputNumber, Modal, Select, Spin, TabPane, Tabs, Tag, TextArea, Toast } from '@douyinfe/semi-ui'
+import { Banner, Button, Input, InputNumber, Modal, Select, TextArea, Toast } from '@douyinfe/semi-ui'
 import { novelService } from '@/services/novel'
 import type { NovelBulkRun, NovelChapter, NovelSeries, NovelVisualProfile } from '@/services/novel'
 import { projectService } from '@/services/project'
@@ -15,8 +16,7 @@ import ImportChapter from './ImportChapter'
 import StyleReferences from './StyleReferences'
 import SourceFindings from './SourceFindings'
 import { colorLabels, presetLabels } from './visualLabels'
-
-import { Field, panelClass } from './fields'
+import { Chevron, Field, summaryClass, TextSkeleton } from './fields'
 
 const analysisLabels: Record<NovelChapter['analysis_status'], string> = {
     pending: '待理解',
@@ -24,6 +24,34 @@ const analysisLabels: Record<NovelChapter['analysis_status'], string> = {
     completed: '已理解',
     failed: '理解失败',
     not_applicable: '插图集',
+}
+
+const analysisStatusClass: Record<NovelChapter['analysis_status'], string> = {
+    pending: 'text-[var(--text-secondary)]',
+    running: 'text-[var(--text-secondary)]',
+    completed: 'text-[var(--text-muted)]',
+    failed: 'text-[var(--status-danger)]',
+    not_applicable: 'text-[var(--text-muted)]',
+}
+
+const TAB_ITEMS = [
+    { key: 'source', label: '原著与证据' },
+    { key: 'visual', label: '视觉设定' },
+    { key: 'plan', label: '分话与资产预设计' },
+] as const
+type TabKey = (typeof TAB_ITEMS)[number]['key']
+
+const WIDE_QUERY = '(min-width: 1024px)'
+function useWideLayout() {
+    const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(WIDE_QUERY).matches)
+    useEffect(() => {
+        const media = window.matchMedia(WIDE_QUERY)
+        const onChange = () => setWide(media.matches)
+        onChange()
+        media.addEventListener('change', onChange)
+        return () => media.removeEventListener('change', onChange)
+    }, [])
+    return wide
 }
 
 function UploadVolume({ projectId, visible, onClose }: { projectId: string; visible: boolean; onClose: () => void }) {
@@ -86,7 +114,7 @@ function UploadVolume({ projectId, visible, onClose }: { projectId: string; visi
                         key={fileInputVersion}
                         type="file"
                         accept=".txt,.md,.epub,text/plain,text/markdown,application/epub+zip"
-                        className="block w-full text-sm"
+                        className="block w-full text-[13px]"
                         onChange={(event) => setFile(event.target.files?.[0])}
                     />
                 </Field>
@@ -108,6 +136,104 @@ function isBulkActive(status?: NovelBulkRun['status']) {
     return status === 'queued' || status === 'running' || status === 'retrying'
 }
 
+function ChapterStatus({ status }: { status: NovelChapter['analysis_status'] }) {
+    return (
+        <span className={`flex items-center gap-1.5 text-[12px] leading-4 ${analysisStatusClass[status]}`} role={status === 'running' ? 'status' : undefined}>
+            {status === 'running' && (
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-secondary)]" />
+            )}
+            {analysisLabels[status]}
+        </span>
+    )
+}
+
+/** The chapter list of the reading pane: label, title, status on 36px rows */
+function ChapterList({ series, chapterId, onJump }: { series: NovelSeries; chapterId?: string; onJump: (id: string) => void }) {
+    return (
+        <nav aria-label="原文目录">
+            {series.volumes.map((volume) => (
+                <div key={volume.id}>
+                    <h3 className="m-0 flex h-8 items-center gap-2 px-3 text-[13px] font-semibold">
+                        <span className="mf-label mf-num shrink-0">卷 {volume.number}</span>
+                        <span className="truncate">{volume.title}</span>
+                    </h3>
+                    {volume.chapters.map((item) => {
+                        const current = item.id === chapterId
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                aria-current={current ? 'page' : undefined}
+                                className={`flex min-h-9 w-full flex-col justify-center rounded-md border-0 px-3 py-2 text-left cursor-pointer transition-colors ${current ? '' : 'hover:bg-[var(--bg-hover)]'}`}
+                                style={{ backgroundColor: current ? 'var(--accent-subtle)' : 'transparent' }}
+                                onClick={() => onJump(item.id)}
+                            >
+                                <span className="flex items-center justify-between gap-2 text-[13px] font-medium leading-4">
+                                    <span>第 <span className="mf-num">{item.number}</span> 话</span>
+                                    <ChapterStatus status={item.analysis_status} />
+                                </span>
+                                <span className="block truncate text-[13px] leading-4 text-[var(--text-secondary)]">{item.title}</span>
+                            </button>
+                        )
+                    })}
+                </div>
+            ))}
+        </nav>
+    )
+}
+
+function ReadingSkeleton() {
+    return (
+        <div className="space-y-6" aria-busy="true">
+            <div className="space-y-3">
+                <div className="mf-skeleton h-6 w-2/5" />
+                <TextSkeleton lines={[100, 94]} />
+            </div>
+            <TextSkeleton lines={[100, 97, 92, 100, 58, 100, 95, 74, 100, 88]} />
+        </div>
+    )
+}
+
+/** Two-pane loading state: the chapter list and the reading column, both empty */
+function ReadingLayoutSkeleton() {
+    return (
+        <div className="flex min-h-0 flex-1" aria-busy="true">
+            <aside className="w-[280px] shrink-0 space-y-2 border-r p-3" style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}>
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((index) => (
+                    <div key={index} className="space-y-1.5 rounded-md p-2" style={{ backgroundColor: index === 0 ? 'var(--accent-subtle)' : 'transparent' }}>
+                        <div className="mf-skeleton h-3.5 w-1/3" />
+                        <div className="mf-skeleton h-3.5" style={{ width: `${80 - index * 4}%` }} />
+                    </div>
+                ))}
+            </aside>
+            <section className="min-w-0 flex-1 overflow-y-auto">
+                <div className="mx-auto w-full max-w-[68ch] px-6 py-6 text-[16px]"><ReadingSkeleton /></div>
+            </section>
+        </div>
+    )
+}
+
+function BlockSkeleton() {
+    return (
+        <div className="space-y-6" aria-busy="true">
+            <div className="mf-skeleton h-5 w-1/4" />
+            <TextSkeleton lines={[100, 60]} className="max-w-[68ch]" />
+            <div className="grid gap-4 md:grid-cols-2">
+                {[0, 1, 2, 3].map((index) => (
+                    <div key={index} className="space-y-2">
+                        <div className="mf-skeleton h-3.5 w-1/3" />
+                        <div className="mf-skeleton h-8" />
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+/** A chapter still waiting for, or running, its understanding */
+const needsUnderstanding = (chapter: NovelChapter) =>
+    chapter.analysis_status !== 'completed' && chapter.analysis_status !== 'not_applicable'
+
 function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; series: NovelSeries; bulkRun?: NovelBulkRun }) {
     const [params, setParams] = useSearchParams()
     const [scope, setScope] = useState(() => params.get('source-volume') || 'all')
@@ -118,9 +244,7 @@ function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; s
         || activeVolumes.find((volume) => volume.chapters.some((chapter) => chapter.analysis_status === 'running'))
     const activeChapter = activeVolume?.chapters.find((chapter) => chapter.id === bulkRun?.chapter_id)
         || activeVolume?.chapters.find((chapter) => chapter.analysis_status === 'running')
-    const incompleteVolumes = series.volumes.filter((volume) => volume.chapters.some(
-        (chapter) => chapter.analysis_status !== 'completed' && chapter.analysis_status !== 'not_applicable',
-    ))
+    const incompleteVolumes = series.volumes.filter((volume) => volume.chapters.some(needsUnderstanding))
     const bulkActive = isBulkActive(bulkRun?.status)
     const scopeValue = incompleteVolumes.some((volume) => volume.id === scope) ? scope : 'all'
     const bulk = useMutation({
@@ -146,7 +270,7 @@ function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; s
     const progress = `${bulkRun?.completed_count ?? 0} / ${total} 章`
 
     return (
-        <div className="mb-4 space-y-2">
+        <div className="space-y-2">
             {incompleteVolumes.length > 0 && (
                 <>
                     <Field label="批量理解范围" labelId="novel-understand-scope">
@@ -158,41 +282,52 @@ function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; s
                             onChange={(value) => setScope(String(value))}
                             optionList={[
                                 { value: 'all', label: '所有待处理章节' },
-                                ...incompleteVolumes.map((volume) => ({ value: volume.id, label: `卷 ${volume.number} · ${volume.title}` })),
+                                ...incompleteVolumes.map((volume) => ({ value: volume.id, label: `卷 ${volume.number} ${volume.title}` })),
                             ]}
                         />
                     </Field>
-                    <Button size="small" loading={bulk.isPending} disabled={bulkActive} onClick={() => bulk.mutate()}>
+                    <Button size="small" theme="light" loading={bulk.isPending} disabled={bulkActive} onClick={() => bulk.mutate()}>
                         {scopeValue === 'all' ? '理解全部待处理章节' : '理解本卷'}
                     </Button>
                 </>
             )}
             {bulkRun && (
-                <div role="status" className="rounded border border-[var(--border)] px-2.5 py-2 space-y-1 text-xs">
-                    <div className="font-medium">
-                        {bulkRun.status === 'completed' && `理解完成 · ${progress}`}
-                        {bulkRun.status === 'failed' && `理解任务结束 · 已完成 ${progress}`}
-                        {bulkRun.status === 'queued' && `已排队 · ${progress}`}
-                        {bulkRun.status === 'retrying' && `重试中 · ${progress}`}
-                        {bulkRun.status === 'running' && `理解中 · ${progress}`}
+                <div role="status" className="space-y-1 text-[12px] leading-4">
+                    <div className={`flex flex-wrap items-baseline gap-x-2 text-[13px] font-semibold ${bulkRun.status === 'failed' ? 'text-[var(--status-danger)]' : 'text-[var(--text-primary)]'}`}>
+                        <span>
+                            {bulkRun.status === 'completed' && '理解完成'}
+                            {bulkRun.status === 'failed' && '理解任务结束'}
+                            {bulkRun.status === 'queued' && '已排队'}
+                            {bulkRun.status === 'retrying' && '重试中'}
+                            {bulkRun.status === 'running' && '理解中'}
+                        </span>
+                        {bulkRun.status === 'failed' ? <span>已完成 <span className="mf-num font-medium">{progress}</span></span>
+                            : <span className="mf-num font-medium">{progress}</span>}
                     </div>
                     {bulkActive && activeChapter && (
-                        <div className="text-[var(--text-secondary)]">卷 {activeVolume?.number} · {activeChapter.title}</div>
+                        <div className="flex flex-wrap gap-x-2 text-[var(--text-secondary)]">
+                            <span className="mf-num">卷 {activeVolume?.number}</span>
+                            <span>{activeChapter.title}</span>
+                        </div>
                     )}
-                    {bulkRun.error && <div className="text-[var(--text-secondary)]">{bulkRun.error}</div>}
+                    {bulkRun.error && <div className="text-[var(--status-danger)]">{bulkRun.error}</div>}
                 </div>
             )}
         </div>
     )
 }
 
-function SourceView({ projectId, series, bulkRun }: { projectId: string; series: NovelSeries; bulkRun?: NovelBulkRun }) {
-    const [params, setParams] = useSearchParams()
-    const [showUpload, setShowUpload] = useState(false)
+function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, importControls }: {
+    projectId: string
+    series: NovelSeries
+    bulkRun?: NovelBulkRun
+    chapterId?: string
+    onJump: (id: string, paragraph?: number) => void
+    wide: boolean
+    importControls: ReactNode
+}) {
+    const [params] = useSearchParams()
     const queryClient = useQueryClient()
-    const chapters = series.volumes.flatMap((volume) => volume.chapters)
-    const requestedChapter = params.get('chapter')
-    const chapterId = chapters.find((item) => item.id === requestedChapter)?.id || chapters[0]?.id
     const chapterFindings = series.findings.flatMap((item) => {
         const evidence = item.evidence.filter((source) => source.chapter_id === chapterId)
         return evidence.length ? [{ ...item, evidence }] : []
@@ -216,14 +351,6 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
             queryClient.invalidateQueries({ queryKey: ['novel', projectId] })
         },
     })
-    const jump = (id: string, paragraph?: number) => {
-        const next = new URLSearchParams(params)
-        next.set('chapter', id)
-        next.delete('end')
-        if (paragraph) next.set('paragraph', String(paragraph))
-        else next.delete('paragraph')
-        setParams(next, { replace: true })
-    }
 
     useEffect(() => {
         if (chapter.data?.id === chapterId && selectedParagraph) {
@@ -231,139 +358,174 @@ function SourceView({ projectId, series, bulkRun }: { projectId: string; series:
         }
     }, [chapter.data?.id, chapterId, selectedParagraph])
 
-    return (
-        <div className="space-y-4">
-            <div className="grid gap-4 xl:grid-cols-[minmax(220px,1fr)_minmax(0,3fr)]">
-                <section className={panelClass}>
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                        <h2 className="m-0 text-base">原文目录</h2>
-                        <div className="flex flex-wrap gap-2">
-                            <Button size="small" onClick={() => setShowUpload(true)}>整卷导入</Button>
-                            <ImportChapter projectId={projectId} volumes={series.volumes}
-                                initialVolume={series.volumes.find((v) => v.chapters.some((c) => c.id === chapterId)) ?? series.volumes.at(-1)}
-                                onSaved={async (id) => {
-                                    await queryClient.invalidateQueries({ queryKey: ['novel', projectId] })
-                                    queryClient.invalidateQueries({ queryKey: ['project', projectId] })
-                                    queryClient.invalidateQueries({ queryKey: ['projects'] })
-                                    queryClient.invalidateQueries({ queryKey: ['projects-nav'] })
-                                    jump(id)
-                                }} />
-                        </div>
+    const chapterCount = series.volumes.reduce((count, volume) => count + volume.chapters.length, 0)
+    const scenes = chapter.data?.analysis?.scenes ?? []
+    const showBulk = Boolean(bulkRun) || series.volumes.some((volume) => volume.chapters.some(needsUnderstanding))
+
+    const reading = (
+        <div className="mx-auto w-full max-w-[68ch] space-y-6 text-[16px]">
+            {!chapterId && (
+                <div className="mf-empty">
+                    <p className="mf-empty-title m-0 text-[14px]">导入后可在此查看原文并理解章节。</p>
+                    <p className="m-0 text-[13px]">可从第一话开始逐章录入，也可一次导入整卷。</p>
+                    {importControls}
+                </div>
+            )}
+            {chapter.isLoading && <ReadingSkeleton />}
+            {chapter.isError && <Banner type="danger" description="无法加载章节原文。" closeIcon={null} />}
+            {chapter.data && (
+                <>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="mf-title m-0 text-[20px]">{chapter.data.title}</h2>
+                        {chapter.data.analysis_status !== 'completed' && chapter.data.analysis_status !== 'not_applicable' && (
+                            <Button
+                                size="small"
+                                theme="light"
+                                loading={understand.isPending || chapter.data.analysis_status === 'running'}
+                                disabled={isBulkActive(bulkRun?.status)}
+                                onClick={() => understand.mutate(chapter.data.id)}
+                            >
+                                {chapter.data.analysis_status === 'failed' ? '重试理解' : '理解本章'}
+                            </Button>
+                        )}
                     </div>
-                    {series.volumes.length === 0 ? (
-                        <Empty description="可从第一话开始逐章录入，也可一次导入整卷。" />
-                    ) : (
-                        <UnderstandSource projectId={projectId} series={series} bulkRun={bulkRun} />
-                    )}
-                    <div className="space-y-4 max-h-[60vh] overflow-auto">
-                        {series.volumes.map((volume) => (
-                            <div key={volume.id} className="space-y-1">
-                                <h3 className="m-0 mb-2 text-sm">卷 {volume.number} · {volume.title}</h3>
-                                {volume.chapters.map((item) => (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        aria-pressed={item.id === chapterId}
-                                        className={`w-full text-left flex items-center justify-between gap-2 rounded px-2 py-1.5 text-xs cursor-pointer ${item.id === chapterId ? 'bg-[var(--bg-elevated)]' : 'hover:bg-[var(--bg-hover)]'}`}
-                                        onClick={() => jump(item.id)}
-                                    >
-                                        <span>{item.title}</span>
-                                        <Tag size="small" color={item.analysis_status === 'completed' ? 'green' : 'grey'}>{analysisLabels[item.analysis_status]}</Tag>
-                                    </button>
-                                ))}
-                            </div>
-                        ))}
-                    </div>
-                </section>
-                <section className={panelClass}>
-                    {!chapterId && <Empty description="导入后可在此查看原文并理解章节。" />}
-                    {chapter.isLoading && <Spin />}
-                    {chapter.isError && <Banner type="danger" description="无法加载章节原文。" closeIcon={null} />}
-                    {chapter.data && (
-                        <div className="space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h2 className="m-0 text-base">{chapter.data.title}</h2>
-                                {chapter.data.analysis_status !== 'completed' && chapter.data.analysis_status !== 'not_applicable' && (
-                                    <Button
-                                        theme="solid"
-                                        loading={understand.isPending || chapter.data.analysis_status === 'running'}
-                                        disabled={isBulkActive(bulkRun?.status)}
-                                        onClick={() => understand.mutate(chapter.data.id)}
-                                    >
-                                        {chapter.data.analysis_status === 'failed' ? '重试理解' : '理解本章'}
-                                    </Button>
-                                )}
-                            </div>
-                            {chapter.data.analysis_error && <Banner type="danger" description={chapter.data.analysis_error} closeIcon={null} />}
-                            {chapter.data.analysis && (
-                                <div className="space-y-2 text-sm">
-                                    <p className="m-0">{chapter.data.analysis.summary}</p>
-                                    {chapter.data.analysis.scenes?.map((scene, index) => (
-                                        <details key={index} className="rounded border border-[var(--border)] px-3 py-2">
-                                            <summary className="cursor-pointer">{scene.title}</summary>
-                                            <p className="my-2">{scene.summary}</p>
-                                            {scene.paragraph_numbers?.map((number) => (
-                                                <Button key={number} theme="borderless" size="small" onClick={() => jump(chapter.data.id, number)}>
-                                                    第 {number} 段
-                                                </Button>
-                                            ))}
-                                        </details>
-                                    ))}
-                                </div>
+                    {chapter.data.analysis_error && <Banner type="danger" description={chapter.data.analysis_error} closeIcon={null} />}
+                    {chapter.data.analysis && (
+                        <div className="space-y-2">
+                            <p className="m-0 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{chapter.data.analysis.summary}</p>
+                            {scenes.length > 0 && (
+                                <details className="group">
+                                    <summary className={`${summaryClass} -mx-2 h-9 rounded-md px-2 text-[13px] font-semibold transition-colors hover:bg-[var(--bg-hover)]`}>
+                                        <Chevron />
+                                        <span>场景分段</span>
+                                        <span className="mf-label mf-num">{scenes.length}</span>
+                                    </summary>
+                                    <ul className="m-0 list-none p-0 pt-1">
+                                        {scenes.map((scene, index) => (
+                                            <li key={index} className="border-t border-[var(--border-subtle)] py-2 first:border-t-0">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span className="text-[13px] font-medium">{scene.title}</span>
+                                                    <span className="flex flex-wrap gap-x-3 gap-y-1">
+                                                        {scene.paragraph_numbers?.map((number) => (
+                                                            <button
+                                                                key={number}
+                                                                type="button"
+                                                                className="mf-link inline-flex h-8 cursor-pointer items-center border-0 bg-transparent p-0 text-[13px]"
+                                                                onClick={() => onJump(chapter.data.id, number)}
+                                                            >
+                                                                第 <span className="mf-num">{number}</span> 段
+                                                            </button>
+                                                        ))}
+                                                    </span>
+                                                </div>
+                                                <p className="m-0 mt-1 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{scene.summary}</p>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </details>
                             )}
-                            {chapter.data.analysis_status === 'completed' && <AssetReadiness key={chapter.data.id} projectId={projectId}
-                                scope={{ chapterId: chapter.data.id, title: chapter.data.title }} />}
-                            <div className="max-h-[55vh] overflow-auto space-y-2 pr-2" aria-label="章节原文">
-                                {chapter.data.paragraphs.map((paragraph) => (
-                                    <div
-                                        key={paragraph.id}
-                                        id={`novel-paragraph-${paragraph.number}`}
-                                        className={`grid grid-cols-[3rem_1fr] gap-2 px-2 py-1.5 rounded text-sm leading-relaxed ${paragraph.number >= selectedParagraph && paragraph.number <= endParagraph ? 'bg-[var(--bg-elevated)] ring-1 ring-inset ring-[var(--accent)]' : ''}`}
-                                    >
-                                        <span className="text-xs text-[var(--text-muted)]">第 {paragraph.number} 段</span>
-                                        <p className="m-0 whitespace-pre-wrap">{paragraph.text}</p>
-                                    </div>
-                                ))}
-                            </div>
-                            <Illustrations
-                                key={chapter.data.id}
-                                projectId={projectId}
-                                chapterId={chapter.data.id}
-                                count={chapter.data.paragraphs.length}
-                                items={chapter.data.illustrations || []}
-                                onJump={(paragraph) => jump(chapter.data.id, paragraph)}
-                            />
                         </div>
                     )}
+                    <div aria-label="章节原文" className="space-y-0.5">
+                        {chapter.data.paragraphs.map((paragraph) => {
+                            const inRange = paragraph.number >= selectedParagraph && paragraph.number <= endParagraph
+                            return (
+                                <div
+                                    key={paragraph.id}
+                                    id={`novel-paragraph-${paragraph.number}`}
+                                    className={`grid grid-cols-[40px_minmax(0,1fr)] gap-x-3 rounded-md py-0.5 ${inRange ? 'bg-[var(--accent-subtle)]' : ''}`}
+                                >
+                                    <span className={`mf-num pt-1.5 text-right text-[12px] leading-4 ${inRange ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}>
+                                        {paragraph.number}
+                                    </span>
+                                    <p className="m-0 whitespace-pre-wrap text-[16px] leading-[1.75]">{paragraph.text}</p>
+                                </div>
+                            )
+                        })}
+                    </div>
+                    <Illustrations
+                        key={`illustrations-${chapter.data.id}`}
+                        projectId={projectId}
+                        chapterId={chapter.data.id}
+                        count={chapter.data.paragraphs.length}
+                        items={chapter.data.illustrations || []}
+                        onJump={(paragraph) => onJump(chapter.data.id, paragraph)}
+                    />
+                    {chapter.data.analysis_status === 'completed' && <AssetReadiness key={`readiness-${chapter.data.id}`} projectId={projectId}
+                        scope={{ chapterId: chapter.data.id, title: chapter.data.title }} />}
+                    <section className="border-t border-[var(--border)] pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            {chapterFindings.length > 0 ? (
+                                <details key={`evidence-${chapterId}`} className="group min-w-0 flex-1">
+                                    <summary className={`${summaryClass} h-9 text-[13px] font-semibold`}>
+                                        <Chevron />
+                                        <span>本章原著证据</span>
+                                        <span className="mf-label mf-num">{chapterFindings.length} 条</span>
+                                    </summary>
+                                    <div className="pt-3"><SourceFindings projectId={projectId} series={series} findings={chapterFindings} onJump={onJump} /></div>
+                                </details>
+                            ) : (
+                                <h2 className="m-0 flex h-9 items-center text-[13px] font-semibold">本章原著证据</h2>
+                            )}
+                            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                                <Link to={`/projects/${projectId}?view=pits&mode=source`} className="mf-link">全书伏笔</Link>
+                                <Link to={`/projects/${projectId}?view=story&mode=source`} className="mf-link">全书事实与设定</Link>
+                            </div>
+                        </div>
+                        {chapterFindings.length === 0 && <p className="m-0 text-[13px] text-[var(--text-muted)]">本章暂无证据条目。</p>}
+                    </section>
+                </>
+            )}
+        </div>
+    )
+
+    if (wide) {
+        return (
+            <div className="flex min-h-0 flex-1">
+                <aside
+                    className="w-[280px] shrink-0 overflow-y-auto border-r"
+                    style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
+                >
+                    <div className="sticky top-0 z-[1] flex h-11 shrink-0 items-center justify-between px-4" style={{ backgroundColor: 'var(--bg-panel)' }}>
+                        <h2 className="m-0 text-[13px] font-semibold">原文目录</h2>
+                        <span className="mf-label mf-num">{chapterCount} 章</span>
+                    </div>
+                    {showBulk ? (
+                        <div className="px-3 pt-1 pb-3">
+                            <div className="mf-well p-3"><UnderstandSource projectId={projectId} series={series} bulkRun={bulkRun} /></div>
+                        </div>
+                    ) : <div className="h-3" />}
+                    <div className="px-2 pb-3"><ChapterList series={series} chapterId={chapterId} onJump={onJump} /></div>
+                </aside>
+                <section aria-label="章节阅读" className="min-w-0 flex-1 overflow-y-auto">
+                    <div className="px-6 py-6">{reading}</div>
                 </section>
             </div>
-            {chapterId && (
-                <section className={`${panelClass} space-y-3`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="m-0 text-base">本章原著证据</h2>
-                        <div className="flex flex-wrap gap-3 text-sm text-[var(--accent)]">
-                            <Link to={`/projects/${projectId}?view=pits&mode=source`} className="hover:underline">全书伏笔</Link>
-                            <Link to={`/projects/${projectId}?view=story&mode=source`} className="hover:underline">全书事实与设定</Link>
-                        </div>
-                    </div>
-                    {chapterFindings.length > 0 ? (
-                        <details key={chapterId}>
-                            <summary className="cursor-pointer text-sm text-[var(--text-secondary)]">查看本章 {chapterFindings.length} 条证据</summary>
-                            <div className="mt-3"><SourceFindings projectId={projectId} series={series} findings={chapterFindings} onJump={jump} /></div>
-                        </details>
-                    ) : (
-                        <p className="m-0 text-sm text-[var(--text-muted)]">本章暂无证据条目。</p>
-                    )}
-                </section>
+        )
+    }
+    return (
+        <div className="space-y-4">
+            {chapterCount > 0 && (
+                <Select aria-label="选择章节" value={chapterId} style={{ width: '100%' }} onChange={(value) => onJump(String(value))}>
+                    {series.volumes.map((volume) => (
+                        <Select.OptGroup key={volume.id} label={`卷 ${volume.number} ${volume.title}`}>
+                            {volume.chapters.map((item) => (
+                                <Select.Option key={item.id} value={item.id} label={item.title}>{item.title}</Select.Option>
+                            ))}
+                        </Select.OptGroup>
+                    ))}
+                </Select>
             )}
-            <UploadVolume projectId={projectId} visible={showUpload || params.get('import') === 'volume'} onClose={() => {
-                setShowUpload(false)
-                if (params.get('import') === 'volume') {
-                    const next = new URLSearchParams(params)
-                    next.delete('import')
-                    setParams(next, { replace: true })
-                }
-            }} />
+            {showBulk && (
+                <details className="group">
+                    <summary className={`${summaryClass} h-9 text-[13px] font-semibold`}>
+                        <Chevron />
+                        <span>批量理解</span>
+                    </summary>
+                    <div className="mt-3 mf-well p-3"><UnderstandSource projectId={projectId} series={series} bulkRun={bulkRun} /></div>
+                </details>
+            )}
+            {reading}
         </div>
     )
 }
@@ -388,46 +550,53 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
     })
 
     return (
-        <section className={`${panelClass} space-y-4 max-w-4xl`}>
-            <h2 className="m-0 text-base">项目视觉设定</h2>
-            <p className="m-0 text-sm text-[var(--text-secondary)]">创建分话方案时确定成稿语言。每话首次生成分镜时采用当时的作品画风，续跑时沿用。</p>
-            <div className="grid gap-4 md:grid-cols-2">
-                <Field label="世界观"><Input maxLength={500} value={draft.world} onChange={(world) => setDraft({ ...draft, world })} /></Field>
-                <Field label="年代"><Input maxLength={500} value={draft.era} onChange={(era) => setDraft({ ...draft, era })} /></Field>
-                <Field label="地域"><Input maxLength={500} value={draft.region} onChange={(region) => setDraft({ ...draft, region })} /></Field>
-                <Field label="色彩方案" labelId="novel-color-mode">
-                    <Select
-                        aria-labelledby="novel-color-mode"
-                        value={draft.color_mode}
-                        style={{ width: '100%' }}
-                        onChange={(color) => setDraft((current) => ({ ...current, color_mode: color as NovelVisualProfile['color_mode'] }))}
-                        optionList={Object.entries(colorLabels).map(([value, label]) => ({ value, label }))}
-                    />
-                </Field>
-                <NovelOutputLanguage value={draft.output_language} onChange={(output_language) => setDraft((current) => ({ ...current, output_language }))} />
-                <Field label="项目生图后端" labelId="novel-image-backend">
-                    <Select
-                        aria-labelledby="novel-image-backend"
-                        value={draft.image_backend || 'default'}
-                        style={{ width: '100%' }}
-                        onChange={(backend) => setDraft({ ...draft, image_backend: backend === 'codex_imagegen' || backend === 'antigravity' ? backend : '' })}
-                        optionList={[
-                            { value: 'default', label: '沿用模型中心的生图绑定' },
-                            { value: 'codex_imagegen', label: '当前项目使用本地 Codex 生图' },
-                            { value: 'antigravity', label: '当前项目使用 Agy 生图' },
-                        ]}
-                    />
-                </Field>
+        <section className="max-w-[960px] space-y-6">
+            <div>
+                <h2 className="m-0 text-[16px] font-semibold">项目视觉设定</h2>
+                <p className="m-0 mt-1 text-[14px] leading-[1.7] text-[var(--text-secondary)]">创建分话方案时确定成稿语言。每话首次生成分镜时采用当时的作品画风，续跑时沿用。</p>
             </div>
-            <Field label="画风预设" labelId="novel-style-preset">
-                <Select
-                    aria-labelledby="novel-style-preset"
-                    value={draft.style_preset}
-                    style={{ width: '100%' }}
-                    onChange={(preset) => setDraft((current) => ({ ...current, style_preset: preset as NovelVisualProfile['style_preset'] }))}
-                    optionList={Object.entries(presetLabels).map(([value, label]) => ({ value, label }))}
-                />
-            </Field>
+            <div className="mf-well space-y-4 p-4">
+                <div className="grid gap-4 md:grid-cols-2">
+                    <Field label="世界观"><Input maxLength={500} value={draft.world} onChange={(world) => setDraft({ ...draft, world })} /></Field>
+                    <Field label="年代"><Input maxLength={500} value={draft.era} onChange={(era) => setDraft({ ...draft, era })} /></Field>
+                    <Field label="地域"><Input maxLength={500} value={draft.region} onChange={(region) => setDraft({ ...draft, region })} /></Field>
+                    <Field label="色彩方案" labelId="novel-color-mode">
+                        <Select
+                            aria-labelledby="novel-color-mode"
+                            value={draft.color_mode}
+                            style={{ width: '100%' }}
+                            onChange={(color) => setDraft((current) => ({ ...current, color_mode: color as NovelVisualProfile['color_mode'] }))}
+                            optionList={Object.entries(colorLabels).map(([value, label]) => ({ value, label }))}
+                        />
+                    </Field>
+                    <NovelOutputLanguage value={draft.output_language} onChange={(output_language) => setDraft((current) => ({ ...current, output_language }))} />
+                    <Field label="项目生图后端" labelId="novel-image-backend">
+                        <Select
+                            aria-labelledby="novel-image-backend"
+                            value={draft.image_backend || 'default'}
+                            style={{ width: '100%' }}
+                            onChange={(backend) => setDraft({ ...draft, image_backend: backend === 'codex_imagegen' || backend === 'antigravity' ? backend : '' })}
+                            optionList={[
+                                { value: 'default', label: '沿用模型中心的生图绑定' },
+                                { value: 'codex_imagegen', label: '当前项目使用本地 Codex 生图' },
+                                { value: 'antigravity', label: '当前项目使用 Agy 生图' },
+                            ]}
+                        />
+                    </Field>
+                </div>
+                <Field label="画风预设" labelId="novel-style-preset">
+                    <Select
+                        aria-labelledby="novel-style-preset"
+                        value={draft.style_preset}
+                        style={{ width: '100%' }}
+                        onChange={(preset) => setDraft((current) => ({ ...current, style_preset: preset as NovelVisualProfile['style_preset'] }))}
+                        optionList={Object.entries(presetLabels).map(([value, label]) => ({ value, label }))}
+                    />
+                </Field>
+                <Field label="画风描述"><TextArea maxCount={2000} value={draft.style} rows={3} onChange={(style) => setDraft({ ...draft, style })} /></Field>
+                <Field label="角色造型约束"><TextArea maxCount={2000} value={draft.cast_notes} rows={3} onChange={(cast_notes) => setDraft({ ...draft, cast_notes })} /></Field>
+                <Field label="风格标签（以逗号分隔）"><Input value={tags} onChange={setTags} /></Field>
+            </div>
             <StyleReferences
                 projectId={projectId}
                 selected={draft.style_reference_ids}
@@ -438,14 +607,13 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
                 }}
                 onApplyColor={(color_mode) => setDraft((current) => ({ ...current, color_mode }))}
             />
-            <Field label="画风描述"><TextArea maxCount={2000} value={draft.style} rows={3} onChange={(style) => setDraft({ ...draft, style })} /></Field>
-            <Field label="角色造型约束"><TextArea maxCount={2000} value={draft.cast_notes} rows={3} onChange={(cast_notes) => setDraft({ ...draft, cast_notes })} /></Field>
-            <Field label="风格标签（以逗号分隔）"><Input value={tags} onChange={setTags} /></Field>
-            <Button theme="solid" loading={save.isPending} disabled={!outputLanguage} onClick={() => save.mutate({
-                ...draft,
-                output_language: outputLanguage,
-                tags: tags.split(/[,，\n]/).map((tag) => tag.trim()).filter(Boolean),
-            })}>保存视觉设定</Button>
+            <div className="border-t border-[var(--border)] pt-4">
+                <Button theme="solid" loading={save.isPending} disabled={!outputLanguage} onClick={() => save.mutate({
+                    ...draft,
+                    output_language: outputLanguage,
+                    tags: tags.split(/[,，\n]/).map((tag) => tag.trim()).filter(Boolean),
+                })}>保存视觉设定</Button>
+            </div>
         </section>
     )
 }
@@ -455,7 +623,24 @@ function VisualView({ projectId }: { projectId: string }) {
         queryKey: ['novel-visual', projectId],
         queryFn: () => novelService.visual(projectId),
     })
-    if (visual.isLoading) return <Spin />
+    if (visual.isLoading) {
+        return (
+            <div className="max-w-[960px] space-y-6" aria-busy="true">
+                <div className="mf-skeleton h-5 w-40" />
+                <div className="mf-well space-y-4 p-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                        {[0, 1, 2, 3, 4, 5].map((index) => (
+                            <div key={index} className="space-y-2">
+                                <div className="mf-skeleton h-3.5 w-1/4" />
+                                <div className="mf-skeleton h-8" />
+                            </div>
+                        ))}
+                    </div>
+                    <div className="mf-skeleton h-16" />
+                </div>
+            </div>
+        )
+    }
     if (!visual.data) return <Banner type="danger" description="无法加载视觉设定。" closeIcon={null} />
     return <VisualForm projectId={projectId} profile={visual.data} />
 }
@@ -463,6 +648,8 @@ function VisualView({ projectId }: { projectId: string }) {
 function Workspace({ projectId }: { projectId: string }) {
     const [params, setParams] = useSearchParams()
     const client = useQueryClient()
+    const wide = useWideLayout()
+    const [showUpload, setShowUpload] = useState(false)
     const project = useQuery({ queryKey: ['project', projectId], queryFn: () => projectService.get(projectId) })
     const exists = project.data?.has_novel
     const bulkTaskId = params.get('source-task')
@@ -508,48 +695,111 @@ function Workspace({ projectId }: { projectId: string }) {
     })
     const navigate = useNavigate()
     const requestedTab = params.get('tab')
-    const tab = requestedTab === 'visual' || requestedTab === 'plan' ? requestedTab : 'source'
+    const tab: TabKey = requestedTab === 'visual' || requestedTab === 'plan' ? requestedTab : 'source'
+    const chapters = series.data?.volumes.flatMap((volume) => volume.chapters) ?? []
+    const requestedChapter = params.get('chapter')
+    const chapterId = chapters.find((item) => item.id === requestedChapter)?.id || chapters[0]?.id
+    const jump = (id: string, paragraph?: number) => {
+        const next = new URLSearchParams(params)
+        next.set('chapter', id)
+        next.delete('end')
+        if (paragraph) next.set('paragraph', String(paragraph))
+        else next.delete('paragraph')
+        setParams(next, { replace: true })
+    }
+    const switchTab = (key: TabKey) => {
+        const next = new URLSearchParams(params)
+        next.set('tab', key)
+        next.delete('import')
+        setParams(next, { replace: true })
+    }
+    // Two panes that fill the viewport once there is something to read; below 1024px the page simply scrolls.
+    const readingLayout = tab === 'source' && wide && (project.isLoading || series.isLoading || chapters.length > 0)
+    const importControls = series.data && (
+        <>
+            <Button size="small" theme="light" onClick={() => setShowUpload(true)}>整卷导入</Button>
+            <ImportChapter projectId={projectId} volumes={series.data.volumes}
+                initialVolume={series.data.volumes.find((v) => v.chapters.some((c) => c.id === chapterId)) ?? series.data.volumes.at(-1)}
+                onSaved={async (id) => {
+                    await client.invalidateQueries({ queryKey: ['novel', projectId] })
+                    client.invalidateQueries({ queryKey: ['project', projectId] })
+                    client.invalidateQueries({ queryKey: ['projects'] })
+                    client.invalidateQueries({ queryKey: ['projects-nav'] })
+                    jump(id)
+                }} />
+        </>
+    )
 
     return (
-        <div className="space-y-5">
-            <header className="flex flex-wrap gap-3 items-end justify-between border-b border-[var(--border)] pb-4">
-                <div>
-                    <h1 className="m-0 font-editorial text-2xl font-bold">小说改编</h1>
-                    {project.data && <p className="m-0 mt-1 text-sm text-[var(--text-secondary)]">{project.data.title}</p>}
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                    <Link to={`/projects/${projectId}?view=episodes&source=novel`} className="text-sm text-[var(--accent)]">查看改编漫画目录</Link>
+        <div className="flex-1 min-h-0 flex flex-col">
+            <header
+                className="z-[var(--z-sticky)] flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 border-b px-4 lg:px-6"
+                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border)' }}
+            >
+                <h1 className="m-0 shrink-0 text-[13px] font-semibold">小说改编</h1>
+                {project.data && <p className="mf-title m-0 min-w-0 max-w-[40ch] truncate text-[16px]">{project.data.title}</p>}
+                {series.data && (
+                    <nav aria-label="改编视图" className="-mb-px order-last flex basis-full items-center gap-1 lg:order-none lg:basis-auto lg:shrink-0">
+                        {TAB_ITEMS.map((item) => {
+                            const active = item.key === tab
+                            return (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    aria-current={active ? 'page' : undefined}
+                                    onClick={() => switchTab(item.key)}
+                                    className={`min-h-11 cursor-pointer whitespace-nowrap border-0 border-b-2 bg-transparent px-2.5 py-2.5 text-[13px] transition-colors ${
+                                        active
+                                            ? 'font-semibold border-b-[var(--accent)] text-[var(--text-primary)]'
+                                            : 'font-medium border-b-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                    }`}
+                                >
+                                    {item.label}
+                                </button>
+                            )
+                        })}
+                    </nav>
+                )}
+                <div className="ml-auto flex basis-full flex-wrap items-center justify-end gap-2 py-1 lg:basis-auto lg:shrink-0 lg:py-0">
+                    <Link to={`/projects/${projectId}?view=episodes&source=novel`} className="mf-link text-[13px]">查看改编漫画目录</Link>
+                    {tab === 'source' && chapters.length > 0 && importControls}
                     {project.data && <DeleteProjectButton project={project.data} onDeleted={() => navigate('/projects', { replace: true })} />}
                 </div>
             </header>
-            {(project.isLoading || series.isLoading) && <Spin />}
-            {(project.isError || series.isError) && <Banner type="danger" description="无法加载小说资料库。" closeIcon={null} />}
-            {project.isSuccess && !exists && (
-                <div className={panelClass}>
-                    <Empty title="建立小说资料库" description="导入小说原文后，即可逐章理解并规划漫画分话。" />
-                    <div className="mt-3 flex justify-center">
-                        <Button theme="solid" loading={create.isPending} onClick={() => create.mutate()}>建立小说资料库</Button>
-                    </div>
+            {readingLayout ? (
+                series.data ? (
+                    <SourceView projectId={projectId} series={series.data} bulkRun={bulk.data} chapterId={chapterId} onJump={jump} wide
+                        importControls={importControls} />
+                ) : <ReadingLayoutSkeleton />
+            ) : (
+                <div className="flex-1 min-h-0 space-y-4 overflow-y-auto px-4 py-4 lg:space-y-6 lg:px-6 lg:py-6">
+                    {(project.isLoading || series.isLoading) && <BlockSkeleton />}
+                    {(project.isError || series.isError) && <Banner type="danger" description="无法加载小说资料库。" closeIcon={null} />}
+                    {project.isSuccess && !exists && (
+                        <div className="mf-empty">
+                            <p className="mf-empty-title m-0 text-[16px]">建立小说资料库</p>
+                            <p className="m-0 text-[14px]">导入小说原文后，即可逐章理解并规划漫画分话。</p>
+                            <Button theme="solid" loading={create.isPending} onClick={() => create.mutate()}>建立小说资料库</Button>
+                        </div>
+                    )}
+                    {series.data && (tab === 'source' ? (
+                        <SourceView projectId={projectId} series={series.data} bulkRun={bulk.data} chapterId={chapterId} onJump={jump} wide={false}
+                            importControls={importControls} />
+                    ) : tab === 'visual' ? (
+                        <VisualView projectId={projectId} />
+                    ) : (
+                        <NovelPlanning projectId={projectId} series={series.data} openEditor={(episodeId) => navigate(`/projects/${projectId}/episodes/${episodeId}/generate`)} />
+                    ))}
                 </div>
             )}
-            {series.data && (
-                <Tabs
-                    activeKey={tab}
-                    onChange={(key) => {
-                        const next = new URLSearchParams(params)
-                        next.set('tab', key)
-                        next.delete('import')
-                        setParams(next, { replace: true })
-                    }}
-                    keepDOM={false}
-                >
-                    <TabPane tab="原著与证据" itemKey="source"><SourceView projectId={projectId} series={series.data} bulkRun={bulk.data} /></TabPane>
-                    <TabPane tab="视觉设定" itemKey="visual"><VisualView projectId={projectId} /></TabPane>
-                    <TabPane tab="分话与资产预设计" itemKey="plan">
-                        <NovelPlanning projectId={projectId} series={series.data} openEditor={(episodeId) => navigate(`/projects/${projectId}/episodes/${episodeId}/generate`)} />
-                    </TabPane>
-                </Tabs>
-            )}
+            <UploadVolume projectId={projectId} visible={showUpload || params.get('import') === 'volume'} onClose={() => {
+                setShowUpload(false)
+                if (params.get('import') === 'volume') {
+                    const next = new URLSearchParams(params)
+                    next.delete('import')
+                    setParams(next, { replace: true })
+                }
+            }} />
         </div>
     )
 }

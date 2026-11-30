@@ -12,7 +12,7 @@ export default function NovelOutputLanguage({ value, disabled = false, onChange 
     const [custom, setCustom] = useState(() => !novelLanguages.some((option) => option.value === value))
     return (
         <div className="space-y-2 min-w-0">
-            <span id={labelId} className="block text-sm font-medium">生成与排字语言</span>
+            <span id={labelId} className="block mf-label mb-2">生成与排字语言</span>
             <Select
                 aria-labelledby={labelId}
                 value={custom ? 'custom' : value}
@@ -26,8 +26,8 @@ export default function NovelOutputLanguage({ value, disabled = false, onChange 
                 }}
             />
             {custom && (
-                <label className="block text-xs space-y-1">
-                    <span className="block">语言代码</span>
+                <label className="block text-[12px] space-y-1">
+                    <span className="block mf-label">语言代码</span>
                     <Input value={value} maxLength={35} placeholder="例如 pt-BR" disabled={disabled}
                         validateStatus={value && !normalizeNovelLanguage(value) ? 'error' : 'default'} onChange={onChange} />
                     {value && !normalizeNovelLanguage(value) && <span className="block text-[var(--semi-color-danger)]">请输入有效的语言代码</span>}

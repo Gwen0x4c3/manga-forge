@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useAppStore } from '@/stores/app'
 import { IconInspectorToggle } from './StudioIcons'
 
@@ -11,6 +11,15 @@ interface Props {
 
 export default function ResizableInspector({ title, subtitle, headerExtra, children }: Props) {
     const { inspectorOpen, inspectorWidth, toggleInspector, setInspectorWidth } = useAppStore()
+    // Below 60rem the canvas needs the full width: the pane starts closed until the user opens it.
+    const [narrowClosed, setNarrowClosed] = useState(
+        () => typeof window !== 'undefined' && window.matchMedia('(max-width: 60rem)').matches,
+    )
+    const isOpen = inspectorOpen && !narrowClosed
+    const onToggle = () => {
+        if (narrowClosed) setNarrowClosed(false)
+        else toggleInspector()
+    }
     const dragRef = useRef<{ startX: number; startW: number } | null>(null)
 
     const onResizeDown = (e: React.PointerEvent) => {
@@ -29,38 +38,38 @@ export default function ResizableInspector({ title, subtitle, headerExtra, child
         dragRef.current = null
     }
 
-    if (!inspectorOpen) {
+    if (!isOpen) {
         return (
+            <>
             <div
-                className="w-10 shrink-0 border-l flex flex-col items-center py-2.5 gap-2"
-                style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
+                className="w-10 shrink-0 border-l flex flex-col items-center py-2.5 gap-2 bg-[var(--bg-panel)] border-[var(--border)] max-[60rem]:w-full max-[60rem]:flex-row max-[60rem]:justify-center max-[60rem]:border-l-0 max-[60rem]:border-t max-[60rem]:py-1.5"
             >
                 <button
                     type="button"
                     title={`展开 ${title}`}
-                    onClick={toggleInspector}
-                    className="w-7 h-7 rounded flex items-center justify-center border-0 bg-transparent cursor-pointer transition-colors"
-                    style={{ color: 'var(--text-secondary)' }}
+                    onClick={onToggle}
+                    className="w-7 h-7 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)]"
                 >
                     <IconInspectorToggle size={15} />
                 </button>
                 <span
-                    className="text-[11px] font-medium tracking-wider select-none"
-                    style={{ color: 'var(--text-muted)', writingMode: 'vertical-rl' }}
+                    className="text-[12px] font-medium select-none [writing-mode:vertical-rl] max-[60rem]:[writing-mode:horizontal-tb]"
+                    style={{ color: 'var(--text-muted)' }}
                 >
                     {title}
                 </span>
             </div>
+            {/* The pane stays mounted while closed, so nothing in it loses state */}
+            <div hidden>{children}</div>
+            </>
         )
     }
 
     return (
         <aside
-            className="shrink-0 border-l flex flex-col relative h-full min-h-0"
+            className="shrink-0 border-l flex flex-col relative h-full min-h-0 bg-[var(--bg-panel)] border-[var(--border)] max-[60rem]:w-full! max-[60rem]:shrink max-[60rem]:h-auto max-[60rem]:min-h-0 max-[60rem]:border-l-0 max-[60rem]:border-t max-[60rem]:max-h-[45%]"
             style={{
                 width: inspectorWidth,
-                backgroundColor: 'var(--bg-panel)',
-                borderColor: 'var(--border)',
             }}
         >
             {/* Left Drag Resize Handle */}
@@ -69,22 +78,21 @@ export default function ResizableInspector({ title, subtitle, headerExtra, child
                 onPointerMove={onResizeMove}
                 onPointerUp={onResizeUp}
                 title="拖拽调整属性栏宽度"
-                className="absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-20 group"
+                className="absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-20 group max-[60rem]:hidden"
             >
-                <div className="w-[2px] h-full mx-auto bg-transparent group-hover:bg-[#E64B35] transition-colors" />
+                <div className="w-[2px] h-full mx-auto bg-transparent group-hover:bg-[var(--accent)] transition-colors" />
             </div>
 
             {/* Inspector Header */}
             <div
-                className="h-10 px-3.5 border-b flex items-center justify-between gap-2 shrink-0"
-                style={{ borderColor: 'var(--border)' }}
+                className="h-10 px-3.5 border-b flex items-center justify-between gap-2 shrink-0 border-[var(--border)]"
             >
                 <div className="min-w-0 flex items-center gap-2">
-                    <span className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                    <span className="text-[13px] font-semibold truncate text-[var(--text-primary)]">
                         {title}
                     </span>
                     {subtitle && (
-                        <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                        <span className="text-[12px] truncate" style={{ color: 'var(--text-muted)' }}>
                             {subtitle}
                         </span>
                     )}
@@ -94,9 +102,8 @@ export default function ResizableInspector({ title, subtitle, headerExtra, child
                     <button
                         type="button"
                         title="折叠右侧面板"
-                        onClick={toggleInspector}
-                        className="w-6 h-6 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
-                        style={{ color: 'var(--text-secondary)' }}
+                        onClick={onToggle}
+                        className="w-7 h-7 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)]"
                     >
                         <IconInspectorToggle size={14} />
                     </button>

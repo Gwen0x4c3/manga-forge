@@ -1,9 +1,9 @@
 import type { NovelVisualProfile } from '@/services/novel'
 
 export const presetLabels: Record<NovelVisualProfile['style_preset'], string> = {
-    manga_ink: '日漫内页 · 人物墨线',
-    anime_cel: '日系动画 · 赛璐璐',
-    anime_key_visual: '日系动画 · 主视觉',
+    manga_ink: '日漫内页（人物墨线）',
+    anime_cel: '日系动画（赛璐璐）',
+    anime_key_visual: '日系动画（主视觉）',
     custom: '自定义',
 }
 

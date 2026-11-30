@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { Button, Empty, Input, Select, Toast } from '@douyinfe/semi-ui'
+import { Button, Input, Select, Toast } from '@douyinfe/semi-ui'
 import { assetService, storageFileUrl } from '@/services/project'
 import type { StoryGraphCharacterNode, StoryGraphEdge } from '@/services/project'
 import ResizableInspector from '@/components/ResizableInspector'
-import { IconZoomIn, IconZoomOut, IconFit } from '@/components/StudioIcons'
+import { IconArrowRight, IconZoomIn, IconZoomOut, IconFit } from '@/components/StudioIcons'
 
 interface Props {
     nodes: StoryGraphCharacterNode[]
@@ -12,11 +13,15 @@ interface Props {
     novelCharacters?: boolean
     sources?: Map<string, NovelCharacterSource[]>
     onStatusUpdated?: () => void
+    /** The toolbar slot on the right of the view header; the filters are portalled into it. */
+    toolbarSlot?: HTMLElement | null
 }
 
 export interface NovelCharacterSource {
     chapterId: string
-    label: string
+    volumeTitle: string
+    chapterTitle: string
+    paragraphNumber: number
     href: string
 }
 
@@ -40,7 +45,24 @@ const CANVAS_H = 660
 const CX = CANVAS_W / 2
 const CY = CANVAS_H / 2
 
-export default function CharacterGraph({ nodes, edges, novelCharacters, sources, onStatusUpdated }: Props) {
+function SectionHead({ children }: { children: string }) {
+    return (
+        <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+            {children}
+        </div>
+    )
+}
+
+/** A block of the inspector separated by hairlines. */
+function Section({ children, last = false }: { children: React.ReactNode; last?: boolean }) {
+    return (
+        <div className={`space-y-2 py-3 ${last ? '' : 'border-b'}`} style={{ borderColor: 'var(--border-subtle)' }}>
+            {children}
+        </div>
+    )
+}
+
+export default function CharacterGraph({ nodes, edges, novelCharacters, sources, onStatusUpdated, toolbarSlot }: Props) {
     const [search, setSearch] = useState('')
     const [roleFilter, setRoleFilter] = useState<string>('all')
     const [vitalFilter, setVitalFilter] = useState<string>('all')
@@ -273,75 +295,92 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
 
     if (nodes.length === 0) {
         return (
-            <div className="flex-1 flex items-center justify-center p-12">
-                <Empty description={novelCharacters ? '暂无人物资料，可在小说工作台理解原著章节。' : '暂未提取角色节点，请先对章节执行多模态剧情理解。'} />
+            <div className="flex-1 min-h-[50vh] flex items-center justify-center p-6">
+                <div className="mf-empty">
+                    <div className="mf-empty-title text-[14px]">还没有人物节点</div>
+                    <div className="text-[13px]">
+                        {novelCharacters ? '暂无人物资料，可在小说工作台理解原著章节。' : '暂未提取角色节点，请先对章节执行多模态剧情理解。'}
+                    </div>
+                </div>
             </div>
         )
     }
 
+    const controls = (
+        <>
+            <Input
+                size="small"
+                value={search}
+                onChange={setSearch}
+                placeholder="检索角色或别名…"
+                style={{ width: 156 }}
+            />
+            <Select
+                size="small"
+                value={roleFilter}
+                onChange={(v) => setRoleFilter(String(v))}
+                style={{ width: 118 }}
+            >
+                <Select.Option value="all">定位: 全部</Select.Option>
+                <Select.Option value="protagonist">定位: 主角</Select.Option>
+                <Select.Option value="main">定位: 主要</Select.Option>
+                <Select.Option value="support">定位: 配角</Select.Option>
+                <Select.Option value="antagonist">定位: 反派</Select.Option>
+            </Select>
+            <Select
+                size="small"
+                value={vitalFilter}
+                onChange={(v) => setVitalFilter(String(v))}
+                style={{ width: 114 }}
+            >
+                <Select.Option value="all">状态: 全部</Select.Option>
+                <Select.Option value="alive">状态: 存活</Select.Option>
+                <Select.Option value="deceased">状态: 已故</Select.Option>
+                <Select.Option value="injured">状态: 重伤</Select.Option>
+                <Select.Option value="missing">状态: 失踪</Select.Option>
+                <Select.Option value="sealed">状态: 封印</Select.Option>
+            </Select>
+            <button
+                type="button"
+                aria-pressed={focusMode}
+                onClick={() => setFocusMode((v) => !v)}
+                className="h-8 shrink-0 whitespace-nowrap px-2.5 rounded-md border text-[13px] cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                    backgroundColor: focusMode ? 'var(--accent-subtle)' : 'transparent',
+                    borderColor: focusMode ? 'var(--accent)' : 'var(--border-field)',
+                    color: focusMode ? 'var(--accent)' : 'var(--text-primary)',
+                }}
+            >
+                聚焦关联
+            </button>
+            <span className="flex items-center gap-2 px-1.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="mf-num">{filteredNodes.length}</span><span>人物</span>
+                {novelCharacters && visibleEdges.length > 0 && (
+                    <>
+                        <span className="mf-num">{visibleEdges.length}</span><span>条漫画共现</span>
+                    </>
+                )}
+                {!novelCharacters && (
+                    <>
+                        <span className="mf-num">{visibleEdges.length}</span><span>连线</span>
+                    </>
+                )}
+            </span>
+        </>
+    )
+
     return (
-        <div className="flex-1 min-h-0 flex overflow-hidden">
-            {/* IMMERSIVE GRAPH WORKSPACE */}
-            <div className="flex-1 min-w-0 min-h-0 relative mf-canvas-grid overflow-hidden">
-                {/* Floating Top-Left Filter & Search Bar */}
-                <div
-                    className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 p-1.5 rounded-md border"
-                    style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
-                >
-                    <Input
-                        size="small"
-                        value={search}
-                        onChange={setSearch}
-                        placeholder="检索角色或别名..."
-                        style={{ width: 156 }}
-                    />
-                    <Select
-                        size="small"
-                        value={roleFilter}
-                        onChange={(v) => setRoleFilter(String(v))}
-                        style={{ width: 118 }}
-                    >
-                        <Select.Option value="all">定位: 全部</Select.Option>
-                        <Select.Option value="protagonist">定位: 主角</Select.Option>
-                        <Select.Option value="main">定位: 主要</Select.Option>
-                        <Select.Option value="support">定位: 配角</Select.Option>
-                        <Select.Option value="antagonist">定位: 反派</Select.Option>
-                    </Select>
-                    <Select
-                        size="small"
-                        value={vitalFilter}
-                        onChange={(v) => setVitalFilter(String(v))}
-                        style={{ width: 114 }}
-                    >
-                        <Select.Option value="all">状态: 全部</Select.Option>
-                        <Select.Option value="alive">状态: 存活</Select.Option>
-                        <Select.Option value="deceased">状态: 已故</Select.Option>
-                        <Select.Option value="injured">状态: 重伤</Select.Option>
-                        <Select.Option value="missing">状态: 失踪</Select.Option>
-                        <Select.Option value="sealed">状态: 封印</Select.Option>
-                    </Select>
-                    <button
-                        type="button"
-                        onClick={() => setFocusMode((v) => !v)}
-                        className="h-6 px-2 rounded border text-[11px] cursor-pointer transition-colors"
-                        style={{
-                            backgroundColor: focusMode ? 'var(--accent-subtle)' : 'transparent',
-                            borderColor: focusMode ? 'var(--accent)' : 'var(--border)',
-                            color: focusMode ? 'var(--accent)' : 'var(--text-secondary)',
-                        }}
-                    >
-                        聚焦关联
-                    </button>
-                    <span className="text-[11px] font-mono px-1.5" style={{ color: 'var(--text-muted)' }}>
-                        {novelCharacters
-                            ? `${filteredNodes.length} 人物${visibleEdges.length ? ` · ${visibleEdges.length} 条漫画共现` : ''}`
-                            : `${filteredNodes.length} 节点 · ${visibleEdges.length} 连线`}
-                    </span>
-                </div>
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+            {/* GRAPH CANVAS */}
+            {toolbarSlot && createPortal(controls, toolbarSlot)}
+            <div className="flex-1 min-w-0 min-h-[50vh] lg:min-h-0 relative mf-canvas-grid overflow-hidden">
+                {!toolbarSlot && <div className="mf-toolbar overflow-x-auto">{controls}</div>}
 
                 {/* Interactive Pan/Zoom/Drag SVG Canvas */}
                 <svg
                     ref={svgRef}
+                    role="img"
+                    aria-label={`人物关系图谱，${filteredNodes.length} 个人物`}
                     onWheel={handleWheel}
                     onPointerDown={handleBgPointerDown}
                     onPointerMove={handleBgPointerMove}
@@ -350,15 +389,6 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                     className="w-full h-full block cursor-grab active:cursor-grabbing select-none"
                 >
                     <defs>
-                        {/* Authentic Monochrome Manga Ink Portrait Filter */}
-                        <filter id="manga-bw">
-                            <feColorMatrix type="saturate" values="0" />
-                            <feComponentTransfer>
-                                <feFuncR type="linear" slope="1.08" intercept="-0.03" />
-                                <feFuncG type="linear" slope="1.08" intercept="-0.03" />
-                                <feFuncB type="linear" slope="1.08" intercept="-0.03" />
-                            </feComponentTransfer>
-                        </filter>
                         {filteredNodes.map((node) => {
                             const p = getPos(node.id)
                             if (!p) return null
@@ -371,10 +401,6 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                     </defs>
 
                     <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`} style={{ transformOrigin: `${CX}px ${CY}px` }}>
-                        {/* Subtle Technical Reference Rings */}
-                        <ellipse cx={CX} cy={CY} rx={175} ry={135} fill="none" stroke="var(--border)" strokeOpacity={0.35} strokeDasharray="3 6" />
-                        <ellipse cx={CX} cy={CY} rx={325} ry={225} fill="none" stroke="var(--border)" strokeOpacity={0.25} strokeDasharray="3 8" />
-
                         {/* Co-occurrence Edges */}
                         {visibleEdges.map((edge) => {
                             const a = getPos(edge.source)
@@ -406,30 +432,30 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                         y1={a.y}
                                         x2={b.x}
                                         y2={b.y}
-                                        stroke={isSelected || isLinked ? '#E64B35' : '#71717A'}
+                                        stroke={isSelected || isLinked ? 'var(--accent)' : 'var(--text-muted)'}
                                         strokeWidth={isSelected ? strokeWidth + 1 : strokeWidth}
                                         strokeOpacity={dimmed ? 0.08 : isSelected || isLinked ? 0.85 : 0.36}
                                     />
                                     {(isLinked || edge.weight >= Math.max(3, Math.ceil(maxWeight * 0.6))) && (
                                         <g opacity={dimmed ? 0.1 : 1}>
                                             <rect
-                                                x={mx - 11}
-                                                y={my - 8}
-                                                width={22}
-                                                height={16}
-                                                rx={3}
+                                                x={mx - 14}
+                                                y={my - 9}
+                                                width={28}
+                                                height={18}
+                                                rx={4}
                                                 fill="var(--bg-panel)"
-                                                stroke={isSelected || isLinked ? '#E64B35' : 'var(--border)'}
+                                                stroke={isSelected || isLinked ? 'var(--accent)' : 'var(--border)'}
                                                 strokeWidth={1}
                                             />
                                             <text
                                                 x={mx}
-                                                y={my + 3.5}
+                                                y={my + 4}
                                                 textAnchor="middle"
-                                                fontSize={9.5}
-                                                fontFamily="ui-monospace, monospace"
-                                                fontWeight={600}
-                                                fill={isSelected || isLinked ? '#E64B35' : 'var(--text-secondary)'}
+                                                fontSize={12}
+                                                fontFamily="var(--font-body)"
+                                                fontWeight={500}
+                                                fill={isSelected || isLinked ? 'var(--accent)' : 'var(--text-secondary)'}
                                             >
                                                 {edge.weight}
                                             </text>
@@ -439,7 +465,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                             )
                         })}
 
-                        {/* Monochrome Manga Portrait Nodes */}
+                        {/* Portrait Nodes */}
                         {filteredNodes.map((node) => {
                             const p = getPos(node.id)
                             if (!p) return null
@@ -447,7 +473,9 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                             const isDeceased = node.vital_status === 'deceased'
                             const dimmed = connectedSet !== null && !connectedSet.has(node.id)
                             const labelText = node.name.length > 7 ? `${node.name.slice(0, 6)}…` : node.name
-                            const pillW = Math.min(126, Math.max(58, labelText.length * 13 + 22))
+                            const pillW = Math.min(140, Math.max(64, labelText.length * 13 + 22))
+                            const badgeW = isDeceased ? 34 : 24
+                            const badgeX = p.x + p.r * 0.45
 
                             return (
                                 <g
@@ -458,16 +486,14 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                     onMouseLeave={() => setHoveredId(null)}
                                     onPointerDown={(e) => handleNodePointerDown(e, node.id)}
                                 >
-                                    {/* Selected Vermilion Editorial Frame Ring */}
                                     {isSelected && (
                                         <circle
                                             cx={p.x}
                                             cy={p.y}
                                             r={p.r + 5}
                                             fill="none"
-                                            stroke="#E64B35"
-                                            strokeWidth={1.5}
-                                            strokeDasharray="4 3"
+                                            stroke="var(--accent)"
+                                            strokeWidth={2}
                                         />
                                     )}
 
@@ -475,9 +501,9 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                         cx={p.x}
                                         cy={p.y}
                                         r={p.r}
-                                        fill="var(--paper)"
-                                        stroke={isSelected ? '#E64B35' : isDeceased ? '#71717A' : '#52525B'}
-                                        strokeWidth={isSelected ? 2.2 : 1.5}
+                                        fill="var(--bg-panel)"
+                                        stroke={isSelected ? 'var(--accent)' : 'var(--border)'}
+                                        strokeWidth={isSelected ? 2 : 1}
                                         strokeDasharray={isDeceased ? '3 3' : undefined}
                                     />
 
@@ -490,8 +516,6 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                             height={(p.r - 2.5) * 2}
                                             preserveAspectRatio="xMidYMid slice"
                                             clipPath={`url(#ink-clip-${node.id})`}
-                                            filter="url(#manga-bw)"
-                                            opacity={isDeceased ? 0.5 : 0.96}
                                         />
                                     ) : (
                                         <text
@@ -499,65 +523,53 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                             y={p.y + 4.5}
                                             textAnchor="middle"
                                             fontSize={12}
-                                            fontWeight={700}
-                                            fill="#18181B"
+                                            fontWeight={600}
+                                            fill="var(--text-primary)"
                                         >
                                             {node.name.slice(0, 2)}
                                         </text>
                                     )}
 
-                                    {/* Subtle diagonal editorial redline strike on deceased portrait */}
-                                    {isDeceased && (
-                                        <line
-                                            x1={p.x - p.r * 0.55}
-                                            y1={p.y + p.r * 0.55}
-                                            x2={p.x + p.r * 0.55}
-                                            y2={p.y - p.r * 0.55}
-                                            stroke="#E64B35"
-                                            strokeWidth={1.6}
-                                            strokeOpacity={0.85}
-                                        />
-                                    )}
-
-                                    {/* Crisp Square-Rounded Index Tag (Ep count or 已故) */}
+                                    {/* Episode count, or the vital state when deceased */}
                                     <rect
-                                        x={p.x + p.r * 0.45}
-                                        y={p.y - p.r - 2}
-                                        width={isDeceased ? 28 : 20}
-                                        height={15}
+                                        x={badgeX}
+                                        y={p.y - p.r - 12}
+                                        width={badgeW}
+                                        height={16}
                                         rx={3}
-                                        fill={isDeceased ? '#E64B35' : 'var(--bg-panel)'}
-                                        stroke={isDeceased ? '#E64B35' : 'var(--border)'}
+                                        fill={isDeceased ? 'var(--status-danger-soft)' : 'var(--bg-panel)'}
+                                        stroke={isDeceased ? 'var(--status-danger)' : 'var(--border)'}
                                         strokeWidth={1}
                                     />
                                     <text
-                                        x={p.x + p.r * 0.45 + (isDeceased ? 14 : 10)}
-                                        y={p.y - p.r + 8.5}
+                                        x={badgeX + badgeW / 2}
+                                        y={p.y - p.r}
                                         textAnchor="middle"
-                                        fontSize={8.5}
-                                        fontFamily="ui-monospace, monospace"
-                                        fontWeight={700}
-                                        fill={isDeceased ? '#FFFFFF' : 'var(--text-primary)'}
+                                        fontSize={12}
+                                        fontFamily="var(--font-body)"
+                                        fontWeight={500}
+                                        fill={isDeceased ? 'var(--status-danger)' : 'var(--text-secondary)'}
                                     >
-                                        {isDeceased ? '已故' : novelCharacters ? (sources ? sources.get(node.id)?.length || 0 : '—') : node.appearances}
+                                        {isDeceased ? '已故' : novelCharacters ? (sources ? sources.get(node.id)?.length || 0 : '…') : node.appearances}
                                     </text>
 
-                                    {/* Clean Editorial Nameplate (4px radius) */}
+                                    {/* Nameplate */}
                                     <rect
                                         x={p.x - pillW / 2}
                                         y={p.y + p.r + 6}
                                         width={pillW}
-                                        height={20}
+                                        height={22}
                                         rx={4}
                                         fill="var(--bg-panel)"
-                                        stroke={isSelected ? '#E64B35' : 'var(--border)'}
+                                        stroke={isSelected ? 'var(--accent)' : 'var(--border)'}
                                         strokeWidth={1}
                                     />
                                     <text
                                         x={p.x}
-                                        y={p.y + p.r + 19.5}
+                                        y={p.y + p.r + 21.5}
                                         textAnchor="middle"
-                                        fontSize={11}
+                                        fontSize={12}
+                                        fontFamily="var(--font-body)"
                                         fontWeight={600}
                                         fill={isDeceased ? 'var(--text-muted)' : 'var(--text-primary)'}
                                     >
@@ -569,28 +581,27 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                     </g>
                 </svg>
 
-                {/* Floating Bottom-Left Zoom Controls */}
-                <div
-                    className="absolute bottom-3.5 left-3.5 z-20 flex items-center gap-1 p-1 rounded-md border"
-                    style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
-                >
+                {/* Zoom Controls */}
+                <div className="absolute bottom-3.5 left-3.5 z-20 flex items-center gap-1 p-1 rounded-md border bg-[var(--bg-panel)] border-[var(--border)]">
                     <button
                         type="button"
                         title="缩小"
+                        aria-label="缩小"
                         onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.15).toFixed(2))))}
-                        className="w-7 h-7 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
+                        className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                         style={{ color: 'var(--text-secondary)' }}
                     >
                         <IconZoomOut size={14} />
                     </button>
-                    <span className="w-10 text-center text-[11px] font-mono" style={{ color: 'var(--text-primary)' }}>
+                    <span className="w-10 text-center text-[12px] mf-num" style={{ color: 'var(--text-primary)' }}>
                         {Math.round(zoom * 100)}%
                     </span>
                     <button
                         type="button"
                         title="放大"
+                        aria-label="放大"
                         onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.15).toFixed(2))))}
-                        className="w-7 h-7 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
+                        className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                         style={{ color: 'var(--text-secondary)' }}
                     >
                         <IconZoomIn size={14} />
@@ -598,12 +609,13 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                     <button
                         type="button"
                         title="重置视图与节点位置"
+                        aria-label="重置视图与节点位置"
                         onClick={() => {
                             setZoom(1)
                             setPan({ x: 0, y: 0 })
                             setNodeOffsets({})
                         }}
-                        className="w-7 h-7 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer"
+                        className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                         style={{ color: 'var(--text-secondary)' }}
                     >
                         <IconFit size={14} />
@@ -611,89 +623,60 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                 </div>
             </div>
 
-            {/* RIGHT COLLAPSIBLE RESIZABLE CHARACTER INSPECTOR */}
-            <ResizableInspector
-                title={selectedNode ? '角色档案' : selectedEdge ? '共现关系' : '图谱检查器'}
-                subtitle={selectedNode ? ROLE_LABELS[selectedNode.role] || selectedNode.role : undefined}
-            >
-                {selectedNode ? (
-                    <div className="space-y-4">
-                        {/* Editorial Portrait & Header */}
-                        <div className="flex items-start gap-3 pb-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                            <div
-                                className="w-16 h-16 rounded border overflow-hidden shrink-0"
-                                style={{ backgroundColor: 'var(--paper)', borderColor: 'var(--border)' }}
-                            >
-                                {selectedNode.avatar_path ? (
-                                    <img
-                                        src={storageFileUrl(selectedNode.avatar_path)}
-                                        alt={selectedNode.name}
-                                        className="w-full h-full object-cover grayscale contrast-110"
-                                        style={{ opacity: selectedNode.vital_status === 'deceased' ? 0.55 : 1 }}
-                                    />
-                                ) : (
-                                    <div className="w-full h-full flex items-center justify-center font-editorial font-bold text-base text-[#18181B]">
-                                        {selectedNode.name.slice(0, 2)}
-                                    </div>
-                                )}
-                            </div>
-                            <div className="min-w-0 flex-1 space-y-1">
-                                <h3 className="font-editorial text-base font-bold m-0" style={{ color: 'var(--text-primary)' }}>
-                                    {selectedNode.name}
-                                </h3>
-                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono" style={{ color: 'var(--text-secondary)' }}>
-                                    <span>{ROLE_LABELS[selectedNode.role] || selectedNode.role}</span>
-                                    <span style={{ color: 'var(--border)' }}>·</span>
-                                    <span>{novelCharacters ? (sources ? `原著证据见于 ${selectedSources.length} 章` : '原著章节证据') : `登场 ${selectedNode.appearances} 话`}</span>
-                                </div>
-                                {selectedNode.aliases.length > 0 && <p className="m-0 text-xs break-words">
-                                    别名 · {selectedNode.aliases.join(' / ')}
-                                </p>}
-                                {aliasEditor?.id === selectedNode.id ? <div className="space-y-1">
-                                    <Input aria-label="角色别名" placeholder="多个别名用逗号隔开" value={aliasEditor.text}
-                                        onChange={text => setAliasEditor({ id: selectedNode.id, text })} />
-                                    <Button size="small" loading={savingAliases} onClick={() => void saveAliases()}>保存</Button>
-                                    <Button size="small" disabled={savingAliases} onClick={() => setAliasEditor(null)}>取消</Button>
-                                </div> : <Button size="small" theme="borderless"
-                                    onClick={() => setAliasEditor({ id: selectedNode.id, text: selectedNode.aliases.join('，') })}>
-                                    编辑别名
-                                </Button>}
-                            </div>
-                        </div>
-
-                        {/* Vital Status & Author Override */}
-                        <div className="space-y-2 pb-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                            <div className="flex items-center justify-between text-[11px]">
-                                <span className="uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
-                                    生命状态
-                                </span>
-                                <span
-                                    className="font-mono font-semibold px-1.5 py-0.5 rounded-[3px] border"
-                                    style={{
-                                        borderColor:
-                                            selectedNode.vital_status === 'deceased' ? 'var(--accent)' : 'var(--border)',
-                                        color:
-                                            selectedNode.vital_status === 'deceased'
-                                                ? 'var(--accent)'
-                                                : 'var(--text-primary)',
-                                        backgroundColor:
-                                            selectedNode.vital_status === 'deceased'
-                                                ? 'var(--accent-subtle)'
-                                                : 'var(--bg-app)',
-                                    }}
+            {/* INSPECTOR */}
+            <div className="flex-1 lg:contents min-h-0 flex flex-col max-lg:[&>aside]:w-full!">
+                <ResizableInspector
+                    title={selectedNode ? '角色档案' : selectedEdge ? '共现关系' : '图谱检查器'}
+                    subtitle={selectedNode ? ROLE_LABELS[selectedNode.role] || selectedNode.role : undefined}
+                >
+                    {selectedNode ? (
+                        <div className="space-y-1">
+                            {/* Head: portrait, name, state, aliases */}
+                            <div className="flex items-start gap-4">
+                                <div
+                                    className="w-24 h-24 rounded-lg overflow-hidden shrink-0 border"
+                                    style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
                                 >
-                                    {VITAL_LABELS[selectedNode.vital_status || 'alive'] || selectedNode.vital_status}
-                                    {selectedNode.vital_status_episode ? ` · Ep.${selectedNode.vital_status_episode}` : ''}
-                                </span>
-                            </div>
-                            {selectedNode.vital_status_note && (
-                                <div className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                                    {selectedNode.vital_status_note}
+                                    {selectedNode.avatar_path ? (
+                                        <img
+                                            src={storageFileUrl(selectedNode.avatar_path)}
+                                            alt={selectedNode.name}
+                                            className="w-full h-full object-cover"
+                                        />
+                                    ) : (
+                                        <div
+                                            className="w-full h-full flex items-center justify-center font-editorial text-[16px] font-semibold"
+                                            style={{ color: 'var(--text-secondary)' }}
+                                        >
+                                            {selectedNode.name.slice(0, 2)}
+                                        </div>
+                                    )}
                                 </div>
-                            )}
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                    <h3 className="mf-title text-[18px] m-0">{selectedNode.name}</h3>
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                                        <span>{ROLE_LABELS[selectedNode.role] || selectedNode.role}</span>
+                                        <span className="mf-num">
+                                            {novelCharacters
+                                                ? (sources ? `原著证据见于 ${selectedSources.length} 章` : '原著章节证据')
+                                                : `登场 ${selectedNode.appearances} 话`}
+                                        </span>
+                                        {selectedNode.vital_status_episode && (
+                                            <span className="mf-num">{`第 ${selectedNode.vital_status_episode} 话`}</span>
+                                        )}
+                                    </div>
+                                    {selectedNode.aliases.length > 0 && (
+                                        <p className="m-0 text-[13px] break-words" style={{ color: 'var(--text-secondary)' }}>
+                                            {`别名：${selectedNode.aliases.join(' / ')}`}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+
                             <Select
                                 size="small"
                                 loading={savingStatus}
+                                aria-label="生命状态"
                                 style={{ width: '100%' }}
                                 value={selectedNode.vital_status_override || 'auto'}
                                 onChange={(val) => handleOverrideStatus(selectedNode, String(val || 'auto'))}
@@ -705,171 +688,210 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                 <Select.Option value="sealed">手动锁定：封印</Select.Option>
                                 <Select.Option value="deceased">手动锁定：已故（续画禁活）</Select.Option>
                             </Select>
-                        </div>
 
-                        {/* Bio & Speech Style */}
-                        {selectedNode.description && (
-                            <div className="space-y-1 pb-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                    人物设定
-                                </div>
-                                <p className="text-xs leading-relaxed m-0" style={{ color: 'var(--text-secondary)' }}>
-                                    {selectedNode.description}
-                                </p>
-                                {selectedNode.speech_style && (
-                                    <div
-                                        className="mt-2 pt-2 border-t text-xs"
-                                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                            {/* Vital state and alias editing */}
+                            <Section>
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                                    <span style={{ color: 'var(--text-muted)' }}>生命状态</span>
+                                    <span
+                                        className="px-1.5 py-0.5 rounded-[4px] font-medium"
+                                        style={{
+                                            color: selectedNode.vital_status === 'deceased' ? 'var(--status-danger)' : 'var(--text-primary)',
+                                            backgroundColor: selectedNode.vital_status === 'deceased' ? 'var(--status-danger-soft)' : 'var(--bg-elevated)',
+                                        }}
                                     >
-                                        <span style={{ color: 'var(--text-muted)' }}>语态口癖：</span>
-                                        {selectedNode.speech_style}
+                                        {VITAL_LABELS[selectedNode.vital_status || 'alive'] || selectedNode.vital_status}
+                                    </span>
+                                </div>
+                                {selectedNode.vital_status_note && (
+                                    <div className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                                        {selectedNode.vital_status_note}
                                     </div>
                                 )}
-                            </div>
-                        )}
-
-                        {novelCharacters && selectedSources.length > 0 && (
-                            <details className="pb-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                <summary className="cursor-pointer text-xs font-semibold">原著章节出处</summary>
-                                <ul className="m-0 mt-2 p-0 list-none space-y-1 text-xs">
-                                    {selectedSources.map((source) => (
-                                        <li key={source.chapterId}>
-                                            <Link to={source.href} className="text-[var(--accent)] hover:underline">{source.label}</Link>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </details>
-                        )}
-
-                        {/* Relationship Links */}
-                        {selectedNeighbors.length > 0 && (
-                            <div className="space-y-1.5 pb-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                    {novelCharacters ? '改编漫画共现人物' : '关联人物'} ({selectedNeighbors.length})
-                                </div>
-                                <div className="space-y-1">
-                                    {selectedNeighbors.slice(0, 8).map(({ edge, other }) => (
-                                        <button
-                                            key={other!.id}
-                                            type="button"
-                                            onClick={() => {
-                                                setSelectedEdgeKey(`${edge.source}__${edge.target}`)
-                                                setSelectedNodeId(null)
-                                            }}
-                                            className="w-full px-2 py-1.5 rounded border-0 bg-transparent hover:bg-[var(--bg-hover)] flex items-center justify-between text-xs cursor-pointer transition-colors"
-                                        >
-                                            <span style={{ color: 'var(--text-primary)' }}>{other!.name}</span>
-                                            <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                                                共现 {edge.weight} · {edge.shared_episodes.length} 话
-                                            </span>
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Outfits */}
-                        {selectedNode.outfits.length > 0 && (
-                            <div className="space-y-2 pb-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                    服装造型 ({selectedNode.outfits.length})
-                                </div>
-                                <div className="space-y-1.5">
-                                    {selectedNode.outfits.map((of) => (
-                                        <div
-                                            key={of.id}
-                                            className="rounded border p-2 flex items-center gap-2.5"
-                                            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
-                                        >
-                                            {of.image_path && (
-                                                <img
-                                                    src={storageFileUrl(of.image_path)}
-                                                    alt={of.name}
-                                                    className="w-8 h-8 rounded-[3px] object-cover grayscale shrink-0"
-                                                />
-                                            )}
-                                            <span className="text-xs leading-snug" style={{ color: 'var(--text-primary)' }}>
-                                                {of.name}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Chronological State Evolution */}
-                        {(!novelCharacters || selectedNode.state_timeline.length > 0) && <div className="space-y-2">
-                            <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                {novelCharacters ? '改编漫画状态演变' : '状态演变记录'} ({selectedNode.state_timeline.length})
-                            </div>
-                            {selectedNode.state_timeline.length === 0 ? (
-                                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                    暂无跨话状态变更记录
-                                </div>
-                            ) : (
-                                <div className="space-y-3 border-l pl-3 ml-1" style={{ borderColor: 'var(--border)' }}>
-                                    {selectedNode.state_timeline.map((st, idx) => (
-                                        <div key={idx} className="text-xs space-y-1 relative">
-                                            <span
-                                                className="w-1.5 h-1.5 rounded-full absolute -left-[15.5px] top-1.5"
-                                                style={{ backgroundColor: 'var(--accent)' }}
-                                            />
-                                            <div className="font-mono text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                                Ep.{st.episode_label} · {st.attribute}
-                                            </div>
-                                            <div className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                                                {st.before ? `${st.before} → ` : ''}
-                                                {st.after}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>}
-                    </div>
-                ) : selectedEdge ? (
-                    <div className="space-y-4">
-                        <div className="pb-3 border-b space-y-1" style={{ borderColor: 'var(--border-subtle)' }}>
-                            <div className="font-editorial text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                                {nodeById.get(selectedEdge.source)?.name} — {nodeById.get(selectedEdge.target)?.name}
-                            </div>
-                            <div className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                                共现权重 {selectedEdge.weight} · {novelCharacters ? '改编漫画同场分话：' : '同场章节：'}
-                                {selectedEdge.shared_episodes.map((n) => `Ep.${n}`).join(', ')}
-                            </div>
-                        </div>
-
-                        <div className="space-y-2">
-                            <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                                交集剧情事件 ({selectedEdge.moments.length})
-                            </div>
-                            {selectedEdge.moments.length === 0 ? (
-                                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                    双方在上述章节中同场登场。
-                                </div>
-                            ) : (
-                                selectedEdge.moments.map((m, idx) => (
-                                    <div
-                                        key={idx}
-                                        className="py-2 border-b space-y-1 text-xs"
-                                        style={{ borderColor: 'var(--border-subtle)' }}
-                                    >
-                                        <div className="flex items-center justify-between font-mono text-[11px]">
-                                            <span style={{ color: 'var(--accent)' }}>Ep.{m.episode_label}</span>
-                                            {m.location && <span style={{ color: 'var(--text-muted)' }}>{m.location}</span>}
-                                        </div>
-                                        <div className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                                            {m.description}
-                                        </div>
+                                {aliasEditor?.id === selectedNode.id ? (
+                                    <div className="flex items-center gap-2">
+                                        <Input aria-label="角色别名" placeholder="多个别名用逗号隔开" value={aliasEditor.text}
+                                            onChange={text => setAliasEditor({ id: selectedNode.id, text })} />
+                                        <Button size="small" theme="light" loading={savingAliases} onClick={() => void saveAliases()}>保存</Button>
+                                        <Button size="small" theme="borderless" disabled={savingAliases} onClick={() => setAliasEditor(null)}>取消</Button>
                                     </div>
-                                ))
+                                ) : (
+                                    <Button size="small" theme="borderless"
+                                        onClick={() => setAliasEditor({ id: selectedNode.id, text: selectedNode.aliases.join('，') })}>
+                                        编辑别名
+                                    </Button>
+                                )}
+                            </Section>
+
+                            {/* Bio & speech style */}
+                            {selectedNode.description && (
+                                <Section>
+                                    <SectionHead>人物设定</SectionHead>
+                                    <p className="text-[14px] leading-[1.7] m-0" style={{ color: 'var(--text-secondary)' }}>
+                                        {selectedNode.description}
+                                    </p>
+                                    {selectedNode.speech_style && (
+                                        <div className="text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                                            <span style={{ color: 'var(--text-muted)' }}>语态口癖：</span>
+                                            {selectedNode.speech_style}
+                                        </div>
+                                    )}
+                                </Section>
+                            )}
+
+                            {novelCharacters && selectedSources.length > 0 && (
+                                <Section>
+                                    <SectionHead>原著章节出处</SectionHead>
+                                    <ul className="m-0 p-0 list-none">
+                                        {selectedSources.map((source) => (
+                                            <li key={source.chapterId} className="border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                                                <Link to={source.href} className="mf-link flex flex-col gap-0.5 py-2 text-[13px]">
+                                                    <span>{`${source.volumeTitle}，${source.chapterTitle}`}</span>
+                                                    <span className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
+                                                        {`第 ${source.paragraphNumber} 段`}
+                                                    </span>
+                                                </Link>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </Section>
+                            )}
+
+                            {/* Relations */}
+                            {selectedNeighbors.length > 0 && (
+                                <Section>
+                                    <SectionHead>{`${novelCharacters ? '改编漫画共现人物' : '关联人物'}：${selectedNeighbors.length}`}</SectionHead>
+                                    <ul className="m-0 p-0 list-none">
+                                        {selectedNeighbors.slice(0, 8).map(({ edge, other }) => (
+                                            <li key={other!.id} className="border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                                                <button
+                                                    type="button"
+                                                    aria-label={`查看与 ${other!.name} 的关系`}
+                                                    onClick={() => {
+                                                        setSelectedEdgeKey(`${edge.source}__${edge.target}`)
+                                                        setSelectedNodeId(null)
+                                                    }}
+                                                    className="w-full px-2 py-2 -mx-2 rounded border-0 bg-transparent hover:bg-[var(--bg-hover)] flex items-center justify-between gap-2 text-[13px] cursor-pointer transition-colors"
+                                                >
+                                                    <span className="truncate" style={{ color: 'var(--text-primary)' }}>{other!.name}</span>
+                                                    <span className="flex items-center gap-2 shrink-0 text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
+                                                        <span>{`共现 ${edge.weight}`}</span>
+                                                        <span>{`${edge.shared_episodes.length} 话`}</span>
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </Section>
+                            )}
+
+                            {/* Outfits */}
+                            {selectedNode.outfits.length > 0 && (
+                                <Section>
+                                    <SectionHead>{`服装造型：${selectedNode.outfits.length}`}</SectionHead>
+                                    <ul className="m-0 p-0 list-none">
+                                        {selectedNode.outfits.map((of) => (
+                                            <li
+                                                key={of.id}
+                                                className="flex items-center gap-3 py-1.5 border-b last:border-b-0"
+                                                style={{ borderColor: 'var(--border-subtle)' }}
+                                            >
+                                                {of.image_path && (
+                                                    <img
+                                                        src={storageFileUrl(of.image_path)}
+                                                        alt={of.name}
+                                                        className="w-8 h-8 rounded object-cover shrink-0"
+                                                    />
+                                                )}
+                                                <span className="text-[13px] leading-snug" style={{ color: 'var(--text-primary)' }}>
+                                                    {of.name}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </Section>
+                            )}
+
+                            {/* State evolution */}
+                            {(!novelCharacters || selectedNode.state_timeline.length > 0) && (
+                                <Section last>
+                                    <SectionHead>{`${novelCharacters ? '改编漫画状态演变' : '状态演变记录'}：${selectedNode.state_timeline.length}`}</SectionHead>
+                                    {selectedNode.state_timeline.length === 0 ? (
+                                        <div className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                                            暂无跨话状态变更记录
+                                        </div>
+                                    ) : (
+                                        <ul className="m-0 p-0 list-none">
+                                            {selectedNode.state_timeline.map((st, idx) => (
+                                                <li key={idx} className="space-y-0.5 py-2 border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                                                    <div className="flex items-baseline gap-2 text-[13px]">
+                                                        <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{st.attribute}</span>
+                                                        <span className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>{`第 ${st.episode_label} 话`}</span>
+                                                    </div>
+                                                    <div className="text-[13px] leading-relaxed flex flex-wrap items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+                                                        {st.before && (
+                                                            <>
+                                                                <span>{st.before}</span>
+                                                                <IconArrowRight size={12} aria-hidden="true" />
+                                                            </>
+                                                        )}
+                                                        <span>{st.after}</span>
+                                                    </div>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </Section>
                             )}
                         </div>
-                    </div>
-                ) : (
-                    <Empty description="点击图谱中的角色节点或连线查看详情" />
-                )}
-            </ResizableInspector>
+                    ) : selectedEdge ? (
+                        <div className="space-y-1">
+                            <Section>
+                                <h3 className="mf-title text-[18px] m-0 leading-snug">
+                                    {nodeById.get(selectedEdge.source)?.name}
+                                    <span className="mx-1.5 text-[13px] font-normal" style={{ color: 'var(--text-muted)' }}>与</span>
+                                    {nodeById.get(selectedEdge.target)?.name}
+                                </h3>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                                    <span className="mf-num">{`共现权重 ${selectedEdge.weight}`}</span>
+                                    <span className="mf-num">
+                                        {novelCharacters ? '改编漫画同场分话：' : '同场章节：'}
+                                        {selectedEdge.shared_episodes.map((n) => `第 ${n} 话`).join('，')}
+                                    </span>
+                                </div>
+                            </Section>
+
+                            <Section last>
+                                <SectionHead>{`交集剧情事件：${selectedEdge.moments.length}`}</SectionHead>
+                                {selectedEdge.moments.length === 0 ? (
+                                    <div className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                                        双方在上述章节中同场登场。
+                                    </div>
+                                ) : (
+                                    <ul className="m-0 p-0 list-none">
+                                        {selectedEdge.moments.map((m, idx) => (
+                                            <li key={idx} className="space-y-1 py-2 border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                                                <div className="flex items-center justify-between gap-2 text-[12px]">
+                                                    <span className="mf-num" style={{ color: 'var(--text-muted)' }}>{`第 ${m.episode_label} 话`}</span>
+                                                    {m.location && <span style={{ color: 'var(--text-muted)' }}>{m.location}</span>}
+                                                </div>
+                                                <div className="text-[13px] leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>
+                                                    {m.description}
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </Section>
+                        </div>
+                    ) : (
+                        <div className="mf-empty">
+                            <div className="mf-empty-title text-[14px]">尚未选择</div>
+                            <div className="text-[13px]">点击图谱中的角色节点或连线查看详情</div>
+                        </div>
+                    )}
+                </ResizableInspector>
+            </div>
         </div>
     )
 }

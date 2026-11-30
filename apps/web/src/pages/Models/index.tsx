@@ -2,10 +2,10 @@ import FlowBrowserPair, { browserStatus } from '@/components/FlowBrowserPair'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Checkbox, Empty, Input, Modal, Popconfirm, Select, Spin, Tag, Toast } from '@douyinfe/semi-ui'
-import { IconDelete, IconEdit, IconPlus, IconRefresh } from '@douyinfe/semi-icons'
+import { Button, Checkbox, Input, Modal, Popconfirm, Select, Tag, Toast } from '@douyinfe/semi-ui'
 import { providerService } from '@/services/project'
 import type { ModelProviderItem, ProviderPreset, RoleBindingItem } from '@/services/project'
+import { IconDelete, IconEdit, IconPlus, IconRefresh, IconExternal } from "@/components/StudioIcons"
 
 const ROLE_META: Record<string, { title: string; subtitle: string; code: string }> = {
     main_llm: {
@@ -47,7 +47,7 @@ function formatCtx(ctx?: number | null): string {
 export default function ModelsPage() {
     const queryClient = useQueryClient()
     const [searchParams, setSearchParams] = useSearchParams()
-    const { data, isLoading, refetch, isFetching } = useQuery({
+    const { data, isLoading, isError, refetch, isFetching } = useQuery({
         queryKey: ['providers-overview'],
         queryFn: () => providerService.overview(),
         refetchInterval: q => q.state.data?.providers.some(p => p.preset_key === 'google_flow_browser') ? 10000 : false,
@@ -260,18 +260,30 @@ export default function ModelsPage() {
 
     if (isLoading) {
         return (
-            <div className="py-20 flex justify-center">
-                <Spin size="large" />
+            <div className="space-y-8">
+                <div className="space-y-2">
+                    <div className="mf-skeleton h-6 w-48" />
+                    <div className="mf-skeleton h-4 w-96" />
+                </div>
+                <div className="space-y-3">
+                    <div className="mf-skeleton h-4 w-40" />
+                    {[0, 1, 2].map((i) => <div key={i} className="mf-skeleton h-14 w-full" />)}
+                </div>
+                <div className="space-y-3">
+                    <div className="mf-skeleton h-4 w-24" />
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="mf-skeleton h-24 w-full" />)}
+                    </div>
+                </div>
             </div>
         )
     }
 
     return (
         <div className="space-y-8">
-            {/* Editorial Header */}
-            <header className="pb-4 border-b border-[var(--border)] flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div className="space-y-1.5">
-                    <h1 className="font-editorial text-2xl font-bold tracking-tight text-[var(--text-primary)] m-0">
+                    <h1 className="text-[24px] font-semibold m-0 text-[var(--text-primary)]">
                         模型与服务商管理
                     </h1>
                     <p className="text-sm text-[var(--text-secondary)] m-0">
@@ -279,7 +291,7 @@ export default function ModelsPage() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                    <Button icon={<IconRefresh />} loading={isFetching} onClick={() => refetch()}>
+                    <Button theme="light" icon={<IconRefresh />} loading={isFetching} onClick={() => refetch()}>
                         刷新状态
                     </Button>
                     <Button
@@ -295,14 +307,21 @@ export default function ModelsPage() {
                 </div>
             </header>
 
+            {isError && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--status-danger-soft)] px-3 py-2 text-[13px] text-[var(--status-danger)]">
+                    <span>服务商列表加载失败，请稍后重试。</span>
+                    <Button size="small" theme="light" onClick={() => refetch()}>重试</Button>
+                </div>
+            )}
+
             {flowPreset && <section id="flow-accounts" className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] p-4">
                 <div>
-                    <h2 className="m-0 text-sm font-semibold">漫画转视频 · Google Flow</h2>
+                    <h2 className="m-0 text-[14px] font-semibold">漫画转视频（Google Flow）</h2>
                     <p className="mt-1 mb-0 text-xs text-[var(--text-muted)]">在 Flow 网页中选择 Google 账号，在章节里选择连接和视频模型。</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {flowAccounts.map(p => <Button key={p.id} size="small" onClick={() => openEditModal(p)}>
-                        {p.name} · {browserStatus(p.flow_status)}
+                        {p.name}：{browserStatus(p.flow_status)}
                     </Button>)}
                     <Button size="small" icon={<IconPlus />} onClick={() => openPresetModal(flowPreset)}>添加 Flow 连接</Button>
                 </div>
@@ -311,8 +330,8 @@ export default function ModelsPage() {
             {/* SECTION 1: 4-ROLE MODEL ROUTING */}
             <section className="space-y-3">
                 <div className="flex items-center justify-between">
-                    <h2 className="text-xs font-mono uppercase tracking-wider text-[var(--text-muted)] m-0">
-                        Active Role Routing · 按任务角色路由模型
+                    <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
+                        按任务角色路由模型
                     </h2>
                     <span className="text-xs text-[var(--text-muted)]">
                         支持混搭：例如 DeepSeek 写分镜 + GLM/Gemini 漫画识图 + Nano Banana / GPT-Image 作图
@@ -320,8 +339,8 @@ export default function ModelsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-px bg-[var(--border)] rounded-[6px] overflow-hidden border border-[var(--border)]">
-                    {roles.map((r) => {
-                        const meta = ROLE_META[r.role] || { code: '00', title: r.role, subtitle: '' }
+                    {roles.map((r, i) => {
+                        const meta = ROLE_META[r.role] || { title: r.role, subtitle: '' }
                         const draft = getRoleDraft(r)
                         const chosenProvider = draft.provider_id ? providerById.get(draft.provider_id) : null
                         const chosenPreset = chosenProvider ? presetByKey.get(chosenProvider.preset_key) : null
@@ -338,8 +357,8 @@ export default function ModelsPage() {
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="space-y-0.5">
                                         <div className="flex items-center gap-2">
-                                            <span className="font-mono text-xs font-semibold text-[var(--accent)]">
-                                                {meta.code}
+                                            <span className="mf-num text-[12px] text-[var(--text-muted)]">
+                                                {i + 1}
                                             </span>
                                             <span className="text-sm font-semibold text-[var(--text-primary)]">
                                                 {meta.title}
@@ -347,27 +366,18 @@ export default function ModelsPage() {
                                         </div>
                                         <p className="text-xs text-[var(--text-muted)] m-0">{meta.subtitle}</p>
                                     </div>
-                                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] font-mono text-[11px] shrink-0">
-                                        <span
-                                            className="w-1.5 h-1.5 rounded-full"
-                                            style={{
-                                                backgroundColor:
-                                                    r.effective_source === 'database'
-                                                        ? 'var(--status-ok)'
-                                                        : 'var(--text-muted)',
-                                            }}
-                                        />
+                                    <span className="inline-flex items-center rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[12px] shrink-0">
                                         <span className="text-[var(--text-secondary)]">
                                             {r.effective_source === 'database' ? 'Web 生效' : '.env 回退'}
                                         </span>
                                     </span>
                                 </div>
 
-                                <div className="rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 text-xs font-mono text-[var(--text-secondary)] flex items-center justify-between gap-2">
+                                <div className="rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 text-[13px] text-[var(--text-secondary)] flex items-center justify-between gap-2">
                                     <span className="truncate">
-                                        当前生效：<strong className="text-[var(--text-primary)]">{r.effective_provider}</strong>
-                                        {' / '}
-                                        <strong className="text-[var(--text-primary)]">{r.effective_model || '未启用'}</strong>
+                                        当前生效：<strong className="font-semibold text-[var(--text-primary)]">{r.effective_provider}</strong>
+                                        <span className="mx-1.5 text-[var(--text-muted)]">/</span>
+                                        <strong className="font-semibold text-[var(--text-primary)]">{r.effective_model || '未启用'}</strong>
                                     </span>
                                 </div>
 
@@ -414,7 +424,7 @@ export default function ModelsPage() {
                                     <div className="sm:col-span-2 flex justify-end">
                                         <Button
                                             size="small"
-                                            theme="solid"
+                                            theme="light"
                                             loading={roleMutation.isPending}
                                             onClick={() =>
                                                 roleMutation.mutate({
@@ -436,10 +446,10 @@ export default function ModelsPage() {
                                 {r.role === 'vision_llm' && (
                                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
                                         <div className="space-y-0.5">
-                                            <div className="text-xs font-medium text-[var(--text-primary)]">
-                                                单话视觉理解并发数 (Concurrency)
+                                            <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                                                单话视觉理解并发数
                                             </div>
-                                            <div className="text-[11px] text-[var(--text-muted)]">
+                                            <div className="text-[12px] text-[var(--text-muted)]">
                                                 话间始终严格串行；若使用高并发 API 服务商（如 Gemini / OpenRouter / OpenAI），调大并发可成倍提速
                                             </div>
                                         </div>
@@ -451,12 +461,12 @@ export default function ModelsPage() {
                                                 setRoleDraft(r.role, { ...draft, concurrency: Number(v) || 1 })
                                             }
                                         >
-                                            <Select.Option value={1}>1x · 严格串行 (零盲区)</Select.Option>
-                                            <Select.Option value={2}>2x · 轻度并发</Select.Option>
-                                            <Select.Option value={3}>3x · 中等并发</Select.Option>
-                                            <Select.Option value={4}>4x · 高速并发</Select.Option>
-                                            <Select.Option value={6}>6x · 极速并发</Select.Option>
-                                            <Select.Option value={8}>8x · 最大并发</Select.Option>
+                                            <Select.Option value={1}>1x，严格串行（零盲区）</Select.Option>
+                                            <Select.Option value={2}>2x，轻度并发</Select.Option>
+                                            <Select.Option value={3}>3x，中等并发</Select.Option>
+                                            <Select.Option value={4}>4x，高速并发</Select.Option>
+                                            <Select.Option value={6}>6x，极速并发</Select.Option>
+                                            <Select.Option value={8}>8x，最大并发</Select.Option>
                                         </Select>
                                     </div>
                                 )}
@@ -472,7 +482,7 @@ export default function ModelsPage() {
                                                     onClick={() =>
                                                         setRoleDraft(r.role, { ...draft, model_id: mid })
                                                     }
-                                                    className="px-2 py-0.5 rounded-[4px] border text-[11px] font-mono cursor-pointer transition-colors"
+                                                    className="inline-flex h-8 items-center rounded-[4px] border px-2 text-[12px] cursor-pointer transition-colors"
                                                     style={{
                                                         backgroundColor: active
                                                             ? 'var(--accent-soft)'
@@ -495,174 +505,166 @@ export default function ModelsPage() {
 
             {/* SECTION 2: CONFIGURED PROVIDERS */}
             <section className="space-y-3">
-                <h2 className="text-xs font-mono uppercase tracking-wider text-[var(--text-muted)] m-0">
-                    Configured Providers · 已接入的服务商 ({providers.length})
+                <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
+                    已接入的服务商 <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{providers.length}</span>
                 </h2>
                 {providers.length === 0 ? (
-                    <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] py-8">
-                        <Empty description="目前使用环境配置。选择下方服务商或本地连接器即可接入。" />
+                    <div className="mf-empty">
+                        <div className="mf-empty-title">目前使用环境配置</div>
+                        <div>这里会列出已接入的服务商，选择下方服务商或本地连接器即可接入。</div>
+                        <Button theme="light" icon={<IconPlus />} onClick={() => {
+                            const custom = presetByKey.get('custom') || presets[0]
+                            if (custom) openPresetModal(custom)
+                        }}>添加自定义服务商</Button>
                     </div>
                 ) : (
-                    <div className="divide-y divide-[var(--border)] rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)]">
+                    <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-[13px]">
+                        <thead>
+                            <tr className="text-left text-[12px] font-medium text-[var(--text-muted)]">
+                                <th className="pb-2 pr-4 font-medium">名称</th>
+                                <th className="pb-2 pr-4 font-medium">角色</th>
+                                <th className="pb-2 pr-4 font-medium">模型</th>
+                                <th className="pb-2 pr-4 font-medium">密钥</th>
+                                <th className="pb-2 pr-4 font-medium">状态</th>
+                                <th className="pb-2 font-medium text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border)]">
                         {providers.map((p) => {
                             const boundRoles = roles.filter((r) => r.provider_id === p.id).map((r) => ROLE_META[r.role]?.title || r.role)
                             return (
-                                <div
-                                    key={p.id}
-                                    className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-                                >
-                                    <div className="space-y-1 min-w-0">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="text-sm font-semibold text-[var(--text-primary)]">
-                                                {p.name}
-                                            </span>
-                                            <span className="px-1.5 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] font-mono text-[11px] text-[var(--text-muted)]">
-                                                {p.preset_key}
-                                            </span>
-                                            {p.preset_key === 'google_flow_browser' && <Tag size="small">漫画转视频</Tag>}
-                                            {p.default_model && p.preset_key !== 'google_flow_browser' && (
-                                                <span className="font-mono text-xs text-[var(--text-secondary)]">
-                                                    默认：{p.default_model}
-                                                </span>
-                                            )}
-                                            {boundRoles.map((rl) => (
-                                                <Tag key={rl} size="small" color="green">
-                                                    {rl}
-                                                </Tag>
-                                            ))}
+                                <tr key={p.id} className="align-middle transition-colors hover:bg-[var(--bg-hover)]">
+                                    <td className="py-3 pr-4">
+                                        <div className="font-semibold text-[var(--text-primary)]">{p.name}</div>
+                                        <div className="text-[12px] text-[var(--text-muted)]">
+                                            {p.preset_key === 'google_flow_browser' ? '漫画转视频' :
+                                                (p.base_url || '(默认端点)').replace(/^\/(?:home|Users)\/[^/]+\//, '~/')}
                                         </div>
-                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-[var(--text-muted)]">
-                                            <span className="truncate max-w-md">
-                                                {p.preset_key === 'codex_imagegen' ? '本机 Codex CLI' :
-                                                    (p.base_url || '(默认端点)').replace(/^\/(?:home|Users)\/[^/]+\//, '~/')}
+                                    </td>
+                                    <td className="py-3 pr-4">
+                                        {boundRoles.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1">
+                                                {boundRoles.map((rl) => <Tag key={rl} size="small">{rl}</Tag>)}
+                                            </div>
+                                        ) : <span className="text-[var(--text-muted)]">-</span>}
+                                    </td>
+                                    <td className="py-3 pr-4">
+                                        {p.preset_key === 'google_flow_browser' ? <span className="text-[var(--text-muted)]">-</span> : (
+                                            <div className="flex flex-col gap-0.5">
+                                                <span className="text-[var(--text-primary)]">{p.default_model || '-'}</span>
+                                                <span className="text-[12px] text-[var(--text-muted)]">{p.preset_key}</span>
+                                            </div>
+                                        )}
+                                    </td>
+                                    <td className="py-3 pr-4">
+                                        <span className="mf-num text-[var(--text-secondary)]">
+                                            {p.preset_key === 'google_flow_browser' ? '浏览器登录' :
+                                                p.preset_key === 'google_flow' ? '-' :
+                                                    p.preset_key === 'codex_imagegen' ? 'ChatGPT 登录' :
+                                                        p.has_api_key ? p.api_key_masked : '无鉴权'}
+                                        </span>
+                                    </td>
+                                    <td className="py-3 pr-4 text-[12px]">
+                                        {p.preset_key === 'google_flow_browser' ? (
+                                            <span className="text-[var(--text-secondary)]">{browserStatus(p.flow_status)}</span>
+                                        ) : p.preset_key === 'google_flow' ? (
+                                            <span className="text-[var(--text-secondary)]">旧中转已停用</span>
+                                        ) : p.last_test_status ? (
+                                            <span className="flex flex-col gap-0.5" style={{ color: p.last_test_status === 'ok' ? 'var(--status-ok)' : 'var(--status-danger)' }}>
+                                                <span>{p.last_test_status === 'ok' && p.preset_key !== 'codex_imagegen' ? '连接正常' : p.last_test_message}</span>
+                                                {p.last_test_status !== 'ok' && p.last_test_message && <span className="text-[var(--text-muted)]">{p.last_test_status}</span>}
                                             </span>
-                                            {p.preset_key === 'google_flow_browser' ? <span>{browserStatus(p.flow_status)}</span>
-                                                : p.preset_key === 'google_flow' ? <span>旧中转已停用</span>
-                                                : p.preset_key === 'codex_imagegen' ? <span>ChatGPT 登录</span>
-                                                : <span>Key: {p.has_api_key ? p.api_key_masked : '无鉴权'}</span>}
-                                            {p.last_test_status && (
-                                                <span
-                                                    style={{
-                                                        color:
-                                                            p.last_test_status === 'ok'
-                                                                ? 'var(--status-ok)'
-                                                                : 'var(--accent)',
-                                                    }}
-                                                >
-                                                    {p.last_test_status === 'ok' && p.preset_key !== 'codex_imagegen'
-                                                        ? '● 连接正常' : `● ${p.last_test_message}`}
-                                                </span>
-                                            )}
+                                        ) : (
+                                            <span className="text-[var(--text-muted)]">未测试</span>
+                                        )}
+                                    </td>
+                                    <td className="py-3 text-right">
+                                        <div className="flex flex-wrap items-center justify-end gap-2">
+                                            <Button size="small" theme="light" onClick={() => handleQuickTestProvider(p)}>
+                                                测试连接
+                                            </Button>
+                                            <Button disabled={p.preset_key === 'google_flow'} size="small" theme="light" icon={<IconEdit />} onClick={() => openEditModal(p)}>
+                                                {p.preset_key === 'google_flow_browser' ? '配置连接' : '编辑'}
+                                            </Button>
+                                            <Popconfirm
+                                                title={`确认移除服务商「${p.name}」？`}
+                                                content="移除后绑定了该服务商的角色将自动回退到 .env 配置。"
+                                                onConfirm={() => deleteMutation.mutate(p.id)}
+                                            >
+                                                <Button size="small" type="danger" theme="borderless" icon={<IconDelete />} aria-label="移除服务商" title="移除服务商" />
+                                            </Popconfirm>
                                         </div>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                        <Button size="small" onClick={() => handleQuickTestProvider(p)}>
-                                            测试连接
-                                        </Button>
-                                        <Button disabled={p.preset_key === 'google_flow'} size="small" icon={<IconEdit />} onClick={() => openEditModal(p)}>
-                                            {p.preset_key === 'google_flow_browser' ? '配置连接' : '编辑'}
-                                        </Button>
-                                        <Popconfirm
-                                            title={`确认移除服务商「${p.name}」？`}
-                                            content="移除后绑定了该服务商的角色将自动回退到 .env 配置。"
-                                            onConfirm={() => deleteMutation.mutate(p.id)}
-                                        >
-                                            <Button size="small" type="danger" theme="borderless" icon={<IconDelete />} />
-                                        </Popconfirm>
-                                    </div>
-                                </div>
+                                    </td>
+                                </tr>
                             )
                         })}
+                        </tbody>
+                    </table>
                     </div>
                 )}
             </section>
 
+            
             {/* SECTION 3: ONE-CLICK PRESET CATALOG */}
             <section className="space-y-5">
-                <h2 className="text-xs font-mono uppercase tracking-wider text-[var(--text-muted)] m-0">
-                    Quick-Connect Presets · 主流模型与本地连接器
+                <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
+                    快捷预设
                 </h2>
 
                 {CATEGORY_SECTIONS.map((cat) => {
                     const items = presets.filter((p) => p.category === cat.key)
                     if (items.length === 0) return null
                     return (
-                        <div key={cat.key} className="space-y-2.5">
-                            <div className="text-xs font-medium text-[var(--text-secondary)]">{cat.label}</div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                        <div key={cat.key} className="space-y-2">
+                            <div className="mf-label">{cat.label}</div>
+                            <ul className="m-0 list-none divide-y divide-[var(--border)] border-y border-[var(--border)] p-0">
                                 {items.map((preset) => {
                                     const alreadyCount = providers.filter((p) => p.preset_key === preset.key).length
                                     return (
-                                        <div
+                                        <li
                                             key={preset.key}
                                             onClick={() => openPresetModal(preset)}
-                                            className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] hover:border-[var(--accent)] p-4 cursor-pointer transition-colors flex flex-col justify-between gap-3"
+                                            className="flex cursor-pointer flex-col gap-1.5 py-3 transition-colors hover:bg-[var(--bg-hover)]"
                                         >
-                                            <div className="space-y-1.5">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className="text-sm font-semibold text-[var(--text-primary)]">
-                                                        {preset.name}
-                                                    </span>
-                                                    {alreadyCount > 0 ? (
-                                                        <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] text-[var(--status-ok)]">
-                                                            已接入 {alreadyCount}
-                                                        </span>
-                                                    ) : (
-                                                        <span className="font-mono text-[11px] text-[var(--accent)]">
-                                                            + 接入
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <p className="text-[13px] text-[var(--text-secondary)] m-0 leading-relaxed">
-                                                    {preset.description}
-                                                </p>
+                                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                                <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+                                                    {preset.name}
+                                                </span>
+                                                <span className="flex flex-wrap items-center gap-x-2 text-[12px] text-[var(--text-secondary)]">
+                                                    {preset.supports_llm && <span>LLM</span>}
+                                                    {preset.supports_vision && <span>识图</span>}
+                                                    {preset.supports_image && <span>作图</span>}
+                                                    {preset.supports_embedding && <span>Embedding</span>}
+                                                    {preset.default_model && <span className="mf-num">{preset.default_model}</span>}
+                                                </span>
+                                                <span className="ml-auto text-[12px]" style={{ color: alreadyCount > 0 ? 'var(--status-ok)' : 'var(--accent)' }}>
+                                                    {alreadyCount > 0 ? <>已接入 <span className="mf-num">{alreadyCount}</span></> : '接入'}
+                                                </span>
                                             </div>
-                                            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-muted)]">
-                                                {preset.supports_llm && (
-                                                    <span className="px-1.5 py-0.5 rounded-[3px] bg-[var(--bg-elevated)]">
-                                                        LLM
-                                                    </span>
-                                                )}
-                                                {preset.supports_vision && (
-                                                    <span className="px-1.5 py-0.5 rounded-[3px] bg-[var(--bg-elevated)]">
-                                                        识图
-                                                    </span>
-                                                )}
-                                                {preset.supports_image && (
-                                                    <span className="px-1.5 py-0.5 rounded-[3px] bg-[var(--bg-elevated)]">
-                                                        作图
-                                                    </span>
-                                                )}
-                                                {preset.supports_embedding && (
-                                                    <span className="px-1.5 py-0.5 rounded-[3px] bg-[var(--bg-elevated)]">
-                                                        Embedding
-                                                    </span>
-                                                )}
-                                                {preset.default_model && (
-                                                    <span className="ml-auto truncate max-w-[160px]">
-                                                        {preset.default_model}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
+                                            <p className="text-[13px] leading-relaxed m-0 text-[var(--text-secondary)]">
+                                                {preset.description}
+                                            </p>
+                                        </li>
                                     )
                                 })}
-                            </div>
+                            </ul>
                         </div>
                     )
                 })}
             </section>
 
+            
             {/* CREATE / EDIT PROVIDER MODAL */}
             <Modal
-                title={isFlow ? 'Google Flow 视频连接' : editingProvider ? `编辑服务商 · ${editingProvider.name}` : `接入服务商 · ${activePreset?.name || '自定义'}`}
+                title={isFlow ? 'Google Flow 视频连接' : editingProvider ? `编辑服务商：${editingProvider.name}` : `接入服务商：${activePreset?.name || '自定义'}`}
                 visible={modalOpen}
                 onCancel={() => setModalOpen(false)}
                 width={620}
                 footer={
                     <div className="flex items-center justify-between gap-2">
-                        <Button loading={testing} onClick={handleTestInModal}>
-                            {isFlow ? '测试 Flow 连接' : isCodex ? '检查 Codex 登录' : '测试连接 & 拉取模型'}
+                        <Button theme="light" loading={testing} onClick={handleTestInModal}>
+                            {isFlow ? '测试 Flow 连接' : isCodex ? '检查 Codex 登录' : '测试连接并拉取模型'}
                         </Button>
                         <div className="flex gap-2">
                             <Button onClick={() => setModalOpen(false)}>取消</Button>
@@ -684,7 +686,7 @@ export default function ModelsPage() {
                                     rel="noreferrer"
                                     className="text-[var(--accent)] hover:underline shrink-0"
                                 >
-                                    获取 Key →
+                                    <span className="flex items-center gap-1">获取 Key <IconExternal size={14} /></span>
                                 </a>
                             )}
                         </div>
@@ -692,13 +694,13 @@ export default function ModelsPage() {
 
                     <div className={isFlow || isCodex ? '' : 'grid grid-cols-1 md:grid-cols-2 gap-3'}>
                         <div>
-                            <label className="block text-[13px] font-medium text-[var(--text-primary)] mb-1">
+                            <label className="mf-label block mb-1" style={{ color: 'var(--text-primary)' }}>
                                 显示名称
                             </label>
                             <Input value={formName} onChange={setFormName} placeholder="例如：智谱 Coding Plan" />
                         </div>
                         {!isFlow && !isCodex && <div>
-                            <label className="block text-[13px] font-medium text-[var(--text-primary)] mb-1">
+                            <label className="mf-label block mb-1" style={{ color: 'var(--text-primary)' }}>
                                 默认模型 ID（可手填任意最新模型）
                             </label>
                             <Input
@@ -710,7 +712,7 @@ export default function ModelsPage() {
                     </div>
 
                     {!isCodex && <div>
-                        <label className="block text-[13px] font-medium text-[var(--text-primary)] mb-1">
+                        <label className="mf-label block mb-1" style={{ color: 'var(--text-primary)' }}>
                             {(editingProvider?.interface_type || activePreset?.interface_type) === 'antigravity'
                                 ? 'agy 命令路径或桥接目录（可选，留空默认使用本机 agy）'
                                 : isFlow ? 'Google Flow 网页' : 'API Base URL'}
@@ -729,10 +731,10 @@ export default function ModelsPage() {
 
                     {!isFlow && !isCodex && (editingProvider?.interface_type || activePreset?.interface_type) !== 'antigravity' && (
                         <div>
-                            <label className="block text-[13px] font-medium text-[var(--text-primary)] mb-1">
+                            <label className="mf-label block mb-1" style={{ color: 'var(--text-primary)' }}>
                                 API Key{' '}
                                 {editingProvider?.has_api_key && (
-                                    <span className="font-mono text-xs text-[var(--text-muted)]">
+                                    <span className="text-[12px] font-normal text-[var(--text-muted)]">
                                         （已保存 {editingProvider.api_key_masked}，留空保持不变）
                                     </span>
                                 )}
@@ -760,7 +762,7 @@ export default function ModelsPage() {
                                             key={m.id}
                                             type="button"
                                             onClick={() => setFormDefaultModel(m.id)}
-                                            className="px-2 py-1 rounded-[4px] border text-[11px] font-mono cursor-pointer transition-colors"
+                                            className="inline-flex h-8 items-center rounded-[4px] border px-2 text-[12px] cursor-pointer transition-colors"
                                             style={{
                                                 backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
                                                 borderColor: active ? 'var(--accent)' : 'var(--border)',
@@ -768,9 +770,9 @@ export default function ModelsPage() {
                                             }}
                                         >
                                             {m.id}
-                                            {m.context_window ? ` · ${formatCtx(m.context_window)}` : ''}
-                                            {m.supports_vision ? ' · 识图' : ''}
-                                            {m.supports_image_gen ? ' · 作图' : ''}
+                                            {m.context_window ? <span className="mf-num ml-1.5 text-[var(--text-muted)]">{formatCtx(m.context_window)}</span> : null}
+                                            {m.supports_vision && <span className="ml-1.5 text-[var(--text-muted)]">识图</span>}
+                                            {m.supports_image_gen && <span className="ml-1.5 text-[var(--text-muted)]">作图</span>}
                                         </button>
                                     )
                                 })}
@@ -784,7 +786,7 @@ export default function ModelsPage() {
                                                 key={id}
                                                 type="button"
                                                 onClick={() => setFormDefaultModel(id)}
-                                                className="px-2 py-1 rounded-[4px] border text-[11px] font-mono cursor-pointer transition-colors"
+                                                className="inline-flex h-8 items-center rounded-[4px] border px-2 text-[12px] cursor-pointer transition-colors"
                                                 style={{
                                                     backgroundColor: active
                                                         ? 'var(--accent-soft)'
@@ -834,16 +836,16 @@ export default function ModelsPage() {
 
                     {testResult && (
                         <div
-                            className="rounded-[4px] border px-3 py-2 text-xs font-mono"
+                            role="status"
+                            className="rounded-[4px] px-3 py-2 text-[13px]"
                             style={{
-                                borderColor: testResult.ok ? 'var(--status-ok)' : 'var(--accent)',
-                                backgroundColor: testResult.ok ? 'rgba(74, 222, 128, 0.08)' : 'var(--accent-soft)',
-                                color: testResult.ok ? 'var(--status-ok)' : 'var(--accent)',
+                                backgroundColor: testResult.ok ? 'var(--status-ok-soft)' : 'var(--status-danger-soft)',
+                                color: testResult.ok ? 'var(--status-ok)' : 'var(--status-danger)',
                             }}
                         >
-                            {testResult.ok ? '✓ ' : '✗ '}
+                            {testResult.ok ? '连接成功：' : '连接失败：'}
                             {testResult.message}
-                            {testResult.latency_ms > 0 ? ` (${testResult.latency_ms} ms)` : ''}
+                            {testResult.latency_ms > 0 ? <span className="mf-num">（{testResult.latency_ms} ms）</span> : ''}
                         </div>
                     )}
                 </div>
