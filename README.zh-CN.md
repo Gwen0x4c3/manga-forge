@@ -7,7 +7,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"></a>
 </p>
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
-<p align="center"><a href="https://gwen0x4c3.github.io/manga-forge/zh/">项目官网</a> · <a href="#漫画续画">漫画续画</a> · <a href="#小说转漫画">小说转漫画</a> · <a href="#本地启动">本地启动</a></p>
+<p align="center"><a href="https://gwen0x4c3.github.io/manga-forge/zh/">项目官网</a> · <a href="#漫画续画">漫画续画</a> · <a href="#小说转漫画">小说转漫画</a> · <a href="#本地启动">本地启动</a> · <a href="#使用声明">使用声明</a></p>
 
 MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原作的故事续画下一话。也支持按卷导入小说，改编成漫画。
 
@@ -113,4 +113,12 @@ make -j3 api web worker
 
 > **Google Flow** · 请勿使用 MangaForge 的 Flow 浏览器自动化上传素材或生成内容。测试期间 Google 显示了异常活动提醒。已连接的扩展可在弹窗中点「暂停接收任务」。
 
-[最新版本](https://github.com/Gwen0x4c3/manga-forge/releases/latest) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
+## 使用声明
+
+MangaForge 面向个人学习和技术研究。项目展示的漫画样例、小说改编样例及相关素材仅供个人学习和技术演示，**请勿用于商业用途**。原作、角色及其他第三方素材的相关权利归各自权利人所有。
+
+用户应对自己上传、生成和传播的内容负责。使用本工具时，请遵守适用法律及相关服务条款。导入、改编、公开发布、分发或商用第三方内容前，请取得所需授权。在适用法律允许的范围内，项目维护者不对用户滥用本工具、侵权或其他违法行为及其后果承担责任。
+
+项目代码按 [MIT 许可证](LICENSE)发布。
+
+[最新版本](https://github.com/Gwen0x4c3/manga-forge/releases/latest) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md)

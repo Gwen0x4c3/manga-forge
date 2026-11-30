@@ -7,7 +7,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"></a>
 </p>
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
-<p align="center"><a href="https://gwen0x4c3.github.io/manga-forge/">Project website</a> · <a href="#continue-a-manga">Manga continuation</a> · <a href="#adapt-a-novel">Novel adaptation</a> · <a href="#run-locally">Quick start</a></p>
+<p align="center"><a href="https://gwen0x4c3.github.io/manga-forge/">Project website</a> · <a href="#continue-a-manga">Manga continuation</a> · <a href="#adapt-a-novel">Novel adaptation</a> · <a href="#run-locally">Quick start</a> · <a href="#usage-notice">Usage notice</a></p>
 
 MangaForge extracts the cast, props and unresolved plot threads from an existing manga so you can storyboard and draw its next chapter. It also adapts novels into comics across multiple volumes.
 
@@ -113,4 +113,12 @@ To have your own agent find character references and upload them to the asset li
 
 > **Google Flow** · Please avoid MangaForge’s Flow browser automation for uploads or generation. Google flagged unusual activity during testing. If the extension is connected, choose **暂停接收任务** in its popup to pause incoming tasks.
 
-[Latest release](https://github.com/Gwen0x4c3/manga-forge/releases/latest) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+## Usage notice
+
+MangaForge is intended for personal learning and technical research. The manga samples, novel adaptations, and related materials showcased by this project are for personal study and technical demonstration only. **Please do not use them commercially.** Rights in the original works, characters, and other third-party materials belong to their respective rights holders.
+
+Users are responsible for the materials they upload and the content they generate or share. Follow applicable laws and service terms, and obtain any required permission before importing, adapting, publishing, distributing, or commercially using third-party content. To the extent permitted by applicable law, the project maintainers disclaim liability arising from users’ misuse, infringement, or other unlawful conduct.
+
+The software is released under the [MIT License](LICENSE).
+
+[Latest release](https://github.com/Gwen0x4c3/manga-forge/releases/latest) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
