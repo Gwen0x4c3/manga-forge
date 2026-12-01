@@ -57,11 +57,13 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 ### 按原著小说续画
 
-定位漫画已改编到的小说段落，用后续原文编分镜，沿用原漫画风和出镜人物的形象。下图是《我和女友的妹妹接吻了》里父亲在电话中回答博道的同一刻。 [操作截图](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#walkthrough) · [同段绘制对照](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#phone-call)
+《我和女友的妹妹接吻了》第一卷。以官方漫画第 2 页为交接点，用后续小说原文生成一话六页。下面按剧情并排看整页。[六页成稿与逐页评析](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#episode-comparison) · [工作台操作截图](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#walkthrough)
 
-| 官方漫画 · 加藤かきと | MangaForge · 根据小说生成 |
-| :---: | :---: |
-| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/novel_phone_official_panel.webp" width="300" alt="官方漫画 · 加藤かきと"></a> | <a href="docs/assets/showcase/novel_phone_holdout.webp"><img src="docs/assets/showcase/novel_phone_mangaforge_panel.webp" width="300" alt="MangaForge · 根据小说生成"></a> |
+| 同一段剧情 | 官方漫画 · 加藤かきと | MangaForge · Agy 整页绘制 |
+| :--- | :---: | :---: |
+| **父亲宣布再婚** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="230" alt="父亲宣布再婚 · 第 3 页"></a><br>第 3 页 | <a href="docs/assets/showcase/remarriage_mf_p1.webp"><img src="docs/assets/showcase/remarriage_mf_p1.webp" width="230" alt="父亲宣布再婚 · 第 1 页"></a><br>第 1 页 |
+| **谁搬进来，谁去美国** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="230" alt="谁搬进来，谁去美国 · 第 7 页"></a><br>第 7 页 | <a href="docs/assets/showcase/remarriage_mf_p3.webp"><img src="docs/assets/showcase/remarriage_mf_p3.webp" width="230" alt="谁搬进来，谁去美国 · 第 3 页"></a><br>第 3 页 |
+| **猫眼外的访客** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p13.webp" width="230" alt="猫眼外的访客 · 第 13 页"></a><br>第 13 页 | <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="230" alt="猫眼外的访客 · 第 6 页"></a><br>第 6 页 |
 
 ## 小说转漫画
 
@@ -69,11 +71,9 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 **海空りく《我和女友的妹妹接吻了》· 第 1 话《黑白青春的自白》**。以下两页均由 Agy 整页绘制，MangaForge 排入简体中文对白。
 
-| 第 10 页 · 晴香递来果汁 | 第 26 页同段重绘 · 父亲来电 |
+| 第 10 页 · 晴香递来果汁 | 第 26 页 · 父亲来电 |
 | :---: | :---: |
-| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="晴香双手递来一罐果汁，博道慌忙掩饰自己的紧张"></a> | <a href="docs/assets/showcase/novel_phone_holdout.webp"><img src="docs/assets/showcase/novel_phone_holdout.webp" width="365" alt="博道在家追问婚事，镜头切到机场里的父亲，末格父亲的声音从画外传来"></a> |
-
-这次把官方对应页留到验收，用同一份分镜画了两版电话戏。[看官方局部和两版成稿](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#phone-call) · [第 26 页原全彩版](docs/assets/showcase/novel_ch1_p26.webp)
+| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="晴香递来果汁"></a> | <a href="docs/assets/showcase/novel_ch1_p26.webp"><img src="docs/assets/showcase/novel_ch1_p26.webp" width="365" alt="博道在家接到父亲的电话"></a> |
 
 **成稿阅读** · 在缩略图总览中浏览本话 32 页，点任意一页即可放大翻阅。
 

@@ -106,11 +106,20 @@
             <p class="caption">$manga_credit</p>
           </article>
           <article class="story">
-            $phone_comparison
+            <a class="story-image" href="${root}assets/novel_ch1_p10.webp">
+              <img src="${root}assets/novel_ch1_p10.webp" alt="$novel_alt" loading="lazy">
+            </a>
             <h3>$novel_title</h3>
             <p>$novel_description</p>
-            <p class="caption">$novel_credit · <a href="guides/source-guided-continuation/#phone-call">$compare_phone</a></p>
+            <p class="caption">$novel_credit</p>
           </article>
+        </div>
+        <div class="story-comparisons" id="episode-comparison" data-tab-group>
+          <h2>$comparison_title</h2>
+          <p>$comparison_intro</p>
+          <div class="workbench-tabs" data-tabs aria-label="$comparison_title" hidden>$comparison_tabs</div>
+          $episode_comparison
+          <a href="guides/source-guided-continuation/#episode-comparison">$compare_episode</a>
         </div>
       </div>
     </section>

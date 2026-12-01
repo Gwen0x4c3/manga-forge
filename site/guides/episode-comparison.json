@@ -1,0 +1,50 @@
+[
+  {
+    "official": 3,
+    "generated": 1,
+    "zh": {
+      "beat_title": "父亲宣布再婚",
+      "official_alt": "官方第 3 页。博道接电话时还在笑，下一格公寓外响起惊叫，邻居敲墙。",
+      "generated_alt": "生成第 1 页。博道犹豫要不要挂断座机，在末格听到再婚消息后跳起来。",
+      "reading_note": "小说第 36–41 段的笑点是博道以为自己早猜到了，父亲一句话就让他失态。两版都画出了这个反转。官方在页首抛出消息，把惊叫拉到公寓外，再切回他向邻居道歉。生成稿用七格，从摸电话线一路铺到惊跳，留给惊叫和敲墙的只剩最后一格。"
+    },
+    "en": {
+      "beat_title": "Dad has remarried",
+      "official_alt": "Official page 3. Hiromichi smiles on the phone, his shout carries outside the apartment, and the neighbour bangs on the wall.",
+      "generated_alt": "Generated page 1. Hiromichi hesitates over the landline before the news makes him jump in the last panel.",
+      "reading_note": "The joke in paragraphs 36–41 is that Hiromichi thinks he already knows what Dad will say. Both pages land the reversal. The manga opens with the news, cuts outside for the shout, then back to his apology. The generated page spends seven panels getting from a hand on the phone cord to the outburst. The shout and the knock share its last panel."
+    }
+  },
+  {
+    "official": 7,
+    "generated": 3,
+    "zh": {
+      "beat_title": "谁搬进来，谁去美国",
+      "official_alt": "官方第 7 页。博道听说要腾房，画面切到机场，最后推近他表情僵住的脸。",
+      "generated_alt": "生成第 3 页。博道接听父亲的安排，镜头拉远，能看见身后堆满纸箱的房间。",
+      "reading_note": "小说第 61–71 段里，博道先以为母女都要住进来，继而得知只有继妹搬来，父亲和月子要赴美。生成稿保留了这个误会，用房里的杂物交代他为什么觉得住不下。官方用机场外景交代大人的去向，再让博道僵住的脸收尾。生成稿右上格的长对白盖住了博道的一部分脸，读得到他为什么反对，却看不全他的表情。"
+    },
+    "en": {
+      "beat_title": "Who’s moving in?",
+      "official_alt": "Official page 7. The instruction to clear a room cuts to the airport and then to Hiromichi’s stunned face.",
+      "generated_alt": "Generated page 3. A wide shot places Hiromichi in a room full of boxes as he talks to his father.",
+      "reading_note": "In paragraphs 61–71, Hiromichi thinks mother and daughter are both moving in. Then he learns that only his stepsister is coming and the adults are leaving for America. The adaptation keeps the misunderstanding and shows the clutter behind his objection. The official page cuts to the airport for the adults’ departure and ends on his frozen expression. In the generated page’s top-right panel, a long balloon covers part of his face just as he objects."
+    }
+  },
+  {
+    "official": 13,
+    "generated": 6,
+    "zh": {
+      "beat_title": "猫眼外的访客",
+      "official_alt": "官方第 13 页。花形发夹和水手服领结清晰可见，圆形猫眼里的少女占据大半页，博道在下方认出了她。",
+      "generated_alt": "生成第 6 页。博道通过猫眼确认访客，猜她为什么会知道自己的住址，然后握住门把。",
+      "reading_note": "小说第 114–138 段写的是博道以为门外的人是晴香。生成稿保留了误认，也画出了女孩看手机、核对门牌的动作。官方把清晰的脸、花形发夹和水手服领结放进占去大半页的猫眼，读者可以和博道一起认人。生成稿第一次只画了黑色人影，等到第二个猫眼小格才看清脸。读者先从旁白里知道了答案。"
+    },
+    "en": {
+      "beat_title": "Through the peephole",
+      "official_alt": "Official page 13. The girl’s flower hairpin and sailor bow fill the circular view, with Hiromichi’s recognition beneath it.",
+      "generated_alt": "Generated page 6. Hiromichi peers outside, wonders how the visitor knows his address, and reaches for the door.",
+      "reading_note": "In paragraphs 114–138 Hiromichi thinks the visitor is Haruka. The adaptation keeps that mistake and shows her checking her phone and the nameplate. The official manga lets us recognise her alongside him. Her face, flower hairpin and sailor bow fill most of the page. The generated page first shows a silhouette. Its narration names Haruka before we get a clear look at the girl in a much smaller panel."
+    }
+  }
+]

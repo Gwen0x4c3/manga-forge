@@ -37,6 +37,22 @@ def docker_command() -> str:
     return "(\nset -eu\n\n" + "\n\n".join(commands) + "\n)"
 
 
+def comparison_rows(template, beats, locale, labels, asset_root):
+    rows = []
+    for beat in beats:
+        official, generated = beat["official"], beat["generated"]
+        captions = {key: html.escape(value) for key, value in beat[locale].items()}
+        rows.append(template.substitute(
+            captions,
+            assets=asset_root,
+            official_page=official,
+            generated_page=generated,
+            official_label=labels["official_label"].format(page=official),
+            generated_label=labels["generated_label"].format(page=generated),
+        ))
+    return "\n".join(rows)
+
+
 def build(output: Path) -> None:
     assets = output / "assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -47,7 +63,14 @@ def build(output: Path) -> None:
     for name in ("continuation.webp", "color_manga_editor.webp", "mark.svg"):
         shutil.copyfile(HERE / "assets" / name, assets / name)
     template = Template((HERE / "page.html").read_text(encoding="utf-8"))
-    comparison = Template((HERE / "guides" / "phone-comparison.html").read_text(encoding="utf-8"))
+    row = Template((HERE / "guides" / "episode-comparison.html").read_text(encoding="utf-8"))
+    beats = json.loads((HERE / "guides" / "episode-comparison.json").read_text(encoding="utf-8"))
+    for page in range(1, 7):
+        name = f"remarriage_mf_p{page}.webp"
+        shutil.copyfile(SHOWCASE / name, assets / name)
+    for beat in beats:
+        name = f"remarriage_original_p{beat['official']}.webp"
+        shutil.copyfile(SHOWCASE / name, assets / name)
     guide_template = Template((HERE / "guides" / "source-guided.html").read_text(encoding="utf-8"))
     locales = json.loads((HERE / "locales.json").read_text(encoding="utf-8"))
     docker_setup = html.escape(docker_command())
@@ -56,14 +79,18 @@ def build(output: Path) -> None:
         folder.mkdir(exist_ok=True)
         values = {key: html.escape(value) for key, value in labels.items()}
         values["docker_command"] = docker_setup
-        values["phone_comparison"] = comparison.substitute(values, assets=values["root"] + "assets/")
+        values["comparison_tabs"] = "\n".join(
+            f'<button id="tab-beat-{b["generated"]}" aria-controls="beat-{b["generated"]}">'
+            f'{html.escape(b[locale]["beat_title"])}</button>' for b in beats
+        )
+        values["episode_comparison"] = comparison_rows(row, beats, locale, values, values["root"] + "assets/")
         (folder / "index.html").write_text(template.substitute(values), encoding="utf-8")
         guide_folder = folder / "guides" / "source-guided-continuation"
         guide_folder.mkdir(parents=True, exist_ok=True)
         guide_root = "../../" if locale == "en" else "../../../"
         body = Template((HERE / "guides" / f"source-guided.{locale}.html").read_text(encoding="utf-8"))
         values.update(assets=guide_root + "assets/", guide_root=guide_root)
-        values["phone_comparison"] = comparison.substitute(values)
+        values["episode_comparison"] = comparison_rows(row, beats, locale, values, values["assets"])
         values["body"] = body.substitute(values)
         (guide_folder / "index.html").write_text(guide_template.substitute(values), encoding="utf-8")
     (output / ".nojekyll").touch()

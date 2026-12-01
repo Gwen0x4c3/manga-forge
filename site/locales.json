@@ -40,7 +40,7 @@
     "manga_description": "Recover the cast and clues. Draw the next chapter.",
     "manga_credit": "Sample continuation of Uncle from Another World",
     "novel_title": "Adapt a novel",
-    "novel_description": "Two takes on the same phone call. MangaForge staged the novel passage using earlier manga art and character portraits as visual references.",
+    "novel_description": "Turn the cast and events of a novel into a storyboard, draw each page and letter the dialogue.",
     "novel_credit": "Sample adaptation of I Kissed My Girlfriend’s Little Sister",
     "install_title": "Set up your own studio.",
     "install_description": "Use Docker Compose once a release has published images. Open localhost:5173 to connect your own models.",
@@ -61,11 +61,11 @@
     "guide_link": "Guide · Continue a manga from its novel",
     "guide_description": "Find where the manga left off, storyboard the next novel passage, and draw it with style and cast references from the manga.",
     "guide_other_url": "../../zh/guides/source-guided-continuation/",
-    "compare_phone": "See the full page and inputs",
-    "official_label": "Official manga · 加藤かきと",
-    "generated_label": "MangaForge · AI adaptation",
-    "official_panel_alt": "Official page 4 detail of the father grinning as he speaks into his phone",
-    "generated_panel_alt": "MangaForge’s panel of the father answering from the airport"
+    "official_label": "Official manga · p. {page}",
+    "generated_label": "MangaForge · p. {page}",
+    "comparison_title": "One episode, three page pairs",
+    "comparison_intro": "I Kissed My Girlfriend’s Little Sister, volume 1. On the left are pages from official installment 1-2. On the right are three pages from a single six-page MangaForge adaptation of the same passage. Each pair follows one event. The editions have independent page numbers.",
+    "compare_episode": "See the page notes, source range and all six finished pages"
   },
   "zh": {
     "lang": "zh-CN",
@@ -108,7 +108,7 @@
     "manga_description": "导入原作，提取角色和未回收的伏笔，从已有故事接着画下一话。",
     "manga_credit": "《异世界舅舅》续画样页",
     "novel_title": "把小说改成漫画",
-    "novel_description": "同一句电话里的回答，两种画法。MangaForge 根据小说段落编分镜，用较早的漫画页和人物近照作参考。",
+    "novel_description": "把小说中的人物和事件拆成漫画分镜，整页绘制，再排入对白。",
     "novel_credit": "《我和女友的妹妹接吻了》改编样页",
     "install_title": "搭起自己的工作台",
     "install_description": "正式版发布镜像后，用 Docker Compose 部署，打开 localhost:5173 配置自己的模型。",
@@ -129,10 +129,10 @@
     "guide_link": "操作教程 · 按原著小说续画漫画",
     "guide_description": "定位漫画已画到的小说段落，用后续原文编分镜，配上漫画画风和出镜人物参考图，画出下一话。",
     "guide_other_url": "../../../guides/source-guided-continuation/",
-    "compare_phone": "看整页与实测条件",
-    "official_label": "官方漫画 · 加藤かきと",
-    "generated_label": "MangaForge · AI 改编",
-    "official_panel_alt": "官方漫画第 4 页局部，父亲拿着手机，挑眉一笑。",
-    "generated_panel_alt": "MangaForge 同段画格局部，父亲在机场接电话。"
+    "official_label": "官方漫画 · 第 {page} 页",
+    "generated_label": "MangaForge · 第 {page} 页",
+    "comparison_title": "同一话，三组整页对照",
+    "comparison_intro": "《我和女友的妹妹接吻了》第一卷。左侧是官方漫画「第一話-2」，右侧是 MangaForge 把同一段小说改编成六页后选出的三页。按事件对齐，两版的页码各自计算。",
+    "compare_episode": "看逐页对照、取材范围与六页成稿"
   }
 }

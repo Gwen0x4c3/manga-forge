@@ -57,11 +57,13 @@ Choose the cast and plot threads, review the storyboard, then draw each complete
 
 ### Continue from the source novel
 
-Find the first unadapted passage, then storyboard it using the manga’s style and cast. Both panels below show the father answering Hiromichi in the same phone call in *I Kissed My Girlfriend’s Little Sister*. [Workbench walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#walkthrough) · [Compare the two panels](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#phone-call)
+*I Kissed My Girlfriend’s Little Sister*, volume 1. Starting after official page 2, MangaForge adapted the next novel passage as one six-page episode. Each row compares full pages covering the same event. [All six pages and the close reading](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#episode-comparison) · [Workbench walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#walkthrough)
 
-| Official manga · 加藤かきと | MangaForge · Adapted from the novel |
-| :---: | :---: |
-| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/novel_phone_official_panel.webp" width="300" alt="Official manga · 加藤かきと"></a> | <a href="docs/assets/showcase/novel_phone_holdout.webp"><img src="docs/assets/showcase/novel_phone_mangaforge_panel.webp" width="300" alt="MangaForge · Adapted from the novel"></a> |
+| Story beat | Official manga · Kakito Kato | MangaForge · full pages drawn with Agy |
+| :--- | :---: | :---: |
+| **The remarriage** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="230" alt="The remarriage · p. 3"></a><br>p. 3 | <a href="docs/assets/showcase/remarriage_mf_p1.webp"><img src="docs/assets/showcase/remarriage_mf_p1.webp" width="230" alt="The remarriage · p. 1"></a><br>p. 1 |
+| **Who moves in** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="230" alt="Who moves in · p. 7"></a><br>p. 7 | <a href="docs/assets/showcase/remarriage_mf_p3.webp"><img src="docs/assets/showcase/remarriage_mf_p3.webp" width="230" alt="Who moves in · p. 3"></a><br>p. 3 |
+| **The visitor** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p13.webp" width="230" alt="The visitor · p. 13"></a><br>p. 13 | <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="230" alt="The visitor · p. 6"></a><br>p. 6 |
 
 ## Adapt a novel
 
@@ -69,11 +71,9 @@ Import EPUB, TXT or Markdown and reuse character designs and book illustrations 
 
 Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy drew each full page in one image request. MangaForge added the Simplified Chinese lettering.
 
-| Page 10 · Haruka offers a drink | Page 26 passage · A call from Dad, redrawn with manga references |
+| Page 10 · Haruka offers juice | Page 26 · The phone call |
 | :---: | :---: |
-| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="Haruka offers a can of juice as Hiromichi tries to hide his nerves"></a> | <a href="docs/assets/showcase/novel_phone_holdout.webp"><img src="docs/assets/showcase/novel_phone_holdout.webp" width="365" alt="Hiromichi at home and his father at the airport, drawn from the same call in the novel"></a> |
-
-We held back the official pages for this scene and drew the call twice from one storyboard. [Compare the official detail and both renders](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#phone-call) · [Original colour page 26](docs/assets/showcase/novel_ch1_p26.webp)
+| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="Haruka offers a can of juice"></a> | <a href="docs/assets/showcase/novel_ch1_p26.webp"><img src="docs/assets/showcase/novel_ch1_p26.webp" width="365" alt="Hiromichi takes his father’s call at home"></a> |
 
 **Finished-page reader** · Browse all 32 pages as thumbnails and open any page at full size.
 

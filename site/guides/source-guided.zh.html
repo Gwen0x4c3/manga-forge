@@ -1,4 +1,4 @@
-<nav class="guide-jumps" aria-label="教程目录"><a href="#walkthrough">操作记录 · 门外的时雨</a><a href="#phone-call">官方与生成画格对照 · 父亲来电</a></nav>
+<nav class="guide-jumps" aria-label="教程目录"><a href="#walkthrough">操作记录 · 门外的时雨</a><a href="#episode-comparison">同一话的三组整页对照</a></nav>
 <section id="walkthrough">
   <h2>操作记录 · 门外的时雨</h2>
   <p>准备好同一作品的漫画原稿和小说 EPUB。先理解漫画最后一话及对应的小说章节，再打开漫画话详情，点「按原著续画」。以下是《我和女友的妹妹接吻了》的工作台实录，截图可点开放大。</p>
@@ -15,11 +15,14 @@
   <p>点「试绘第 … 页」检查人物和版式，满意后「确认绘制整话」并开始绘制。打开漫画项目的「原著续画」分支，在「成稿阅读」检查对白。示例第 2 页复用了确认过的试样，下一次可从第 169 段继续。</p>
   <figure class="guide-reader"><a href="${assets}source_guided_reader.webp"><img src="${assets}source_guided_reader.webp" alt="成稿阅读实录，第二页中时雨在玄关报出自己的名字" loading="lazy"></a><figcaption>MangaForge 成稿阅读 · 第 2 页，时雨自报姓名。</figcaption></figure>
 </section>
-<section id="phone-call">
-  <h2>同段画格对照 · 父亲来电</h2>
-  <p>博道问父亲，怎么才认识两个月就要结婚？下面并排的是父亲在电话里回答的同一刻。点左图看出版方试读，点右图看 MangaForge 整页。</p>
-  $phone_comparison
-  <p>原作把父亲微笑的脸放在网点背景前；生成稿拉远镜头，带出了机场。可以对照背头、下巴短须和说话时的表情，两边的镜头各自成立。</p>
-  <details><summary>这次生成时给了哪些参考？</summary><p>两次 Agy 绘制共用小说第一卷第二话第 43–50 段生成的四格分镜和官方第 2 页画风样例，该页已有父子两人。右图额外附了官方第 1 页裁出的两张人物近照。对应这段戏的官方第 4–5 页只用于事后核对。这是单场对照，每种配置各绘制一次。<a href="${assets}novel_phone_style_only.webp">看仅附画风页的另一版</a></p></details>
-  <p class="caption">官方漫画选自 GANGAN ONLINE「第一話-2」。原作 海空りく，漫画 加藤かきと，构成 敷誠一，角色原案 さばみぞれ。</p>
+<section id="episode-comparison">
+  <h2 id="phone-call">$comparison_title</h2>
+  <p>$comparison_intro</p>
+  <p>这次把官方第 2 页设为交接点。系统读取小说第一卷第二话第 27–138 段，连续编排 6 页，由 Agy 整页绘制，再排入中文对白。六页的绘制预览里都只有官方第 1 页作画风参考，父子均在这张图里。作为对照的第 3、7、13 页均未传给作图模型。</p>
+  $episode_comparison
+  <h3>连起来看，哪里穿帮了？</h3>
+  <p>同一通电话里，第 1 页博道穿敞开的白衬衫，拿浅色带线话筒。第 2 页只穿 T 恤，手里变成了手机。第 3 页又换成深色带线话筒。翻页时人物仍在同一场戏，衣服和道具却变了。原文写的是座机，三页的分镜里第 2 页已把它写成手机。这个问题在逐格看头像时很难发现。</p>
+  <h3>六页成稿，按顺序阅读</h3>
+  <p><a href="${assets}remarriage_mf_p1.webp">第 1 页</a> · <a href="${assets}remarriage_mf_p2.webp">第 2 页</a> · <a href="${assets}remarriage_mf_p3.webp">第 3 页</a> · <a href="${assets}remarriage_mf_p4.webp">第 4 页</a> · <a href="${assets}remarriage_mf_p5.webp">第 5 页</a> · <a href="${assets}remarriage_mf_p6.webp">第 6 页</a></p>
+  <p class="caption">左栏为出版方试读的整页缩略图，点图可读日文原版。原作 海空りく，作画 加藤かきと，构成 敷誠一，角色原案 さばみぞれ。<a href="https://www.ganganonline.com/title/1552/chapter/65929">GANGAN ONLINE · 第一話-2</a></p>
 </section>

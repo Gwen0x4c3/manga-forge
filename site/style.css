@@ -149,7 +149,12 @@ figcaption, .caption { font-size: var(--text-sm); color: var(--color-muted); }
 .guide section details { margin-top: var(--space-md); }
 .guide section details summary { cursor: pointer; }
 .guide-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.5rem, 2vw, 1.5rem); }
-.guide-comparison figure { min-width: 0; margin: 0; }
-.guide-comparison figcaption { margin: 0 0 .45rem; color: var(--color-ink); font-weight: 650; }
-.guide-comparison img { display: block; width: 100%; height: auto; }
-#phone-call .guide-comparison { margin-top: var(--space-md); }
+.guide-comparison figure { min-width: 0; margin: 0; display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: .45rem; align-content: start; }
+.guide-comparison figcaption { margin: 0; color: var(--color-ink); font-weight: 650; }
+.guide-comparison figure img { display: block; width: 100%; height: auto; border-radius: 0; }
+.comparison-beat { margin-block: var(--space-lg); }
+.comparison-beat h3 { margin-bottom: var(--space-md); }
+.comparison-beat p { margin-top: var(--space-md); line-height: 1.65; }
+.story-comparisons { max-width: 48rem; margin: var(--section-gap-s) auto 0; }
+.story-comparisons > p { margin: var(--space-md) 0; }
+.story-comparisons [role="tabpanel"] h3 { display: none; }
