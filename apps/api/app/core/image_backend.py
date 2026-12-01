@@ -12,6 +12,7 @@ from openai import AsyncOpenAI
 from PIL import Image, ImageDraw
 
 from app.config import settings
+from app.core.image_references import AGY_MAX_IMAGE_INPUTS, label_reference_numbers, pack_reference_images
 from app.providers import codex_imagegen
 
 logger = logging.getLogger(__name__)
@@ -739,6 +740,17 @@ class AntigravityImageBackend(ImageBackend):
         from pathlib import Path
 
         full_prompt = _compose_prompt(prompt, negative_prompt, context)
+        if reference_images and len(reference_images) > AGY_MAX_IMAGE_INPUTS:
+            numbers = list(range(1, len(reference_images) + 1))
+            full_prompt = label_reference_numbers(full_prompt, numbers)
+            full_prompt += (
+                f"\nThe visual references are tiles labeled R1 through R{numbers[-1]} on the attached sheets. "
+                "Use each tile for its specified subject or style. Omit the sheet grid and labels from the artwork."
+            )
+            labels = (context or {}).get("reference_labels") or []
+            if len(labels) == len(numbers):
+                full_prompt += "\n" + "\n".join(f"R{n}: {label}" for n, label in zip(numbers, labels, strict=True))
+            reference_images = await asyncio.to_thread(pack_reference_images, reference_images, AGY_MAX_IMAGE_INPUTS)
         aspect_ratio = _nearest_ratio(size)
         req_id = f"panel_{uuid.uuid4().hex[:10]}"
 
@@ -1015,9 +1027,11 @@ class ComfyUIImageBackend(ImageBackend):
 class InstrumentedImageBackend(ImageBackend):
     """Transparent telemetry proxy wrapping any ImageBackend to record every image generation/inpaint call."""
 
-    def __init__(self, inner: ImageBackend, backend_name: str, default_model: str | None = None) -> None:
+    def __init__(self, inner: ImageBackend, backend_name: str, default_model: str | None = None,
+                 *, backend_type: str | None = None) -> None:
         self._inner = inner
         self._backend_name = backend_name
+        self.backend_type = backend_type or backend_name
         self._default_model = default_model or getattr(inner, "_model", None) or backend_name
 
     async def generate(
@@ -1203,4 +1217,4 @@ def get_image_backend(backend_name: str | None = None, model: str | None = None)
     else:
         inner = MockImageBackend()
     provider_label = resolved.provider_key if (not backend_name and resolved.source == "database") else backend
-    return InstrumentedImageBackend(inner, backend_name=provider_label, default_model=eff_model)
+    return InstrumentedImageBackend(inner, backend_name=provider_label, default_model=eff_model, backend_type=backend)

@@ -263,7 +263,7 @@ class RenderAgent:
 
         plans = await self._plan_panels(storyboard, [panel for page, _ in pending for panel in page["panels"]])
         fallback = []
-        backend_key = getattr(self.backend, "_backend_name", self.image_backend_name)
+        backend_key = getattr(self.backend, "backend_type", self.image_backend_name)
         for page, auto_ids in pending:
             art = PageArt(page, direction, self.size, backend=backend_key)
             metas = []
@@ -669,9 +669,10 @@ class RenderAgent:
         if not prompt.strip() or not panel_id:
             return False
 
-        effective_ids, reference_images, context, ref_names, _ = await self._reference_context(
+        effective_ids, reference_images, context, ref_names, image_labels = await self._reference_context(
             panel_id, reference_asset_ids,
         )
+        context["reference_labels"] = image_labels
         neg = negative_prompt or DEFAULT_PANEL_NEGATIVE
         target_size = self.panel_sizes.get(panel_id, self.size)
 

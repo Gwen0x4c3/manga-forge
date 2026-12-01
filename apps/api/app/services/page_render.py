@@ -4,25 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import io
-import math
-import re
 from itertools import groupby
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
 
 from app.config import settings
+from app.core.image_references import AGY_MAX_IMAGE_INPUTS, label_reference_numbers, pack_reference_images, png_bytes
 from app.core.layout_engine import LayoutEngine
 from app.core.telemetry import usage_context
 from app.models.generation_run import GenerationRun
 from app.services import generation_service, storage_service
-
-_IMAGE_NUMBERS = re.compile(r"\b(?:style reference image\(s\)|images?)\s+(\d+(?:,\s*\d+)*)", re.I)
-
-
-def _png(im: Image.Image) -> bytes:
-    out = io.BytesIO()
-    im.save(out, "PNG")
-    return out.getvalue()
 
 
 def _coords(box, size):
@@ -40,7 +31,7 @@ class PageArt:
 
     def __init__(self, page: dict, reading_direction: str, size: tuple[int, int], *, backend: str | None = None):
         # Reserve the final attachment for the layout guide. Agy accepts three inputs in total.
-        self._direct_refs = 2 if backend == "antigravity" else 5
+        self._direct_refs = AGY_MAX_IMAGE_INPUTS - 1 if backend == "antigravity" else 5
         engine = LayoutEngine()
         self.page_number = page["page_number"]
         self.layout = page.get("layout") or "2x2"
@@ -68,15 +59,9 @@ class PageArt:
                 self._ref_numbers[key] = len(self.reference_images)
             numbers.append(self._ref_numbers[key])
 
-        def global_labels(match):
-            indices = [int(n) for n in match[1].split(",")]
-            if any(n < 1 or n > len(numbers) for n in indices):
-                return match[0]
-            return "reference " + ", ".join(f"R{numbers[n - 1]}" for n in indices)
-
         x, y, right, bottom = _coords(box, (1000, 1000))
         brief = (f"Panel {len(self._briefs) + 1} · bounds ({x},{y}) to ({right},{bottom}). "
-                 + _IMAGE_NUMBERS.sub(global_labels, prompt))
+                 + label_reference_numbers(prompt, numbers))
         if numbers:
             brief += "\nVisual references for this panel: " + ", ".join(f"R{n}" for n in numbers) + "."
         if negative_prompt:
@@ -107,29 +92,12 @@ class PageArt:
     def attachments(self):
         if not self.reference_images:
             return []
-        refs = self.reference_images
-        if len(refs) > self._direct_refs:
-            # Preserve every selected reference and its index without exceeding provider input limits.
-            per_sheet = max(min(4, self._direct_refs), math.ceil(len(refs) / self._direct_refs))
-            refs = []
-            for start in range(0, len(self.reference_images), per_sheet):
-                group = self.reference_images[start:start + per_sheet]
-                cols = math.ceil(math.sqrt(len(group)))
-                tile = min(512, 2048 // cols)
-                sheet = Image.new("RGB", (cols * tile, math.ceil(len(group) / cols) * tile), "white")
-                draw = ImageDraw.Draw(sheet)
-                for pos, (data, _) in enumerate(group):
-                    x, y = (pos % cols) * tile, (pos // cols) * tile
-                    with Image.open(io.BytesIO(data)) as source:
-                        thumb = ImageOps.contain(source.convert("RGB"), (tile - 8, tile - 36))
-                    sheet.paste(thumb, (x + (tile - thumb.width) // 2, y + 32))
-                    draw.text((x + 8, y + 4), f"R{start + pos + 1}", fill="black", font_size=22)
-                refs.append((_png(sheet), "image/png"))
+        refs = pack_reference_images(self.reference_images, self._direct_refs)
         guide = Image.new("RGB", self.size, "white")
         draw = ImageDraw.Draw(guide)
         for box in self.boxes:
             draw.rectangle(_coords(box, self.size), outline="black", width=2)
-        return [*refs, (_png(guide), "image/png")]
+        return [*refs, (png_bytes(guide), "image/png")]
 
 
 def _ink_edge(image, axis, expected, start, end, outside):
@@ -198,13 +166,13 @@ def _store_page(episode_id, data, boxes):
         page = source.convert("RGB")
         prefix = f"generated/{episode_id}"
         page_path = storage_service.generate_object_key(prefix, "page.png")
-        storage_service.upload_file(settings.MINIO_BUCKET, page_path, _png(page), "image/png")
+        storage_service.upload_file(settings.MINIO_BUCKET, page_path, png_bytes(page), "image/png")
         crops = []
         art_boxes = measured_boxes(page, boxes)
         for box in art_boxes:
             crop = page.crop(_coords(box, page.size))
             path = storage_service.generate_object_key(prefix, "panel.png")
-            storage_service.upload_file(settings.MINIO_BUCKET, path, _png(crop), "image/png")
+            storage_service.upload_file(settings.MINIO_BUCKET, path, png_bytes(crop), "image/png")
             crops.append(path)
     return page_path, crops, art_boxes
 

@@ -1,10 +1,16 @@
+import asyncio
 import io
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
-from app.core.layout_engine import LayoutEngine
+import pytest
+from PIL import Image, ImageChops, ImageColor
+
+from app.core.image_backend import AntigravityImageBackend
+from app.core.layout_engine import LayoutEngine, PanelImage
 from app.services import episode_layout
 from app.services.page_render import PageArt
-from PIL import Image
 
 
 def png(color):
@@ -103,3 +109,56 @@ def test_agy_packs_three_references_and_keeps_the_layout_guide():
     assert len(sheets) == 3
     assert "tiles labeled R1" in art.prompt and "reference R1, R2, R3" in art.prompt
     assert Image.open(io.BytesIO(sheets[-1][0])).size == art.size
+
+
+def test_offscreen_speech_drops_the_tail_at_the_chosen_balloon_position():
+    engine = LayoutEngine()
+
+    def draw(style, override=None):
+        canvas = Image.new("RGBA", (620, 750), "silver")
+        dialogue = {"speaker": "Caller", "type": style, "text": "Hello?", "speaker_position": "bottom-left"}
+        if override:
+            dialogue["custom_box"] = {"style": override}
+        meta, = engine._render_panel_dialogues(canvas, PanelImage(b"", "p", [dialogue]), 0, 0, 620, 750)
+        return canvas.convert("RGB"), meta
+
+    remote, meta = draw("offscreen")
+    assert meta["speaker"] == "Caller" and meta["style"] == "offscreen" and meta["y_pct"] > 0.5
+    spoken, _ = draw("speech")
+    difference = ImageChops.difference(remote, spoken).getbbox()
+    assert difference and difference[3] - difference[1] <= 24
+    edited, _ = draw("offscreen", "speech")
+    assert not ImageChops.difference(edited, spoken).getbbox()
+
+
+@pytest.mark.parametrize("count", [3, 8])
+def test_agy_bridge_sends_originals_or_numbered_tiles_in_one_request(count, tmp_path, monkeypatch):
+    colors = ["red", "green", "blue", "orange", "pink", "purple", "brown", "navy"][:count]
+    refs = [(png(color), "image/png") for color in colors]
+    backend = AntigravityImageBackend(endpoint=str(tmp_path))
+    prompt = f"Image 1 shows the face. Image {count} shows the costume."
+
+    async def answer_request(_):
+        request_file, = (tmp_path / "requests").glob("*.json")
+        request = json.loads(request_file.read_text())
+        paths = [Path(p) for p in request["image_paths"]]
+        if count == 3:
+            assert [p.read_bytes() for p in paths] == [data for data, _ in refs]
+            assert request["prompt"] == prompt
+        else:
+            assert len(paths) <= 3
+            assert "reference R8 shows the costume" in request["prompt"]
+            assert "R8: navy" in request["prompt"]
+            expected = [ImageColor.getrgb(color) for color in colors]
+            found = []
+            for path in paths:
+                with Image.open(path) as sheet:
+                    thumbnail = sheet.resize((16, 16), Image.Resampling.NEAREST)
+                    pixels = (thumbnail.getpixel((x, y)) for y in range(16) for x in range(16))
+                    found.extend(dict.fromkeys(pixel for pixel in pixels if pixel in expected))
+            assert found == expected
+        (tmp_path / "outputs" / request_file.name).write_text(json.dumps({"image_path": str(paths[0])}))
+
+    monkeypatch.setattr(asyncio, "sleep", answer_request)
+    result = asyncio.run(backend.generate(prompt, reference_images=refs, context={"reference_labels": colors}))
+    assert result.image_data

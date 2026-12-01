@@ -165,6 +165,10 @@ async def test_next_page_resolves_shortened_name_before_attaching_character_refs
             "panels": [{
                 "panel_id": "model-id", "scene": "睁大眼睛" if closeup else "走到门前", "prompt": "The boy pauses",
                 "characters": [{"name": "博道" if closeup else "佐藤博道"}], "source_numbers": [1],
+                "dialogue": [
+                    {"speaker": "时雨", "type": "speech", "text": "等一下。"},
+                    {"speaker": "博道", "type": "speech", "text": "嗯？"},
+                ] if closeup else [],
                 # On page 2 the model's number points at the offscreen person mentioned in prose.
                 "visible_asset_numbers": [1],
             }],
@@ -190,6 +194,7 @@ async def test_next_page_resolves_shortened_name_before_attaching_character_refs
     assert [item["name"] for item in requested[1]["visible_asset_candidates"]] == ["时雨", "佐藤博道", "铃木"]
     assert requested[1]["previous_page"]["visible_characters"] == ["佐藤博道"]
     assert [page["panels"][0]["novel_asset_ids"] for page in board["pages"]] == [["lead"], ["lead"]]
+    assert [line["type"] for line in board["pages"][1]["panels"][0]["dialogue"]] == ["offscreen", "speech"]
 
 
 def test_numbered_character_still_works_without_resolvable_structured_cast():
@@ -199,3 +204,16 @@ def test_numbered_character_still_works_without_resolvable_structured_cast():
         "source_numbers": [1], "visible_asset_numbers": [1], "characters": [{"name": "Sato"}],
     }])
     assert novel_storyboard.panel_asset_ids(page.panels[0], catalog) == ["lead"]
+
+
+@pytest.mark.parametrize(("direction", "first", "second", "expected"), [
+    ("rtl", "top-left", "top-right", ["top-right", "top-left"]),
+    ("ltr", "bottom-right", "bottom-left", ["bottom-left", "bottom-right"]),
+    ("rtl", "top-left", "bottom-right", ["top-left", "bottom-right"]),
+])
+def test_two_balloons_follow_the_dialogue_order(direction, first, second, expected):
+    lines = [{"type": "speech", "speaker": "A", "speaker_position": first},
+             {"type": "offscreen", "speaker": "B", "speaker_position": second}]
+    novel_storyboard.assign_dialogue_cues(lines, [], [], direction)
+    assert [line["speaker_position"] for line in lines] == expected
+    assert [line["speaker"] for line in lines] == ["A", "B"]

@@ -24,7 +24,11 @@ class CharacterState(_JsonCoercedModel):
 class Dialogue(_JsonCoercedModel):
     speaker: str = Field(default="", description="Who is speaking (empty for narration/sfx)")
     text: str = Field(description="Dialogue text in the manga's language")
-    type: str = Field(default="speech", description="speech|thought|narration|sfx")
+    type: str = Field(
+        default="speech",
+        description="speech|offscreen|thought|shout|whisper|narration|sfx. Use offscreen for speech "
+                    "from someone outside the frame, including a remote caller.",
+    )
     speaker_position: str = Field(
         default="top-right",
         description="Bubble corner inside panel: top-right|top-left|bottom-right|bottom-left",

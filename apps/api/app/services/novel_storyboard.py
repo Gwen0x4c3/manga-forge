@@ -163,6 +163,22 @@ def panel_asset_ids(panel, catalog):
     return selected
 
 
+def assign_dialogue_cues(lines, visible_ids, characters, direction):
+    """Resolve cues on newly scripted panels, before any manual bubble placement."""
+    for line in lines:
+        if line["type"] == "speech" and line["speaker"]:
+            speaker_id = resolve_panel_character(line["speaker"], characters)
+            if speaker_id and speaker_id not in visible_ids:
+                line["type"] = "offscreen"
+    if len(lines) == 2:
+        first, second = lines
+        for row in ("top", "bottom"):
+            leading = f"{row}-right" if direction == "rtl" else f"{row}-left"
+            trailing = f"{row}-left" if direction == "rtl" else f"{row}-right"
+            if first["speaker_position"] == trailing and second["speaker_position"] == leading:
+                first["speaker_position"], second["speaker_position"] = leading, trailing
+
+
 async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, language, *, db=None):
     sources = {}
     for p, fragment in group:
@@ -222,9 +238,14 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "tier is a wide anchor. Use a splash or 1-3 panels for an earned reveal, silence or genuinely short beat. "
         "Look at recent_layouts. Repeating a grid suits a deliberately repeated rhythm; when the rhythm "
         "changes, give the new beat a different amount of space. For an extended conversation build a "
-        "sequence of different subjects. Cut to the other speaker when their identity and situation are "
-        "established. If they must stay offstage, let their words play over a hand, an object or empty "
-        "space. A change in camera angle alone leaves the reader looking at the same face. "
+        "sequence of different subjects. When an identified speaker delivers a revealing line, consider a "
+        "reverse shot showing their delivery, followed by the listener's reaction. This applies across a phone "
+        "call as well as across a table. Keep callers in their separate spaces. If the other location is unknown, "
+        "a close-up with a neutral background is enough. Preserve concealed identities and deliberate silences. "
+        "For each spoken line record the actual speaker (including a first-person narrator speaking aloud). "
+        "For an audible speaker outside the frame use dialogue.type=offscreen; leave them out of characters and "
+        "visible_asset_numbers. For a cut to that speaker include their character and asset, and use speech. "
+        "Keep the receiver or phone consistent across the call. "
         "Avoid giving routine movement half a page or inventing extra action to hit a panel count. "
         "Let a final image, discovery or change of expression carry a page turn where the material supports it. "
         "Leave dialogue empty when the image speaks. Preserve distinctive spoken lines and subtext, condensing "
@@ -233,7 +254,8 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "On an exposition-heavy page, choose the one or two facts the next scene actually depends on. "
         "Drop lists of places, statistics and backstory unless a specific item pays off here. Aim for zero to "
         "two short narrator boxes over the whole page. Spoken exchanges can carry more lines. "
-        "Keep the balloons clear of faces and evidence; reserve only the space needed for the actual lines. "
+        f"Place dialogue balloons in conversational order, {order} within a row. Keep them "
+        "clear of faces and evidence; reserve only the space needed for the actual lines. "
         "Stage every shot according to art_direction. The renderer appends the book's art direction and palette "
         "to each panel. Omit medium, palette and style keywords from individual drawing prompts. "
         "Use the panel prompt for the action, eyeline, framing and what to emphasize. Acting notes are "
@@ -368,6 +390,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
                          "object. Escape quotes inside strings. Keep source and asset indices within their lists."},
                     ]
     panels = []
+    characters = [asset for asset in catalog if asset["type"] == "character"]
     for j, panel in enumerate(page.panels, 1):
         data = panel.model_dump(exclude={"source_numbers", "visible_asset_numbers"})
         data["panel_id"] = f"{page_idx}-{j}"
@@ -376,6 +399,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
             for n in dict.fromkeys(panel.source_numbers)
         ]
         data["novel_asset_ids"] = panel_asset_ids(panel, catalog)
+        assign_dialogue_cues(data["dialogue"], data["novel_asset_ids"], characters, direction)
         panels.append(data)
     return {"page_number": page_idx, "layout": page.layout, "panels": panels}
 

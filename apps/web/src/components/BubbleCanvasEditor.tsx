@@ -28,6 +28,7 @@ interface Props {
 
 const BUBBLE_STYLES = [
     { value: 'speech', label: '标准对白' },
+    { value: 'offscreen', label: '画外对白（无尾尖）' },
     { value: 'shout', label: '呐喊尖刺' },
     { value: 'thought', label: '心声云朵' },
     { value: 'whisper', label: '低语虚线' },
@@ -741,7 +742,7 @@ export default function BubbleCanvasEditor({
                                         </div>
                                         <div className="space-y-1">
                                             <label className="block mf-label">
-                                                尾尖方向
+                                                {(selectedDraftLoc.dialogue.custom_box?.style || selectedDraftLoc.dialogue.type) === 'offscreen' ? '气泡位置' : '尾尖方向'}
                                             </label>
                                             <Select
                                                 size="small"

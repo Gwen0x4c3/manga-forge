@@ -648,7 +648,10 @@ async def preview_novel_panels(db, project_id, board, size=(1024, 1024), *, epis
         })
     by_panel = {preview["panel_id"]: preview for preview in previews}
     pages = []
-    backend_key = board["novel_visual_profile"].get("image_backend") or resolve_role_config("image_gen").provider_key
+    backend_key = board["novel_visual_profile"].get("image_backend")
+    if not backend_key:
+        binding = resolve_role_config("image_gen")
+        backend_key = getattr(binding, "interface_type", binding.provider_key)
     for page in numbered_pages(board):
         art = PageArt(page, board.get("reading_direction", "ltr"), size, backend=backend_key)
         page_refs = {}
@@ -794,6 +797,7 @@ def validate_novel_backend(backend_key):
 async def render_novel_panels(agent, board, panels, *, resume=False, keep_history=False, whole_page=False):
     binding = resolve_role_config("image_gen")
     backend_key = agent.image_backend_name or binding.provider_key
+    backend_type = agent.image_backend_name or getattr(binding, "interface_type", backend_key)
     model = agent.image_model or (binding.model if not agent.image_backend_name else None)
     validate_novel_backend(backend_key)
     continuation = await episode_continuation_art(agent.db, agent.episode)
@@ -866,7 +870,7 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
                 run.params = {**params, "page_count": len(pages), "pages_completed": completed,
                               "preparing_page_number": page["page_number"]}
                 await agent.db.commit()
-            art = PageArt(page, reading_direction, agent.size, backend=backend_key)
+            art = PageArt(page, reading_direction, agent.size, backend=backend_type)
             metas = []
             for panel_plan in plans:
                 prompt, refs, meta, keys = await panel_plan.prepare_draw(agent, style_images_by_ids, designs)

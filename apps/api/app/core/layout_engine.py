@@ -610,6 +610,8 @@ class LayoutEngine:
         elif bubble_type == "sfx":
             draw = ImageDraw.Draw(canvas)
             self._draw_sfx_text(draw, lines, x, y, bubble_w, bubble_h, font)
+        elif bubble_type == "offscreen":
+            self._draw_speech_bubble(canvas, lines, x, y, bubble_w, bubble_h, "none", font, vertical=vertical)
         else:
             self._draw_speech_bubble(canvas, lines, x, y, bubble_w, bubble_h, position_hint, font, vertical=vertical)
 
