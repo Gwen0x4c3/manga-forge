@@ -94,6 +94,8 @@ React 19、TypeScript 与 Semi UI 构建工作台，FastAPI 提供接口，Celer
 
 ## 本地启动
 
+支持容器镜像的版本可直接 [通过 Docker Compose 部署](docs/docker.md)，无需克隆仓库。
+
 安装 uv、Node.js 22.13+、Docker 和 Docker Compose，在仓库根目录运行以下命令。
 
 ```sh

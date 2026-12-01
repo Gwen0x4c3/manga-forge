@@ -1,0 +1,76 @@
+name: Docker images
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Select image tag
+        run: |
+          version=smoke
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            version="$GITHUB_REF_NAME"
+            [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          fi
+          echo "MANGAFORGE_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build API and web
+        run: |
+          for target in api web; do
+            docker build -f "docker/${target^}.Dockerfile" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.licenses=MIT" \
+              -t "ghcr.io/gwen0x4c3/manga-forge-$target:$MANGAFORGE_VERSION" .
+          done
+      - name: Test installation from a clean directory
+        run: bash docker/smoke.sh "$MANGAFORGE_VERSION"
+      - name: Push tested images
+        if: github.event_name == 'release'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for target in api web; do
+            image="ghcr.io/gwen0x4c3/manga-forge-$target:$MANGAFORGE_VERSION"
+            docker tag "$image" "$image-$ARCH"
+            docker push "$image-$ARCH"
+          done
+
+  publish:
+    name: Publish multi-architecture tags
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    env:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for target in api web; do
+            image="ghcr.io/gwen0x4c3/manga-forge-$target:$GITHUB_REF_NAME"
+            docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64"
+          done

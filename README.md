@@ -94,6 +94,8 @@ Choose providers for writing, vision, images and embeddings in the Model Hub and
 
 ## Run locally
 
+For a release with published container images, [deploy with Docker Compose](docs/docker.md) using the release’s Compose file.
+
 Install uv, Node.js 22.13+, Docker and Docker Compose. From the repository root, run the following commands.
 
 ```sh

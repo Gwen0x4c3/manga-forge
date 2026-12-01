@@ -64,7 +64,7 @@
           <h2 id="studio-title">$studio_title</h2>
           <p class="lead">$studio_description</p>
         </div>
-        <div class="workbench" data-kind="product" data-workbench>
+        <div class="workbench" data-kind="product" data-tab-group>
           <div class="workbench-tabs" aria-label="$studio_tabs" data-tabs hidden>
             <button type="button" id="tab-layout" aria-controls="pane-layout">$studio_layout</button>
             <button type="button" id="tab-reader" aria-controls="pane-reader">$studio_reader</button>
@@ -122,21 +122,35 @@
           <h2 id="install-title">$install_title</h2>
           <p class="lead">$install_description</p>
           <div class="actions">
-            <a class="button button-primary" href="$quickstart_url">$install_primary</a>
+            <a class="button button-primary" href="https://github.com/Gwen0x4c3/manga-forge/blob/main/docs/docker.md">$install_primary</a>
             <a class="button button-quiet" href="https://github.com/Gwen0x4c3/manga-forge/releases/latest">$install_release</a>
           </div>
         </div>
-        <div class="command">
-          <div class="command-head">
-            <span>$command_title</span>
-            <button type="button" class="copy-button" data-copy data-copied="$copied" data-failed="$copy_failed" hidden>$copy</button>
+        <div class="setup-commands" data-tab-group>
+          <div class="workbench-tabs" aria-label="$install_tabs" data-tabs hidden>
+            <button type="button" id="tab-docker" aria-controls="pane-docker">Docker</button>
+            <button type="button" id="tab-source-install" aria-controls="pane-source-install">$install_source_tab</button>
           </div>
-          <pre><code id="setup-code">git clone https://github.com/Gwen0x4c3/manga-forge.git
+          <div id="pane-docker" class="command">
+            <div class="command-head">
+              <span>$docker_command_title</span>
+              <button type="button" class="copy-button" data-copy data-copied="$copied" data-failed="$copy_failed" hidden>$copy</button>
+            </div>
+            <pre><code>$docker_command</code></pre>
+            <span class="visually-hidden" role="status" data-copy-status></span>
+          </div>
+          <div id="pane-source-install" class="command">
+            <div class="command-head">
+              <a href="$quickstart_url">$source_command_title</a>
+              <button type="button" class="copy-button" data-copy data-copied="$copied" data-failed="$copy_failed" hidden>$copy</button>
+            </div>
+            <pre><code>git clone https://github.com/Gwen0x4c3/manga-forge.git
 cd manga-forge
 cp -n .env.example .env
 make install
 make infra</code></pre>
-          <span class="visually-hidden" role="status" data-copy-status></span>
+            <span class="visually-hidden" role="status" data-copy-status></span>
+          </div>
         </div>
       </div>
     </section>

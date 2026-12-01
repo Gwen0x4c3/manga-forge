@@ -8,6 +8,7 @@ This file records user-facing changes to MangaForge. New entries go under
 ### Added
 
 - Bilingual project website with finished manga samples, workbench screenshots, and a self-hosting guide.
+- Docker Compose deployment from versioned GitHub Container Registry images for x86-64 and ARM64.
 
 ## [0.1.0] - 2026-11-30
 

@@ -17,6 +17,16 @@ IMAGES = (
 )
 
 
+def docker_command() -> str:
+    guide = (REPO / "docs" / "docker.md").read_text(encoding="utf-8")
+    sections = ("## Install", "### Latest release", "### First startup")
+    commands = []
+    for section in sections:
+        body = guide.split(f"\n{section}\n", 1)[1]
+        commands.append(body.split("```sh\n", 1)[1].split("\n```", 1)[0])
+    return "(\nset -eu\n\n" + "\n\n".join(commands) + "\n)"
+
+
 def build(output: Path) -> None:
     assets = output / "assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -28,10 +38,12 @@ def build(output: Path) -> None:
         shutil.copyfile(HERE / "assets" / name, assets / name)
     template = Template((HERE / "page.html").read_text(encoding="utf-8"))
     locales = json.loads((HERE / "locales.json").read_text(encoding="utf-8"))
+    docker_setup = html.escape(docker_command())
     for locale, labels in locales.items():
         folder = output if locale == "en" else output / "zh"
         folder.mkdir(exist_ok=True)
         values = {key: html.escape(value) for key, value in labels.items()}
+        values["docker_command"] = docker_setup
         (folder / "index.html").write_text(template.substitute(values), encoding="utf-8")
     (output / ".nojekyll").touch()
 
