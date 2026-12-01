@@ -142,3 +142,5 @@ figcaption, .caption { font-size: var(--text-sm); color: var(--color-muted); }
 .guide section p, .guide figure { margin: var(--space-md) 0 0; }
 .guide section p { line-height: 1.75; }
 .guide figcaption { margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }
+.guide-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-lg); align-items: start; }
+.guide-comparison img { display: block; max-width: 100%; height: auto; }

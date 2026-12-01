@@ -69,9 +69,11 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 **海空りく《我和女友的妹妹接吻了》· 第 1 话《黑白青春的自白》**。以下两页均由 Agy 整页绘制，MangaForge 排入简体中文对白。
 
-| 第 10 页 · 晴香递来果汁 | 第 26 页 · 父亲来电 |
+| 第 10 页 · 晴香递来果汁 | 第 26 页同段重绘 · 父亲来电 |
 | :---: | :---: |
-| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="晴香双手递来一罐果汁，博道慌忙掩饰自己的紧张"></a> | <a href="docs/assets/showcase/novel_ch1_p26.webp"><img src="docs/assets/showcase/novel_ch1_p26.webp" width="365" alt="博道握着电话听父亲讲起婚事，镜头从听筒切到眼神和房间空镜"></a> |
+| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="晴香双手递来一罐果汁，博道慌忙掩饰自己的紧张"></a> | <a href="docs/assets/showcase/novel_phone_holdout.webp"><img src="docs/assets/showcase/novel_phone_holdout.webp" width="365" alt="博道在家追问婚事，镜头切到机场里的父亲，末格父亲的声音从画外传来"></a> |
+
+这次把官方对应页留到验收，用同一份分镜画了两版电话戏。[看官方局部和两版成稿](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#phone-call) · [第 26 页原全彩版](docs/assets/showcase/novel_ch1_p26.webp)
 
 **成稿阅读** · 在缩略图总览中浏览本话 32 页，点任意一页即可放大翻阅。
 

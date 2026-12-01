@@ -40,8 +40,8 @@
     "manga_description": "Recover the cast and clues. Draw the next chapter.",
     "manga_credit": "Sample continuation of Uncle from Another World",
     "novel_title": "Adapt a novel",
-    "novel_description": "Turn EPUB, TXT or Markdown into editable, full-colour pages.",
-    "novel_phone_alt": "Full-colour manga page showing a boy reacting to a phone call from his father",
+    "novel_description": "A father calls from the airport. Follow the same passage from the novel through four panels, with the reply heard offscreen.",
+    "novel_phone_alt": "The phone call cuts between Hiromichi at home and his father at the airport.",
     "novel_credit": "Sample adaptation of I Kissed My Girlfriend’s Little Sister",
     "install_title": "Set up your own studio.",
     "install_description": "Use Docker Compose once a release has published images. Open localhost:5173 to connect your own models.",
@@ -61,7 +61,8 @@
     "guide_title": "Continue a manga from its novel",
     "guide_link": "Guide · Continue a manga from its novel",
     "guide_description": "Find where the manga left off in the novel, then draw the next scene using the manga’s visual references.",
-    "guide_other_url": "../../zh/guides/source-guided-continuation/"
+    "guide_other_url": "../../zh/guides/source-guided-continuation/",
+    "compare_phone": "Compare with the official manga"
   },
   "zh": {
     "lang": "zh-CN",
@@ -104,8 +105,8 @@
     "manga_description": "导入原作，提取角色和未回收的伏笔，从已有故事接着画下一话。",
     "manga_credit": "《异世界舅舅》续画样页",
     "novel_title": "把小说改成漫画",
-    "novel_description": "导入小说卷本，复用书内插图做人物参考，把原文改编为可编辑的全彩漫画。",
-    "novel_phone_alt": "全彩漫画页，博道接到父亲电话，画面在眼神和房间之间切换",
+    "novel_description": "父亲从机场打来电话。小说里的一段对话，画成父子两地的四格交谈，末格留下电话那头的声音。",
+    "novel_phone_alt": "博道在家接听电话，镜头切到在机场微笑的父亲，再回到博道。",
     "novel_credit": "《我和女友的妹妹接吻了》改编样页",
     "install_title": "搭起自己的工作台",
     "install_description": "正式版发布镜像后，用 Docker Compose 部署，打开 localhost:5173 配置自己的模型。",
@@ -125,6 +126,7 @@
     "guide_title": "按原著小说续画漫画",
     "guide_link": "操作教程 · 按原著小说续画漫画",
     "guide_description": "在漫画画到一半的地方接回小说，用原稿的画风和人物造型画完下一场戏。",
-    "guide_other_url": "../../../guides/source-guided-continuation/"
+    "guide_other_url": "../../../guides/source-guided-continuation/",
+    "compare_phone": "对照官方漫画"
   }
 }

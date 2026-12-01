@@ -12,6 +12,9 @@ SHOWCASE = REPO / "docs" / "assets" / "showcase"
 IMAGES = (
     "novel_ch1_p10.webp",
     "novel_ch1_p26.webp",
+    "novel_phone_holdout.webp",
+    "novel_phone_official_detail.webp",
+    "novel_phone_style_only.webp",
     "story_atlas_timeline.jpg",
     "novel_ch1_thumbnails.webp",
     "source_guided_reader.webp",

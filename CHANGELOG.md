@@ -5,10 +5,23 @@ This file records user-facing changes to MangaForge. New entries go under
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
 ### Added
 
+- Continue an imported manga from a passage in its source novel. Review the suggested starting point, adjust it across cuts or flashbacks, and carry the adopted pages and character designs into the next installment.
+- Review a worked example that sets aside the official pages, adapts the same telephone exchange from the novel, and compares two renders with different reference inputs.
 - Bilingual project website with finished manga samples, workbench screenshots, and a self-hosting guide.
 - Docker Compose deployment from versioned GitHub Container Registry images for x86-64 and ARM64.
+
+### Changed
+
+- Novel storyboards can cut to either participant in a conversation. Offscreen speech has its own editable, tailless balloon style. Two newly scripted balloons sharing a row follow the page's reading direction.
+- Agy packs excess visual references into numbered sheets for whole pages and panel redraws. Each whole-page request reserves its last attachment for the layout guide.
+
+### Upgrading
+
+- Apply the new novel-continuation migration with `make migrate` for a source installation. Docker Compose runs migrations on startup. [Docker upgrade guide](docs/docker.md#upgrade)
 
 ## [0.1.0] - 2026-11-30
 
@@ -27,5 +40,6 @@ First stable release of the self-hosted MangaForge workbench.
 
 - Keep the Google Flow browser connector paused. Google reported unusual activity during testing. See the [Flow note](README.md#google-flow).
 
-[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.1.0...main
+[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.2.0...main
+[0.2.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.1.0

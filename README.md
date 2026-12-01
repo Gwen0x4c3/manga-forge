@@ -69,9 +69,11 @@ Import EPUB, TXT or Markdown and reuse character designs and book illustrations 
 
 Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy drew each full page in one image request. MangaForge added the Simplified Chinese lettering.
 
-| Page 10 · Haruka offers a drink | Page 26 · A call from Dad |
+| Page 10 · Haruka offers a drink | Page 26 passage · A call from Dad, redrawn with manga references |
 | :---: | :---: |
-| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="Haruka offers a can of juice as Hiromichi tries to hide his nerves"></a> | <a href="docs/assets/showcase/novel_ch1_p26.webp"><img src="docs/assets/showcase/novel_ch1_p26.webp" width="365" alt="Hiromichi listens to his father on the phone, with cuts to his eyes and the quiet room"></a> |
+| <a href="docs/assets/showcase/novel_ch1_p10.webp"><img src="docs/assets/showcase/novel_ch1_p10.webp" width="365" alt="Haruka offers a can of juice as Hiromichi tries to hide his nerves"></a> | <a href="docs/assets/showcase/novel_phone_holdout.webp"><img src="docs/assets/showcase/novel_phone_holdout.webp" width="365" alt="Hiromichi at home and his father at the airport, drawn from the same call in the novel"></a> |
+
+We held back the official pages for this scene and drew the call twice from one storyboard. [Compare the official detail and both renders](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#phone-call) · [Original colour page 26](docs/assets/showcase/novel_ch1_p26.webp)
 
 **Finished-page reader** · Browse all 32 pages as thumbnails and open any page at full size.
 
