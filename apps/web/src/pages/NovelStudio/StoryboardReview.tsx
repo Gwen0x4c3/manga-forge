@@ -1,14 +1,15 @@
 import { useId, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banner, Button, Modal, Select, TextArea, Toast } from '@douyinfe/semi-ui'
+import { Banner, Button, Image, Modal, Select, TextArea, Toast } from '@douyinfe/semi-ui'
 import NovelSourceLinks from '@/components/NovelSourceLinks'
 import { novelService } from '@/services/novel'
 import type { NovelPanelReference, NovelPanelRenderPreview, NovelRenderPreview } from '@/services/novel'
-import { episodeService, generationService } from '@/services/project'
-import type { PanelBoxItem, Storyboard, StoryboardPage, StoryboardPanel } from '@/services/project'
+import { episodeService, generationService, isSampleRender, storageFileUrl } from '@/services/project'
+import type { GenerationRun, PanelBoxItem, Storyboard, StoryboardPage, StoryboardPanel } from '@/services/project'
 import AssetReadiness from './AssetReadiness'
 import { Chevron, Field, summaryClass, TextSkeleton } from './fields'
 import { describePageArt } from '@/utils/renderArt'
+import { styleSourceLabels } from './visualLabels'
 
 const layoutLabels: Record<string, string> = {
     splash: '整页单格',
@@ -93,7 +94,7 @@ function PanelReferences({ panel, preview, options, onChange }: {
                     onChange={(value) => onChange({ novel_reference_assets: [...assets, { asset_id: String(value), image_id: null }] })} />}
                 <Field label="画风参考图">
                     <Select size="small" multiple value={styles}
-                        optionList={options.style_options.map((style) => ({ value: style.id, label: style.filename }))}
+                        optionList={options.style_options.map((style) => ({ value: style.id, label: `${style.filename} · ${styleSourceLabels[style.source]}` }))}
                         onChange={(value) => onChange({ novel_style_reference_ids: value as string[] })} />
                 </Field>
                 {(panel.novel_reference_assets !== undefined || panel.novel_style_reference_ids !== undefined) && (
@@ -192,8 +193,9 @@ function ReviewPanel({ id, projectId, panel, index, preview, editable, onChange 
     )
 }
 
-export function ReviewForm({ projectId, episodeId, title, memoryId, initial, disabled, canRender, onRender, pageNumber }: {
+export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memoryId, initial, disabled, canRender, onRender, pageNumber, allowSample = false }: {
     projectId: string
+    sourceSeriesId?: string
     episodeId: string
     title: string
     memoryId: string
@@ -201,6 +203,7 @@ export function ReviewForm({ projectId, episodeId, title, memoryId, initial, dis
     disabled: boolean
     canRender: boolean
     pageNumber?: number
+    allowSample?: boolean
     onRender: (memoryId: string) => Promise<unknown>
 }) {
     const sectionId = useId()
@@ -233,32 +236,73 @@ export function ReviewForm({ projectId, episodeId, title, memoryId, initial, dis
             Toast.success('分镜已保存')
         },
     })
-    const render = useMutation({
-        mutationFn: async () => {
-            const board = {
-                ...draft,
-                pages: draft.pages.map((page) => ({
-                    ...page,
-                    panels: page.panels.map((panel) => {
-                        const references = panelPreviews.get(panel.panel_id)?.references ?? []
-                        return {
-                            ...panel,
-                            novel_reference_assets: references.flatMap((ref) => ref.kind === 'asset' && ref.asset_id
-                                ? [{ asset_id: ref.asset_id, image_id: ref.image_id, role: ref.role }]
-                                : []),
-                            novel_style_reference_ids: references.flatMap((ref) => ref.kind === 'style' && ref.style_reference_id
-                                ? [ref.style_reference_id]
-                                : []),
-                        }
-                    }),
-                })),
-            }
-            if (JSON.stringify(board) !== JSON.stringify(initial)) {
-                const saved = await generationService.updateStoryboard(episodeId, board, savedMemoryId.current)
-                savedMemoryId.current = saved.id
-            }
-            return onRender(savedMemoryId.current)
+    const prepareRenderStoryboard = async () => {
+        const board = {
+            ...draft,
+            pages: draft.pages.map((page) => ({
+                ...page,
+                panels: page.panels.map((panel) => {
+                    const references = panelPreviews.get(panel.panel_id)?.references ?? []
+                    return {
+                        ...panel,
+                        novel_reference_assets: references.flatMap((ref) => ref.kind === 'asset' && ref.asset_id
+                            ? [{ asset_id: ref.asset_id, image_id: ref.image_id, role: ref.role }]
+                            : []),
+                        novel_style_reference_ids: references.flatMap((ref) => ref.kind === 'style' && ref.style_reference_id
+                            ? [ref.style_reference_id]
+                            : []),
+                    }
+                }),
+            })),
+        }
+        if (JSON.stringify(board) !== JSON.stringify(initial)) {
+            const saved = await generationService.updateStoryboard(episodeId, board, savedMemoryId.current)
+            savedMemoryId.current = saved.id
+        }
+        return savedMemoryId.current
+    }
+    const runKey = ['generation-runs', episodeId]
+    const sampleRuns = useQuery({
+        queryKey: runKey,
+        queryFn: () => generationService.listEpisodeRuns(episodeId),
+        enabled: allowSample,
+        refetchInterval: query => query.state.data?.items.some(run =>
+            isSampleRender(run) && (run.status === 'queued' || run.status === 'running')
+        ) ? 2500 : false,
+    })
+    const activeSample = allowSample && sampleRuns.data?.items.some(run =>
+        isSampleRender(run) && (run.status === 'queued' || run.status === 'running')
+    )
+    const sample = useMutation({
+        mutationFn: async (page: number) => {
+            const storyboardMemoryId = await prepareRenderStoryboard()
+            const result = await generationService.renderSample(episodeId, storyboardMemoryId, page)
+            return { ...result, storyboardMemoryId }
         },
+        onSuccess: async ({ run_id, page_number, storyboardMemoryId }) => {
+            queryClient.setQueryData<{ items: GenerationRun[] }>(runKey, (previous = { items: [] }) => (
+                previous.items.some(run => run.id === run_id) ? previous : {
+                    items: [{
+                        id: run_id,
+                        episode_id: episodeId,
+                        stage: 'render',
+                        status: 'queued',
+                        params: { sample_page_number: page_number, storyboard_memory_id: storyboardMemoryId },
+                    }, ...previous.items],
+                }
+            ))
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: runKey }),
+                queryClient.invalidateQueries({ queryKey: ['episode-memories', episodeId] }),
+            ])
+        },
+        onError: () => {
+            void queryClient.invalidateQueries({ queryKey: runKey })
+            void queryClient.invalidateQueries({ queryKey: ['episode-memories', episodeId] })
+        },
+    })
+    const render = useMutation({
+        mutationFn: async () => onRender(await prepareRenderStoryboard()),
         onSuccess: () => {
             setConfirming(false)
             queryClient.invalidateQueries({ queryKey: ['episode-memories', episodeId] })
@@ -266,7 +310,7 @@ export function ReviewForm({ projectId, episodeId, title, memoryId, initial, dis
         },
     })
     const valid = draft.pages.every((page) => page.panels.every((panel) => panel.prompt.trim().length > 0))
-    const busy = disabled || render.isPending || save.isPending
+    const busy = disabled || render.isPending || save.isPending || sample.isPending || activeSample
     const canConfirm = canRender && current && Boolean(preview) && !previewLoading && !previewUnavailable && !busy && valid
         && draft.pages.every((page) => page.panels.every((panel) => panelPreviews.has(panel.panel_id)))
 
@@ -280,10 +324,48 @@ export function ReviewForm({ projectId, episodeId, title, memoryId, initial, dis
         else if (!pagePreview) status = { text: previewLoading ? '预览加载中' : '预览缺失', className: 'text-[var(--text-secondary)]' }
         return { pagePreview, missing, status }
     }
+    const pageSamples = (number: number) => sampleRuns.data?.items.filter(run => isSampleRender(run) &&
+        run.params?.sample_page_number === number && run.params?.storyboard_memory_id === memoryId) || []
+    const sampleStatus = (run?: GenerationRun) => run?.status === 'queued' ? '试绘排队中' : run?.status === 'running' ? '试绘中…'
+        : run?.status === 'failed' ? '试绘失败' : run?.status === 'succeeded' ? '试绘完成' : ''
+    const renderSamplePage = (page: StoryboardPage, pagePreview?: NonNullable<NovelRenderPreview['pages']>[number]) => {
+        if (!allowSample) return null
+        const runs = pageSamples(page.page_number)
+        const latest = runs[0]
+        const success = runs.find(run => run.status === 'succeeded' && typeof run.params?.sample_page_image_path === 'string')
+        const path = success?.params?.sample_page_image_path
+        if (!canRender && !latest) return null
+        const pageReady = current && !previewLoading && !previewUnavailable && Boolean(pagePreview)
+            && page.panels.every(panel => panel.prompt.trim() && panelPreviews.has(panel.panel_id))
+        const submitting = sample.isPending && sample.variables === page.page_number
+        const status = sampleStatus(latest)
+        return (
+            <section aria-label={`第 ${page.page_number} 页试绘`} className="mf-well space-y-2 p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                    {canRender && <Button size="small" theme="light" loading={submitting}
+                        disabled={busy || !pageReady} onClick={() => sample.mutate(page.page_number)}>
+                        {latest ? `重新试绘第 ${page.page_number} 页` : `试绘第 ${page.page_number} 页`}
+                    </Button>}
+                    {status && <span role="status" className="text-[13px]">{status}</span>}
+                </div>
+                {typeof path === 'string' && (
+                    <figure className="m-0 space-y-1">
+                        <Image src={storageFileUrl(path)} alt={`第 ${page.page_number} 页试绘原画`}
+                            imgStyle={{ maxHeight: 520, maxWidth: '100%', objectFit: 'contain' }} />
+                        <figcaption className="text-[13px] text-[var(--text-secondary)]">
+                            {latest === success ? '试绘原画' : '上一次完成的试绘原画'}。正式绘制时会复用符合当前设置的试样。
+                        </figcaption>
+                    </figure>
+                )}
+                {latest?.status === 'failed' && latest.error && <Banner type="danger" closeIcon={null} description={latest.error} />}
+            </section>
+        )
+    }
     const renderPageBody = (page: StoryboardPage, pageIndex: number, editable: boolean, pagePreview?: NonNullable<NovelRenderPreview['pages']>[number]) => {
         const boxes = pagePreview?.boxes ?? []
         return (
             <div className="space-y-3 pb-4 pt-1">
+                {renderSamplePage(page, pagePreview)}
                 {current && pagePreview?.prompt && (
                     <details open className="group">
                         <summary className={`${summaryClass} h-8 text-[13px] font-medium`}>
@@ -306,7 +388,7 @@ export function ReviewForm({ projectId, episodeId, title, memoryId, initial, dis
                     {boxes.length > 0 && <PageMap page={page} boxes={boxes} sectionId={sectionId} />}
                     <div className="min-w-0 flex-1 space-y-3">
                         {page.panels.map((panel, panelIndex) => (
-                            <ReviewPanel key={panel.panel_id} id={`${sectionId}-${panel.panel_id}`} projectId={projectId} panel={panel}
+                            <ReviewPanel key={panel.panel_id} id={`${sectionId}-${panel.panel_id}`} projectId={sourceSeriesId || projectId} panel={panel}
                                 index={panelIndex} preview={preview} editable={editable}
                                 onChange={(changes) => setDraft((board) => ({
                                     ...board,
@@ -326,7 +408,7 @@ export function ReviewForm({ projectId, episodeId, title, memoryId, initial, dis
     return (
         <div className="space-y-4">
             {canRender && current && (
-                <AssetReadiness projectId={projectId} scope={{ episodeId, title, storyboard: draft }}
+                <AssetReadiness projectId={projectId} sourceSeriesId={sourceSeriesId} scope={{ episodeId, title, storyboard: draft }}
                     onRefreshPreview={() => refresh.mutateAsync(draft).catch(() => undefined)} />
             )}
             {previewLoading && !preview && <TextSkeleton lines={[40, 100, 100, 80]} />}
@@ -377,7 +459,12 @@ export function ReviewForm({ projectId, episodeId, title, memoryId, initial, dis
                                         <span className="truncate text-[var(--text-secondary)]">{layoutLabels[page.layout] ?? page.layout}</span>
                                     </span>
                                     <span><span className="mf-num">{page.panels.reduce((count, panel) => count + (panel.dialogue?.length ?? 0), 0)}</span> 句</span>
-                                    <span className={status.className}>{status.text}</span>
+                                    <span>
+                                        <span className={status.className}>{status.text}</span>
+                                        {allowSample && pageSamples(page.page_number)[0] && <span className="ml-2 text-[var(--text-secondary)]">
+                                            {sampleStatus(pageSamples(page.page_number)[0])}
+                                        </span>}
+                                    </span>
                                     <span className="text-[var(--text-secondary)]">
                                         <span className="group-open:hidden">检查</span>
                                         <span className="hidden group-open:inline">收起</span>
@@ -405,13 +492,15 @@ export function ReviewForm({ projectId, episodeId, title, memoryId, initial, dis
     )
 }
 
-export default function StoryboardReview({ projectId, episodeId, title, disabled, canRender, initiallyOpen, onRender }: {
+export default function StoryboardReview({ projectId, sourceSeriesId, episodeId, title, disabled, canRender, initiallyOpen, onRender, allowSample }: {
     projectId: string
+    sourceSeriesId?: string
     episodeId: string
     title: string
     disabled: boolean
     canRender: boolean
     initiallyOpen: boolean
+    allowSample?: boolean
     onRender: (memoryId: string) => Promise<unknown>
 }) {
     const [open, setOpen] = useState(initiallyOpen)
@@ -433,8 +522,8 @@ export default function StoryboardReview({ projectId, episodeId, title, disabled
             {open && memories.isPending && <TextSkeleton lines={[30, 100, 90]} className="py-2" />}
             {open && memories.isError && <Banner type="danger" closeIcon={null} description="无法加载分镜。" />}
             {open && memories.isSuccess && !storyboard && <p className="m-0 py-2 text-[14px] text-[var(--text-secondary)]">此话暂无分镜。</p>}
-            {storyboard && memory && <ReviewForm key={memory.id} projectId={projectId} episodeId={episodeId} title={title} memoryId={memory.id}
-                initial={storyboard} disabled={disabled} canRender={canRender} onRender={onRender} />}
+            {storyboard && memory && <ReviewForm key={memory.id} projectId={projectId} sourceSeriesId={sourceSeriesId} episodeId={episodeId} title={title} memoryId={memory.id}
+                initial={storyboard} disabled={disabled} canRender={canRender} onRender={onRender} allowSample={allowSample && open} />}
         </details>
     )
 }

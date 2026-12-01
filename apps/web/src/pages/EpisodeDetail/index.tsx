@@ -2,7 +2,7 @@ import EpisodeSourceTag from '@/components/EpisodeSourceTag'
 import FinishedPageThumbnails from './FinishedPageThumbnails'
 import { CONTINUE_PAGE_ART, describePageArt, getSourcePageArt } from '@/utils/renderArt'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     Spin,
     Tag,
@@ -20,12 +20,14 @@ import {
 } from '@douyinfe/semi-ui'
 import type { TagColor } from '@douyinfe/semi-ui/lib/es/tag'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { assetService, episodeService, generationService, storageFileUrl } from '@/services/project'
+import { assetService, episodeService, generationService, isSampleRender, storageFileUrl } from '@/services/project'
 import type { EpisodeMemory, EpisodePage, GenerationRun, Storyboard } from '@/services/project'
 import PageCropModal from '@/components/PageCropModal'
 import EpisodeFlowVideo from '@/components/EpisodeFlowVideo'
-import { formatEpisodeLabel } from '@/utils/episode'
+import { canStartNovelContinuation, formatEpisodeLabel } from '@/utils/episode'
 import NovelSourceLinks from '@/components/NovelSourceLinks'
+import NovelContinuationDialog from '@/components/NovelContinuationDialog'
+import { novelService } from '@/services/novel'
 import type { NovelSourceRange } from '@/services/novel'
 import {
     IconBolt,
@@ -64,6 +66,10 @@ const RUN_STATUS_LABELS: Record<string, string> = {
     running: '执行中',
     succeeded: '已完成',
     failed: '失败',
+}
+
+function runStageLabel(run: GenerationRun) {
+    return isSampleRender(run) ? `第 ${run.params?.sample_page_number} 页试绘` : RUN_STAGE_LABELS[run.stage] || run.stage
 }
 
 function formatRunError(error?: string | null): string {
@@ -174,6 +180,13 @@ export default function EpisodeDetail() {
     const [spreadIndex, setSpreadIndex] = useState(0)
     const [searchParams, setSearchParams] = useSearchParams()
     const activeTab = searchParams.get('view')
+    const showNovelContinue = searchParams.get('continue') === 'novel'
+    const setShowNovelContinue = (show: boolean) => setSearchParams(prev => {
+        const next = new URLSearchParams(prev)
+        if (show) next.set('continue', 'novel')
+        else next.delete('continue')
+        return next
+    }, { replace: true })
     const setActiveTab = (tab: string) => setSearchParams(prev => {
         prev.set('view', tab)
         return prev
@@ -194,6 +207,12 @@ export default function EpisodeDetail() {
         enabled: !!episodeId,
     })
 
+    const { data: linkedSources } = useQuery({
+        queryKey: ['novel-continuation-sources', episodeId],
+        queryFn: () => novelService.continuationSources(episodeId!),
+        enabled: Boolean(episodeId && episode?.continuation_plan_id && episode.source_series_id),
+        staleTime: 30_000,
+    })
     const { data: pages, isLoading: pagesLoading } = useQuery({
         queryKey: ['episode-pages', episodeId],
         queryFn: () => episodeService.getPages(episodeId!),
@@ -299,7 +318,7 @@ export default function EpisodeDetail() {
     useEffect(() => {
         if (readerMode !== 'spread') return
         if (currentTab !== 'layout' && currentTab !== 'pages') return
-        if (showContinue || Boolean(cropPage) || Boolean(inspectRun)) return
+        if (showContinue || showNovelContinue || Boolean(cropPage) || Boolean(inspectRun)) return
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
             const target = e.target as HTMLElement | null
@@ -325,7 +344,7 @@ export default function EpisodeDetail() {
         }
         window.addEventListener('keydown', onKeyDown, true)
         return () => window.removeEventListener('keydown', onKeyDown, true)
-    }, [readerMode, currentTab, totalSpreads, showContinue, cropPage, inspectRun])
+    }, [readerMode, currentTab, totalSpreads, showContinue, showNovelContinue, cropPage, inspectRun])
 
     if (episodeLoading) {
         return (
@@ -356,10 +375,16 @@ export default function EpisodeDetail() {
     const activeRuns = (runsData?.items || []).filter(
         (r: GenerationRun) => r.status === 'queued' || r.status === 'running',
     )
-    const activeStages = new Set(activeRuns.map((r: GenerationRun) => r.stage))
+    const activeStages = new Set(activeRuns.filter(run => !isSampleRender(run)).map(run => run.stage))
+    const sampleActive = activeRuns.some(isSampleRender)
     const latestRun = runsData?.items?.[0]
-    const novelPlanId = runsData?.items.find((item) => item.stage === 'novel_adapt')?.params?.plan_id
-    const novelPlanUrl = `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
+    const novelPlanId = episode.continuation_plan_id || runsData?.items.find((item) => item.stage === 'novel_adapt')?.params?.plan_id
+    const linked = Boolean(episode.continuation_plan_id || episode.source_series_id)
+    const sourceSeriesId = linked ? episode.source_series_id : projectId
+    const novelPlanUrl = linked
+        ? `/projects/${projectId}/continuations?plan=${encodeURIComponent(String(novelPlanId ?? ''))}`
+        : `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
+    const planSource = linkedSources?.[0]
 
     const summaryMemories =
         memories?.filter((m: EpisodeMemory) => m.type === 'summary' && (m.content as Record<string, unknown>)?.summary) || []
@@ -379,6 +404,8 @@ export default function EpisodeDetail() {
     const storyboardMemory = storyboardMemories[storyboardMemories.length - 1]
     const board = storyboardMemory?.content as unknown as Storyboard | undefined
     const orderedPanels = board?.pages?.flatMap(page => page.panels ?? []) ?? []
+    const sourceRange = planSource || orderedPanels.find(panel => panel.source_refs?.length)?.source_refs?.[0]
+    const originalUrl = `/projects/${sourceSeriesId}/novel?tab=source${sourceRange ? `&chapter=${encodeURIComponent(sourceRange.chapter_id)}&paragraph=${sourceRange.start}&end=${sourceRange.end}` : ''}`
     const panelOrder = new Map(orderedPanels.map((panel, index) => [panel.panel_id, index]))
     const studioImages = [...(generatedImages?.items ?? [])].sort((a, b) =>
         (panelOrder.get(a.panel_id ?? '') ?? Infinity) - (panelOrder.get(b.panel_id ?? '') ?? Infinity))
@@ -391,9 +418,10 @@ export default function EpisodeDetail() {
 
     // One solid primary per screen: the video tab carries its own (生成本话视频)
     const videoTabOwnsPrimary = currentTab === 'flow'
-    const canContinue = ['understood', 'published'].includes(episode.status)
-    const continueIsPrimary = canContinue && !videoTabOwnsPrimary
-    const editorIsPrimary = !canContinue && ['generated', 'novel'].includes(episode.source) && !videoTabOwnsPrimary
+    const canContinue = !linked && ['understood', 'published'].includes(episode.status)
+    const canContinueFromNovel = canStartNovelContinuation(episode)
+    const continueIsPrimary = (canContinue || canContinueFromNovel) && !videoTabOwnsPrimary
+    const editorIsPrimary = !canContinue && !canContinueFromNovel && ['generated', 'novel'].includes(episode.source) && !videoTabOwnsPrimary
     const understandIsPrimary = !canContinue && !editorIsPrimary && episode.status === 'imported' && !videoTabOwnsPrimary
 
     const thumbnailMode = readerMode === 'thumbnails'
@@ -460,16 +488,28 @@ export default function EpisodeDetail() {
 
     // Slim bar at the top of the canvas: reader mode on the left, spread nav or page count on the right
     const safeSpreadIndex = Math.min(spreadIndex, totalSpreads - 1)
+    const canContinueAtReaderEnd = canContinueFromNovel && activeSpreadPageCount > 0
+        && (currentTab === 'pages' || currentTab === 'layout')
+    const readerEndAction = (
+        <div className="flex w-full justify-center pt-4 pb-6">
+            <Button theme="solid" icon={<IconForward />} onClick={() => setShowNovelContinue(true)}>按原著续画</Button>
+        </div>
+    )
     const readerBar = readerControls ? (
         <div className="flex-shrink-0 min-h-10 py-1 px-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[var(--bg-panel)] border-b border-[var(--border)]">
             {readerControls}
             {readerMode === 'spread' ? (
-                <SpreadNav
-                    index={safeSpreadIndex}
-                    total={totalSpreads}
-                    onPrev={() => setSpreadIndex((s) => Math.max(0, s - 1))}
-                    onNext={() => setSpreadIndex((s) => Math.min(totalSpreads - 1, s + 1))}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                    <SpreadNav
+                        index={safeSpreadIndex}
+                        total={totalSpreads}
+                        onPrev={() => setSpreadIndex((s) => Math.max(0, s - 1))}
+                        onNext={() => setSpreadIndex((s) => Math.min(totalSpreads - 1, s + 1))}
+                    />
+                    {canContinueAtReaderEnd && safeSpreadIndex === totalSpreads - 1 && (
+                        <Button theme="solid" size="small" onClick={() => setShowNovelContinue(true)}>按原著续画</Button>
+                    )}
+                </div>
             ) : (
                 <span className="mf-num whitespace-nowrap text-[12px] text-[var(--text-muted)]">{activeSpreadPageCount} 页</span>
             )}
@@ -494,14 +534,15 @@ export default function EpisodeDetail() {
                         {episode.title && <span className="text-[var(--text-secondary)]">{episode.title}</span>}
                     </h1>
                     <Tag color={statusInfo.color}>{statusInfo.label}</Tag>
-                    <EpisodeSourceTag source={episode.source} />
+                    <EpisodeSourceTag source={episode.source} linked={linked} />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 ml-auto">
                     <Button size="small" theme="borderless" onClick={() => setActiveTab('flow')}>漫画转视频</Button>
                     {episode.source === 'novel' && (
-                        <Button size="small" theme="borderless" onClick={() => navigate(novelPlanUrl)}>小说改编方案</Button>
+                        <Button size="small" theme="borderless" onClick={() => navigate(novelPlanUrl)}>{linked ? '原著续画方案' : '小说改编方案'}</Button>
                     )}
+                    {linked && sourceSeriesId && <Link to={originalUrl} className="mf-link text-[13px]">查看本话原著</Link>}
 
                     {(pages && pages.length > 0 || storyboardMemory || (generatedImages?.items || []).length > 0) && (
                         <span aria-hidden="true" className="h-5 w-px bg-[var(--border)]" />
@@ -525,7 +566,7 @@ export default function EpisodeDetail() {
                             theme="light"
                             icon={<IconBolt />}
                             loading={renderMutation.isPending || imagesLoading || activeStages.has('render')}
-                            disabled={imagesLoading || activeStages.has('render') || activeStages.has('novel_adapt')}
+                            disabled={imagesLoading || activeStages.has('render') || activeStages.has('novel_adapt') || sampleActive}
                             onClick={() => {
                                 if (episode.source === 'novel' && typeof novelPlanId === 'string' && !studioImages.length) {
                                     navigate(`/projects/${projectId}/episodes/${episodeId}/generate?step=3`)
@@ -580,15 +621,18 @@ export default function EpisodeDetail() {
                     >
                         进入漫画编辑器
                     </Button>
-                    {canContinue && (
+                    {canContinueFromNovel && !canContinueAtReaderEnd && (
                         <Button
                             size="small"
                             theme={continueIsPrimary ? 'solid' : 'light'}
                             icon={<IconForward />}
-                            onClick={() => setShowContinue(true)}
+                            onClick={() => setShowNovelContinue(true)}
                         >
-                            从本话续画下一话
+                            按原著续画
                         </Button>
+                    )}
+                    {canContinue && (
+                        <Button size="small" theme={continueIsPrimary && !canContinueFromNovel ? 'solid' : 'light'} onClick={() => setShowContinue(true)}>自由续画</Button>
                     )}
                 </div>
             </header>
@@ -604,7 +648,7 @@ export default function EpisodeDetail() {
                         <div className="flex items-center gap-2">
                             <Spin size="small" />
                             <span className="font-medium">
-                                正在执行：{activeRuns.map((r) => RUN_STAGE_LABELS[r.stage] || r.stage).join(' / ')}
+                                正在执行：{activeRuns.map(runStageLabel).join(' / ')}
                             </span>
                         </div>
                         {understandRun && (
@@ -634,7 +678,7 @@ export default function EpisodeDetail() {
             {latestRun?.status === 'failed' && activeRuns.length === 0 && !(latestRun.stage === 'google_flow' && currentTab === 'flow') && (
                 <div className="flex-shrink-0 bg-[var(--status-danger-soft)] px-4 py-2 text-[13px]">
                     <div className="font-semibold text-[var(--status-danger)]">
-                        最近一次任务失败：{RUN_STAGE_LABELS[latestRun.stage] || latestRun.stage}
+                        最近一次任务失败：{runStageLabel(latestRun)}
                     </div>
                     <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{formatRunError(latestRun.error)}</div>
                 </div>
@@ -668,6 +712,7 @@ export default function EpisodeDetail() {
                         ) : thumbnailMode ? (
                             <Canvas className="w-full max-w-5xl mx-auto">
                                 <FinishedPageThumbnails key={episodeId} pages={layoutResult?.pages || []} />
+                                {canContinueAtReaderEnd && readerEndAction}
                             </Canvas>
                         ) : readerMode === 'scroll' ? (
                             <Canvas className="flex flex-col items-center gap-6">
@@ -683,6 +728,7 @@ export default function EpisodeDetail() {
                                         />
                                     </div>
                                 ))}
+                                {canContinueAtReaderEnd && readerEndAction}
                             </Canvas>
                         ) : readerMode === 'spread' ? (
                             (() => {
@@ -743,6 +789,7 @@ export default function EpisodeDetail() {
                                         </div>
                                     ))}
                                 </div>
+                                {canContinueAtReaderEnd && readerEndAction}
                             </Canvas>
                         )}
                         </div>
@@ -757,7 +804,7 @@ export default function EpisodeDetail() {
                         <Canvas className="flex justify-center"><SkeletonPages count={3} /></Canvas>
                     ) : !pages || pages.length === 0 ? (
                         <EmptyNote>
-                            {episode.source === 'generated' ? '本话为 AI 续画章节，请查看「分镜脚本」「绘制原画」或「成稿阅读」标签页' : episode.source === 'novel' ? '小说改编内容可在分镜脚本、绘制原画和成稿阅读中查看。' : '暂未上传漫画页面'}
+                            {episode.source === 'generated' ? '本话为 AI 续画章节，请查看「分镜脚本」「绘制原画」或「成稿阅读」标签页' : episode.source === 'novel' ? `${linked ? '原著续画' : '小说改编'}内容可在分镜脚本、绘制原画和成稿阅读中查看。` : '暂未上传漫画页面'}
                         </EmptyNote>
                     ) : (
                         <Canvas className="flex flex-col items-center gap-5">
@@ -863,6 +910,7 @@ export default function EpisodeDetail() {
                             <p className="m-0 text-[12px] text-[var(--text-secondary)]">
                                 提示：点击任意页下方的「框选裁图入库」可直接从原作截取角色/道具参考图
                             </p>
+                            {canContinueAtReaderEnd && readerMode !== 'spread' && readerEndAction}
                         </Canvas>
                     )}
                     </div>
@@ -1223,8 +1271,8 @@ export default function EpisodeDetail() {
                                                                             分格 {String(panel.panel_id || j + 1)}，景别 {String(panel.camera || 'medium')}
                                                                         </div>
                                                                         <div className="text-[13px] text-[var(--text-secondary)] leading-[1.7]">{String(panel.scene || '')}</div>
-                                                                        {Array.isArray(panel.source_refs) && projectId && (
-                                                                            <NovelSourceLinks projectId={projectId} sources={panel.source_refs as NovelSourceRange[]} />
+                                                                        {Array.isArray(panel.source_refs) && sourceSeriesId && (
+                                                                            <NovelSourceLinks projectId={sourceSeriesId} sources={panel.source_refs as NovelSourceRange[]} />
                                                                         )}
                                                                         {Array.isArray(panel.dialogue) &&
                                                                             (panel.dialogue as Array<Record<string, unknown>>).map((d, k) => (
@@ -1341,7 +1389,7 @@ export default function EpisodeDetail() {
                                                 {RUN_STATUS_LABELS[run.status] || run.status}
                                             </Tag>
                                             <span className="font-semibold text-[14px] text-[var(--text-primary)]">
-                                                {RUN_STAGE_LABELS[run.stage] || run.stage}
+                                                {linked && run.stage === 'novel_adapt' ? '原著续画' : runStageLabel(run)}
                                             </span>
                                             {run.model && <Tag size="small">{run.model}</Tag>}
                                             {run.retrieved_context && (
@@ -1365,6 +1413,10 @@ export default function EpisodeDetail() {
                     </Column>
                 </TabPane>
             </Tabs>
+
+            {projectId && episodeId && canContinueFromNovel && (
+                <NovelContinuationDialog key={episodeId} projectId={projectId} episodeId={episodeId} visible={showNovelContinue} onClose={() => setShowNovelContinue(false)} />
+            )}
 
             {/* CONTINUE MODAL */}
             <Modal

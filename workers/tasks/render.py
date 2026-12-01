@@ -5,7 +5,7 @@ import logging
 import uuid
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from workers.celery_app import celery_app
 
@@ -140,6 +140,14 @@ async def _render_episode_with_db(
         .with_for_update().execution_options(populate_existing=True)
     )
     run = result.scalar_one_or_none()
+    sample_page_number = (run.params or {}).get("sample_page_number") if run else None
+    if sample_page_number and (run.params or {}).get("sample_page_image_path"):
+        if run.status != "succeeded":
+            run.status = "succeeded"
+            run.error = None
+            run.finished_at = datetime.now()
+            await db.commit()
+        return {}
     if run:
         run.status = "running"
         await db.commit()
@@ -152,6 +160,11 @@ async def _render_episode_with_db(
             if storyboard_memory is None:
                 raise ValueError(f"No storyboard found for episode {episode_id}")
             storyboard = storyboard_memory.content
+        if sample_page_number:
+            from app.services.novel_render import numbered_pages
+
+            page, = [page for page in numbered_pages(storyboard) if page["page_number"] == sample_page_number]
+            storyboard = {**storyboard, "pages": [page]}
         episode = await db.get(Episode, episode_id)
         if not episode:
             raise ValueError(f"Episode {episode_id} not found")
@@ -182,10 +195,14 @@ async def _render_episode_with_db(
                     "fallback_rendered": len(agent_result["fallback_rendered"]),
                     "tools_used": len(agent_result["trace"]),
                     "page_image_requests": agent_result.get("page_image_requests"),
+                    "adopted_sample_pages": agent_result.get("adopted_sample_pages", 0),
                 },
             }
 
-        if episode.status != "published" or agent_result.get("page_image_requests") != 0:
+        if not sample_page_number and (
+            episode.status != "published" or agent_result.get("page_image_requests") != 0
+            or agent_result.get("adopted_sample_pages")
+        ):
             await generation_service.update_episode_status(db, episode_id, "rendered")
 
         if run:
@@ -226,6 +243,21 @@ async def _render_episode(
     image_size: str,
 ):
     from app.database import worker_session
+    from app.models.generation_run import GenerationRun
 
     async with worker_session() as db:
-        await _render_episode_with_db(db, self, run_id, episode_id, image_backend_name, image_model, image_size)
+        args = (db, self, run_id, episode_id, image_backend_name, image_model, image_size)
+        if db.bind.dialect.name == "mysql" and await db.scalar(select(
+            GenerationRun.params["sample_page_number"].as_integer(),
+        ).where(GenerationRun.id == run_id)):
+            # A late-ack task may be redelivered before a long trial render finishes.
+            lock_name = f"sample:{run_id}"
+            async with db.bind.connect() as connection:
+                if not await connection.scalar(select(func.get_lock(lock_name, 0))):
+                    return
+                try:
+                    await _render_episode_with_db(*args)
+                finally:
+                    await connection.execute(select(func.release_lock(lock_name)))
+        else:
+            await _render_episode_with_db(*args)

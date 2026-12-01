@@ -17,6 +17,7 @@ from app.schemas.novel_adaptation import (
     SourceRange,
     VisualProfile,
 )
+from app.services.continuation_art import ContinuationArt, episode_continuation_art
 from app.services.generation_service import get_latest_storyboard
 from app.services.novel_adaptation import apply_series_asset_library, episode_visual_profile
 from app.services.novel_asset_details import VISUAL_ASSET_TYPES
@@ -78,7 +79,7 @@ async def preview_episode_render(
             if saved is None:
                 raise HTTPException(409, "请先生成分镜")
             board = PreviewStoryboard.model_validate(saved.content)
-        return await preview_novel_panels(db, episode.project_id, board.model_dump())
+        return await preview_novel_panels(db, episode.project_id, board.model_dump(), episode=episode)
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -183,7 +184,8 @@ async def episode_readiness(db, episode_id, draft=None):
             return {"basis": "outline", "suggestions": []}
         draft = saved.content
     try:
-        return await storyboard_readiness(db, episode.project_id, draft)
+        continuation = await episode_continuation_art(db, episode)
+        return await storyboard_readiness(db, episode.project_id, draft, continuation=continuation)
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -210,7 +212,9 @@ async def planned_episode_asset_readiness(
         saved = await get_latest_storyboard(db, episode_id)
         if saved is not None:
             return await episode_readiness(db, episode_id, saved.content)
+    continuation = ContinuationArt(plan.payload, episode) if plan.payload.get("continuation") else None
+    source_id = continuation.series_id if continuation else project_id
     return await outline_readiness(
         db, project_id, plan.payload["assets"], episode["sources"],
-        await episode_visual_profile(db, project_id, plan.payload, episode),
+        await episode_visual_profile(db, source_id, plan.payload, episode), continuation=continuation,
     )

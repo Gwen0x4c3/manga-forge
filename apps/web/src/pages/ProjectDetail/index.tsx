@@ -1,5 +1,5 @@
 import { CONTINUE_PAGE_ART } from '@/utils/renderArt'
-import { formatEpisodeLabel } from '@/utils/episode'
+import { canStartNovelContinuation, formatEpisodeLabel } from '@/utils/episode'
 import { projectTypeLabel } from '@/utils/project'
 import { useState, useRef, useMemo, useEffect } from 'react'
 import type { ReactNode } from 'react'
@@ -105,7 +105,7 @@ const ASSET_TYPE_META: Record<string, string> = {
 
 const SOURCE_LABELS: Record<string, string> = {
     novel: '小说改编',
-    generated: '漫画续画',
+    generated: '自由续画',
     import_mangadex: '原作 (MangaDex)',
 }
 
@@ -253,7 +253,7 @@ export default function ProjectDetail() {
     const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
     const sourceParam = searchParams.get('source')
-    const sourceGroup = sourceParam && ['import', 'generated', 'novel'].includes(sourceParam) ? sourceParam : ''
+    const sourceGroup = sourceParam && ['import', 'generated', 'novel', 'linked'].includes(sourceParam) ? sourceParam : ''
     const queryClient = useQueryClient()
 
     const rawView = searchParams.get('view') || 'episodes'
@@ -265,7 +265,7 @@ export default function ProjectDetail() {
     const [showCreatePit, setShowCreatePit] = useState(false)
     const [showResolvePit, setShowResolvePit] = useState(false)
     const [resolvingPit, setResolvingPit] = useState<Pit | null>(null)
-    const [selectedBranch, setSelectedBranch] = useState<string | undefined>()
+    const selectedBranch = searchParams.get('branch') || undefined
     const [uploadFiles, setUploadFiles] = useState<File[]>([])
 
     const [canonDraft, setCanonDraft] = useState<string | null>(null)
@@ -434,10 +434,14 @@ export default function ProjectDetail() {
 
     const activeBatchNotice = batchTaskNotice && unanalyzedCount > 0 ? batchTaskNotice : null
 
+    const continuationEpisodes = [...new Map([...episodes, ...(directory?.items || [])].map(item => [item.id, item])).values()]
+    const continuationBase = continuationEpisodes.find(item => item.id === continueForm.base_episode_id)
+    const linkedBase = Boolean(continuationBase?.continuation_plan_id || continuationBase?.source_series_id)
+
     // Default base episode for Continue modal = latest episode on branch
     const openContinueModal = (presetEpisodeId?: string) => {
         const defaultEp =
-            (presetEpisodeId && episodes.find((e) => e.id === presetEpisodeId)) ||
+            (presetEpisodeId && continuationEpisodes.find((e) => e.id === presetEpisodeId)) ||
             [...episodes].reverse().find((e) => ['understood', 'published'].includes(e.status)) ||
             episodes[episodes.length - 1]
         setContinueForm((prev) => ({
@@ -553,8 +557,8 @@ export default function ProjectDetail() {
 
     const continueMutation = useMutation({
         mutationFn: () => {
-            const baseEpisode = episodes.find((e: Episode) => e.id === continueForm.base_episode_id)
-            if (!baseEpisode) return Promise.reject(new Error('请选择作为续画起点的基础章节'))
+            const baseEpisode = continuationBase
+            if (!baseEpisode || linkedBase) return Promise.reject(new Error('请选择作为续画起点的基础章节'))
             return generationService.triggerContinue({
                 project_id: projectId!,
                 branch_id: baseEpisode.branch_id,
@@ -846,8 +850,8 @@ export default function ProjectDetail() {
             dataIndex: 'source',
             key: 'source',
             width: 134,
-            render: (text: string) => (
-                <span className="text-[13px] text-[var(--text-secondary)]">{SOURCE_LABELS[text] || '漫画原作'}</span>
+            render: (text: string, record: Episode) => (
+                <span className="text-[13px] text-[var(--text-secondary)]">{record.continuation_plan_id || record.source_series_id ? '原著续画' : SOURCE_LABELS[text] || '漫画原作'}</span>
             ),
         },
         {
@@ -933,7 +937,7 @@ export default function ProjectDetail() {
                                 分镜工坊
                             </Button>
                         )}
-                        {['understood', 'published'].includes(record.status) && (
+                        {(canStartNovelContinuation(record) || ['understood', 'published'].includes(record.status)) && (
                             <Button
                                 size="small"
                                 theme="borderless"
@@ -1261,7 +1265,7 @@ export default function ProjectDetail() {
                                         disabled={episodes.length === 0}
                                         onClick={() => openContinueModal()}
                                     >
-                                        智能续画下一话
+                                        续画下一话
                                     </Button>
                                     <DeleteProjectButton project={project} onDeleted={() => navigate('/projects', { replace: true })} />
                                 </div>
@@ -1397,7 +1401,8 @@ export default function ProjectDetail() {
                                             { label: '全部章节', value: '' },
                                             { label: '漫画原作', value: 'import' },
                                             { label: '小说改编', value: 'novel' },
-                                            { label: '漫画续画', value: 'generated' },
+                                            { label: '自由续画', value: 'generated' },
+                                            { label: '原著续画', value: 'linked' },
                                         ]}
                                         onChange={(e) => {
                                             const next = new URLSearchParams(searchParams)
@@ -1416,8 +1421,11 @@ export default function ProjectDetail() {
                                             aria-labelledby="episode-branch-label"
                                             value={selectedBranch || ''}
                                             onChange={(v) => {
-                                                setSelectedBranch(v ? String(v) : undefined)
+                                                const next = new URLSearchParams(searchParams)
+                                                if (v) next.set('branch', String(v))
+                                                else next.delete('branch')
                                                 setEpisodePage(1)
+                                                setSearchParams(next, { replace: true })
                                             }}
                                             style={{ width: 180 }}
                                         >
@@ -1431,6 +1439,7 @@ export default function ProjectDetail() {
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-2">
+                                    <Link to={`/projects/${projectId}/continuations`} className="mf-link text-[13px]">原著续画方案</Link>
                                     {understoodCount > 0 && (
                                         <Button
                                             theme="light"
@@ -2231,18 +2240,13 @@ export default function ProjectDetail() {
 
             {/* MODAL: CONTINUE GENERATION */}
             <Modal
-                title="智能续画新章节（全自动闭环）"
+                title="续画下一话"
                 visible={showContinue}
                 onCancel={() => setShowContinue(false)}
                 footer={null}
                 width={560}
             >
                 <div className="space-y-4">
-                    <Banner
-                        type="info"
-                        closeIcon={null}
-                        description={`系统会根据上话结尾、角色状态和未解伏笔等资料编写并审校分镜。${CONTINUE_PAGE_ART}`}
-                    />
                     <div>
                         <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">接续自哪一话（严格截断未来剧透）</label>
                         <Select
@@ -2251,12 +2255,23 @@ export default function ProjectDetail() {
                             style={{ width: '100%' }}
                             placeholder="选择基础章节"
                         >
-                            {episodes.map((e: Episode) => (
+                            {continuationEpisodes.map((e: Episode) => (
                                 <Select.Option key={e.id} value={e.id}>
                                     第 {e.label} 话：{e.title || STATUS_META[e.status]?.label || e.status}
                                 </Select.Option>
                             ))}
                         </Select>
+                    </div>
+                    <Button theme="solid"
+                        disabled={!continuationBase || !canStartNovelContinuation(continuationBase)}
+                        onClick={() => {
+                            setShowContinue(false)
+                            navigate(`/projects/${projectId}/episodes/${continueForm.base_episode_id}?continue=novel`)
+                        }}>按原著续画</Button>
+                    {!linkedBase && <>
+                    <div className="space-y-1 border-t border-[var(--border)] pt-3">
+                        <h3 className="m-0 text-[14px] font-semibold">自由续画</h3>
+                        <p className="m-0 text-[13px] text-[var(--text-secondary)]">根据上话结尾、角色状态和未解伏笔编写并审校分镜。{CONTINUE_PAGE_ART}</p>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <div>
@@ -2358,9 +2373,10 @@ export default function ProjectDetail() {
                             disabled={!continueForm.base_episode_id}
                             onClick={() => continueMutation.mutate()}
                         >
-                            启动续画创作
+                            启动自由续画
                         </Button>
                     </div>
+                    </>}
                 </div>
             </Modal>
 

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banner, Button, Tag } from '@douyinfe/semi-ui'
 import { novelService } from '@/services/novel'
 import type { NovelStyleAnalysis, NovelStyleReference, NovelVisualProfile } from '@/services/novel'
-import { colorLabels, presetLabels } from './visualLabels'
+import { colorLabels, presetLabels, styleSourceLabels } from './visualLabels'
 
 const maxReferences = 3
 
@@ -72,7 +72,7 @@ export default function StyleReferences({ projectId, selected, onChange, onApply
                                         className="aspect-[3/4] w-full rounded bg-[var(--bg-panel)] object-contain" />
                                     <span className="block truncate px-1 pt-1 text-[12px] leading-4">{reference.filename}</span>
                                     <span className="flex min-h-5 flex-wrap items-center gap-1 px-1 text-[12px] leading-5 text-[var(--text-muted)]">
-                                        <span>{reference.source === 'book' ? '原著' : '上传'}</span>
+                                        <span>{styleSourceLabels[reference.source]}</span>
                                         {order > 0 && <Tag size="small">参考 {order}</Tag>}
                                     </span>
                                 </button>

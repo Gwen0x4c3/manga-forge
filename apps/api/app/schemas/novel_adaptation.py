@@ -92,6 +92,7 @@ class AssetChoice(BaseModel):
     id: str
     description: str = Field(max_length=4000)
     locked: bool
+    manga_asset_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 class PlanEdit(BaseModel):

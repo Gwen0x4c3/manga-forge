@@ -27,7 +27,7 @@ router = APIRouter()
 async def list_episodes(
     project_id: str,
     branch_id: str | None = None,
-    source_group: str | None = Query(None, pattern="^(import|novel|generated)$"),
+    source_group: str | None = Query(None, pattern="^(import|novel|generated|linked)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=500),
     db: AsyncSession = Depends(get_db),

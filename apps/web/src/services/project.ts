@@ -206,6 +206,8 @@ export interface Episode {
     label: string
     title?: string
     source: string
+    source_series_id?: string | null
+    continuation_plan_id?: string | null
     status: string
     category: string
     parent_episode_id?: string
@@ -427,6 +429,10 @@ export interface GenerationRun {
     commit_message?: string | null
     created_at?: string | null
     finished_at?: string | null
+}
+
+export function isSampleRender(run: GenerationRun) {
+    return run.stage === 'render' && typeof run.params?.sample_page_number === 'number'
 }
 
 export interface Storyboard {
@@ -949,6 +955,11 @@ export const generationService = {
         image_size?: string
         context_profile?: ContextProfileKey
     }) => api.post<{ episode_id: string; episode_number: number; task_id: string; status: string }>('/generation/continue', data),
+    renderSample: (episodeId: string, storyboardMemoryId: string, pageNumber: number) =>
+        api.post<{ episode_id: string; run_id: string; page_number: number; status: 'queued' }>(
+            `/generation/episodes/${episodeId}/render-sample`,
+            { storyboard_memory_id: storyboardMemoryId, page_number: pageNumber },
+        ),
     getRun: (runId: string) => api.get<GenerationRun>(`/generation/runs/${runId}`),
     listEpisodeRuns: (episodeId: string) => api.get<{ items: GenerationRun[] }>(`/generation/episodes/${episodeId}/runs`),
     getStoryboardRequest: (runId: string, page: number) =>

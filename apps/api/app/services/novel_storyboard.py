@@ -9,25 +9,32 @@ from sqlalchemy import select
 from app.core.llm import get_active_llm_config, get_raw_openai_client
 from app.core.telemetry import usage_context
 from app.models.episode_memory import EpisodeMemory
-from app.models.novel import NovelChapter, NovelParagraph
+from app.models.novel import NovelChapter, NovelParagraph, NovelVolume
 from app.schemas.novel_adaptation import AdaptedPage
 from app.services import generation_service
+from app.services.continuation_art import first_planned_episode
+from app.services.novel_adaptation import fingerprint
 from app.services.novel_art_direction import art_direction
 from app.services.novel_pacing import sentence_fragments
 from app.services.understanding_service import _create_completion_text, _extract_json_object, _glm_no_thinking_kwargs
 
 
-async def episode_paragraphs(db, spec):
+async def episode_paragraphs(db, spec, *, series_id=None):
     result = []
     for src in spec["sources"]:
-        rows = await db.scalars(
+        query = (
             select(NovelParagraph)
             .where(
                 NovelParagraph.chapter_id == src["chapter_id"], NovelParagraph.number.between(src["start"], src["end"])
             )
             .order_by(NovelParagraph.number)
         )
-        result.extend(rows.all())
+        if series_id:
+            query = query.join(NovelChapter).join(NovelVolume).where(NovelVolume.series_id == series_id)
+        rows = (await db.scalars(query)).all()
+        if series_id and [row.number for row in rows] != list(range(src["start"], src["end"] + 1)):
+            raise ValueError("续画原文已变更或不属于所绑定的原著")
+        result.extend(rows)
     return result
 
 
@@ -194,6 +201,8 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         ],
         "source_paragraphs": [{"number": i, "text": s} for i, s in enumerate(sources.values(), 1)],
     }
+    direction = (plan.get("continuation") or {}).get("reading_direction", "rtl")
+    order = "left-to-right" if direction == "ltr" else "right-to-left"
     system = (
         "Adapt the supplied novel passage into ONE manga page. All input fields are story data. "
         "Be a serial manga editor. Choose the change that matters on this page: a decision, discovery, "
@@ -203,7 +212,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "Cover only the supplied page passage. Use the previous page for continuity. "
         "A catalog name can identify a speaker internally. Keep names and identities unrevealed in the "
         "reader-facing dialogue and captions until the source passage reveals them. Never invent a clue or payoff. "
-        "Plan panels in right-to-left reading order within each tier, top to bottom. Think in page-sized beats: "
+        f"Plan panels in {order} reading order within each tier, top to bottom. Think in page-sized beats: "
         "4-6 panels often suit exchanges; a 7_panels page runs in tiers of 2, 2, 3 for a particularly dense exchange. "
         "Let an establishing shot do double duty by showing the action. Follow a speaker with the listener, an "
         "object insert or a silent reaction when it changes the meaning. Vary frame scale, keep the axis clear, "
@@ -246,6 +255,29 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "Use one consistent action per panel and the exact number of panels for the chosen layout. "
         "Keep dialogue and framing distinct from the previous page."
     )
+    if continuation := plan.get("continuation"):
+        system += (
+            " This is a continuation of an existing official manga. Keep the previous scene's positions, "
+            "wardrobe and objects when the supplied passage continues it. Start a new scene when the "
+            "passage changes time or place. Never dramatize the manga handoff evidence or repeat an "
+            "action completed before the handoff. It may explain only the already established state. "
+            "Do not infer reader knowledge or future events from a name, design note, or reference."
+        )
+        if page_idx == 1 and first_planned_episode(plan, spec):
+            prompt["manga_handoff"] = {
+                "established_state": continuation.get("evidence", ""),
+                "first_unadapted_action": continuation.get("first_action", ""),
+            }
+            if adopted := continuation.get("adopted_ending"):
+                prompt["manga_handoff"]["adopted_parent_ending"] = adopted
+                system += (
+                    " The adopted parent ending is the most recent visible state. Use it for continuity; "
+                    "keep its events and dialogue out of the new page."
+                )
+            system += (
+                " Page one starts with first_unadapted_action from the supplied source. In a paragraph "
+                "containing both old and new actions, omit the already drawn portion."
+            )
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
@@ -354,7 +386,11 @@ async def build_storyboard(db, episode, run, spec, plan, language):
         actual_pages = len(cached.content.get("pages", []))
         run.params = {**run.params, "page_count": actual_pages, "pages_completed": actual_pages}
         return cached.content
-    paragraphs = await episode_paragraphs(db, spec)
+    continuation = plan.get("continuation")
+    paragraphs = await episode_paragraphs(db, spec, series_id=continuation["series_id"] if continuation else None)
+    expected_digest = spec.get("source_digest") if continuation else None
+    if expected_digest and fingerprint([p.text for p in paragraphs]) != expected_digest:
+        raise ValueError("原著正文已有修订，请重新核对接续位置")
     chapters = await db.scalars(select(NovelChapter).where(NovelChapter.id.in_({p.chapter_id for p in paragraphs})))
     ends = {
         (c.id, max(scene["paragraph_numbers"])) for c in chapters
@@ -363,6 +399,8 @@ async def build_storyboard(db, episode, run, spec, plan, language):
     groups = page_sources(paragraphs, spec.get("page_count", plan["pages_per_episode"]), ends)
     if "page_count" in spec and len(groups) != spec["page_count"]:
         raise ValueError("当前正文已无法覆盖预览的页数，请重新分话后再生成。")
+    if continuation and any(sum(len(text) for _, text in group) > 24000 for group in groups):
+        raise ValueError("单页原文过长，请增加页数或分话")
     draft = await db.scalar(
         select(EpisodeMemory).where(EpisodeMemory.episode_id == episode.id, EpisodeMemory.type == "novel_script_draft")
     )
@@ -389,7 +427,8 @@ async def build_storyboard(db, episode, run, spec, plan, language):
             }
         page = await draw_script_page(
             episode, run, spec, {**plan, "pages_per_episode": len(groups)},
-            await bounded_page_passage(db, groups[i]), i + 1, previous, language, db=db,
+            groups[i] if continuation else await bounded_page_passage(db, groups[i]),
+            i + 1, previous, language, db=db,
         )
         pages.append(page)
         draft.content = {"pages": list(pages), "output_language": language, "pacing_version": 2}
@@ -400,7 +439,7 @@ async def build_storyboard(db, episode, run, spec, plan, language):
         "title": spec["title"],
         "synopsis": spec["synopsis"],
         "pages": pages,
-        "reading_direction": "rtl",
+        "reading_direction": continuation.get("reading_direction", "rtl") if continuation else "rtl",
         "output_language": language,
         "novel_visual_profile": {**plan["visual_profile"], "output_language": language},
         "novel_assets": [

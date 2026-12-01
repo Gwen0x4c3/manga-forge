@@ -46,7 +46,7 @@ def revised_serial_pages(paragraphs):
     return serial_pages(weight, sentences)
 
 
-def serial_episodes(paragraphs, breaks):
+def serial_episodes(paragraphs, breaks, target_pages=SERIAL_TARGET):
     weights, sentences = [0], [0]
     for p in paragraphs:
         weight, units = paragraph_size(p.text)
@@ -63,9 +63,9 @@ def serial_episodes(paragraphs, breaks):
                    bisect_right(weights, weights[end] - MIN_SOURCE_WEIGHT)) - 1
         if first > last:
             break
-        # Prefer a scene ending close to 32 pages. For two shorter episodes balance the remainder.
+        # Prefer scene endings near the selected edition's usual length and balance a short remainder.
         remaining = weights[end] - weights[start]
-        target = weights[start] + min(SERIAL_TARGET * TEXT_PER_PAGE, remaining // 2)
+        target = weights[start] + min(target_pages * TEXT_PER_PAGE, remaining // 2)
         low = max(first, bisect_left(weights, weights[start] + SERIAL_MIN * TEXT_PER_PAGE))
         high = min(last, bisect_right(weights, min(weights[start] + SERIAL_MAX * TEXT_PER_PAGE,
                                                    weights[end] - SERIAL_MIN * TEXT_PER_PAGE)) - 1)

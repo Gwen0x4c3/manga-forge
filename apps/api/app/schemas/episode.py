@@ -31,6 +31,8 @@ class EpisodeResponse(BaseModel):
     status: str
     category: str
     parent_episode_id: str | None
+    continuation_plan_id: str | None = None
+    source_series_id: str | None = None
     created_at: datetime
     updated_at: datetime
 

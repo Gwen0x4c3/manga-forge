@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 def _workspace_kind(project_id, has_series):
     episodes = select(Episode.id).where(Episode.project_id == project_id).correlate_except(Episode)
     has_manga = episodes.where(Episode.source != "novel").exists()
-    has_adaptation = episodes.where(Episode.source == "novel").exists()
+    has_adaptation = episodes.where(Episode.source == "novel", Episode.continuation_plan_id.is_(None)).exists()
     has_volume = (
         select(NovelVolume.id).where(NovelVolume.series_id == project_id).correlate_except(NovelVolume).exists()
     )

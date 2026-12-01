@@ -13,6 +13,7 @@ from app.models.episode_memory import EpisodeMemory
 from app.models.episode_page import EpisodePage
 from app.models.generated_image import GeneratedImage
 from app.models.generation_run import GenerationRun
+from app.models.novel_adaptation import NovelContinuationEpisode
 from app.models.pit import Pit
 from app.models.project import Project
 from app.schemas.branch import (
@@ -121,6 +122,10 @@ async def fork_from_episode(db: AsyncSession, project_id: str, data: ForkRequest
         db.add(new_ep)
         await db.flush()
         ep_id_map[src_ep.id] = new_ep.id
+        if src_ep.continuation_plan_id:
+            db.add(NovelContinuationEpisode(
+                episode_id=new_ep.id, plan_id=src_ep.continuation_plan_id, series_id=src_ep.source_series_id,
+            ))
 
         # Copy pages
         pages = (
@@ -476,6 +481,9 @@ async def _merge_episode(
     ).scalar_one_or_none()
 
     if existing:
+        if existing.continuation_plan_id != source_episode.continuation_plan_id:
+            errors.append(f"episode:{source_episode_id} - 原著续画与目标同号话的来源不同，请保留独立分支")
+            return
         existing.title = source_episode.title
         existing.status = source_episode.status
         existing.label = source_episode.label
@@ -496,6 +504,11 @@ async def _merge_episode(
         db.add(new_episode)
         await db.flush()
         target_ep = new_episode
+        if source_episode.continuation_plan_id:
+            db.add(NovelContinuationEpisode(
+                episode_id=target_ep.id, plan_id=source_episode.continuation_plan_id,
+                series_id=source_episode.source_series_id,
+            ))
 
     memories = (
         (await db.execute(select(EpisodeMemory).where(EpisodeMemory.episode_id == source_episode.id))).scalars().all()

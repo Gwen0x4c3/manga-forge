@@ -83,6 +83,7 @@ export interface NovelBulkRun {
 }
 
 export interface NovelVisualProfile {
+    follow_manga_style?: boolean
     world: string
     era: string
     region: string
@@ -100,7 +101,7 @@ export interface NovelStyleReference {
     id: string
     filename: string
     image_url: string
-    source: 'book' | 'upload'
+    source: 'book' | 'upload' | 'official' | 'continuation'
 }
 
 export interface NovelStyleAnalysis extends Pick<NovelVisualProfile, 'style_preset' | 'style' | 'tags' | 'color_mode'> {
@@ -127,15 +128,73 @@ export interface NovelPlanAsset {
     type: string
     description: string
     locked: boolean
+    manga_asset_id?: string | null
+    manga_asset_name?: string
+}
+
+export interface MangaCharacterOption {
+    id: string
+    name: string
+    image_path: string
+    episode_label: string
 }
 
 export interface NovelPlan {
     id: string
+    source_series_id?: string | null
+    base_episode_id?: string | null
+    continuation?: {
+        series_id: string
+        base_episode_id: string
+        parent_episode_id?: string
+        first_action?: string
+        evidence?: string
+        base_page_number?: number | null
+        branch_id?: string
+    }
     episodes: NovelPlanEpisode[]
     pages_per_episode: number
     planning_mode?: 'auto'
     assets: NovelPlanAsset[]
     visual_profile?: NovelVisualProfile
+}
+
+export interface NovelContinuationOptions {
+    series: Pick<NovelSeries, 'id' | 'title'>[]
+    source_series_id: string | null
+    base_episode_id: string
+    previous_end?: { chapter_id: string; end: number } | null
+}
+
+export interface NovelContinuationCandidate {
+    evidence_page?: { number: number; image_path: string }
+    chapter_id: string
+    start: number
+    reason: string
+    next_action: string
+    evidence: string
+    base_page_number?: number
+    skip_ranges?: NovelSourceRange[]
+}
+
+export interface NovelContinuationMatch {
+    status: 'recommended' | 'ambiguous' | 'manual'
+    candidates: NovelContinuationCandidate[]
+    note: string
+}
+
+export interface NovelContinuationSelection {
+    follow_manga_style?: boolean
+    series_id: string
+    chapter_id: string
+    start: number
+    end_chapter_id: string
+    first_action?: string
+    matched_evidence?: string
+    base_page_number?: number
+    pages_per_episode?: number
+    episode_count?: number
+    skip_ranges?: NovelSourceRange[]
 }
 
 export interface NovelPanelReference {
@@ -198,8 +257,15 @@ export interface NovelAssetReadiness {
 
 const base = '/novels/series'
 const modelTimeout = { timeout: 300_000 }
+const continuationPath = (episodeId: string) => `/novels/episodes/${episodeId}/continuation`
 
 export const novelService = {
+    continuation: (episodeId: string) => api.get<NovelContinuationOptions>(continuationPath(episodeId)),
+    continuationSources: (episodeId: string) => api.get<NovelSourceRange[]>(`${continuationPath(episodeId)}/sources`),
+    matchContinuation: (episodeId: string, seriesId: string) =>
+        api.post<NovelContinuationMatch>(`${continuationPath(episodeId)}/match`, { series_id: seriesId }, modelTimeout),
+    planContinuation: (episodeId: string, selection: NovelContinuationSelection) =>
+        api.post<NovelPlan>(`${continuationPath(episodeId)}/plans`, selection, modelTimeout),
     list: () => api.get<Pick<NovelSeries, 'id' | 'title'>[]>(base),
     create: (projectId: string) => api.post<Pick<NovelSeries, 'id' | 'title'>>(base, { project_id: projectId }),
     get: (projectId: string) => api.get<NovelSeries>(`${base}/${projectId}`),
@@ -240,10 +306,12 @@ export const novelService = {
     plans: (projectId: string) => api.get<NovelPlan[]>(`${base}/${projectId}/plans`),
     plan: (projectId: string, body: { chapter_ids: string[]; episode_count?: number; pages_per_episode?: number }) =>
         api.post<NovelPlan>(`${base}/${projectId}/plans`, body, modelTimeout),
+    mangaCharacters: (projectId: string, planId: string) =>
+        api.get<MangaCharacterOption[]>(`${base}/${projectId}/plans/${planId}/manga-characters`),
     savePlan: (projectId: string, plan: NovelPlan) =>
         api.put<NovelPlan>(`${base}/${projectId}/plans/${plan.id}`, {
             episodes: plan.episodes.map(({ title, synopsis, sources }) => ({ title, synopsis, sources })),
-            assets: plan.assets.map(({ id, description, locked }) => ({ id, description, locked })),
+            assets: plan.assets.map(({ id, description, locked, manga_asset_id }) => ({ id, description, locked, manga_asset_id })),
         }),
     lettering: (episodeId: string, language: string) =>
         api.post<{ episode_id: string; output_language: string; storyboard: Storyboard; layout: { pages: ComposedPage[] } | null }>(

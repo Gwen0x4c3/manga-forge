@@ -12,3 +12,10 @@ export const colorLabels: Record<NovelVisualProfile['color_mode'], string> = {
     monochrome: '黑白',
     limited: '限定色',
 }
+
+export const styleSourceLabels = {
+    book: '原著',
+    upload: '上传',
+    official: '漫画原作',
+    continuation: '上一话续画成稿',
+} as const

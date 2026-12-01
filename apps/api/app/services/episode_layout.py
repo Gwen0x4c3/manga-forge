@@ -144,6 +144,7 @@ async def run_layout(
     from app.models.episode_memory import EpisodeMemory
     from app.models.generation_run import GenerationRun
     from app.services import generation_service
+    from app.services.continuation_art import episode_continuation_art, storyboard_ending
 
     result = await db.execute(select(GenerationRun).where(GenerationRun.id == run_id).limit(1))
     run = result.scalar_one_or_none()
@@ -164,6 +165,9 @@ async def run_layout(
                 raise ValueError(f"No storyboard found for episode {episode_id}")
             storyboard = storyboard_memory.content
 
+        continuation = await episode_continuation_art(db, episode)
+        if continuation:
+            storyboard = {**storyboard, "reading_direction": continuation.reading_direction}
         generated_images = await generation_service.get_generated_images(db, episode_id)
         image_map = selected_art_map(generated_images)
 
@@ -177,11 +181,14 @@ async def run_layout(
                 EpisodeMemory.type == "layout_result",
             )
         )
+        result_content = {"pages": composed_pages_data}
+        if continuation:
+            result_content["handoff"] = storyboard_ending(storyboard)
         layout_memory = EpisodeMemory(
             id=str(uuid.uuid4()),
             episode_id=episode_id,
             type="layout_result",
-            content={"pages": composed_pages_data},
+            content=result_content,
         )
         db.add(layout_memory)
         await db.commit()

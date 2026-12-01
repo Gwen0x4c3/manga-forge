@@ -134,6 +134,7 @@ export default function AppLayout() {
     const mode = searchParams.get('mode')
     const isEditorRoute = location.pathname.endsWith('/generate')
     const isEpisodeRoute = Boolean(params.episodeId) && !isEditorRoute
+    const isContinuationRoute = location.pathname.endsWith('/continuations')
     const isNovelRoute = location.pathname.endsWith('/novel')
     const isMangaDexRoute = location.pathname.includes('/imports/mangadex')
 
@@ -167,6 +168,7 @@ export default function AppLayout() {
             ? 'MangaDex 导入'
             : isNovelRoute
               ? '小说改编'
+              : isContinuationRoute ? '原著续画方案'
               : activeProjectId
               ? isNovelSourceMemory
                 ? memoryLabel
@@ -185,6 +187,7 @@ export default function AppLayout() {
         isEditorRoute ||
         isEpisodeRoute ||
         isNovelRoute ||
+        isContinuationRoute ||
         (Boolean(activeProjectId) &&
             !isEpisodeRoute &&
             !isMangaDexRoute &&
@@ -385,7 +388,7 @@ export default function AppLayout() {
                                         const label = viewLabels[item.key] || item.label
                                         const active = item.key === 'novel'
                                             ? isNovelRoute
-                                            : !isNovelRoute && !isEpisodeRoute && !isEditorRoute && !isMangaDexRoute && currentView === item.key
+                                            : !isNovelRoute && !isContinuationRoute && !isEpisodeRoute && !isEditorRoute && !isMangaDexRoute && currentView === item.key
                                         return (
                                             <NavItem
                                                 key={item.key}

@@ -113,6 +113,18 @@ class RenderResponse(BaseModel):
     panel_count: int = Field(default=0, description="Total number of panels to render")
 
 
+class RenderSampleRequest(BaseModel):
+    storyboard_memory_id: str = Field(min_length=1)
+    page_number: int = Field(ge=1)
+
+
+class RenderSampleResponse(BaseModel):
+    run_id: str
+    episode_id: str
+    page_number: int
+    status: str = "queued"
+
+
 class PanelRerenderRequest(BaseModel):
     prompt: str | None = Field(
         default=None, description="Override prompt for this panel; defaults to storyboard prompt"

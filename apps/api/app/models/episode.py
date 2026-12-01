@@ -5,10 +5,11 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CHAR, DateTime, ForeignKey, Numeric, String, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import CHAR, DateTime, ForeignKey, Numeric, String, func, select
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.database import Base
+from app.models.novel_adaptation import NovelContinuationEpisode
 
 if TYPE_CHECKING:
     from app.models.branch import Branch
@@ -35,6 +36,14 @@ class Episode(Base):
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="imported")
     category: Mapped[str] = mapped_column(String(20), nullable=False, default="regular")
     parent_episode_id: Mapped[str | None] = mapped_column(CHAR(36), nullable=True, comment="DAG: fork/continuation")
+    continuation_plan_id: Mapped[str | None] = column_property(
+        select(NovelContinuationEpisode.plan_id).where(NovelContinuationEpisode.episode_id == id)
+        .correlate_except(NovelContinuationEpisode).scalar_subquery()
+    )
+    source_series_id: Mapped[str | None] = column_property(
+        select(NovelContinuationEpisode.series_id).where(NovelContinuationEpisode.episode_id == id)
+        .correlate_except(NovelContinuationEpisode).scalar_subquery()
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(6), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(6), nullable=False, server_default=func.now(), onupdate=func.now()

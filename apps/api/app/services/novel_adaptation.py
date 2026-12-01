@@ -4,7 +4,6 @@ import hashlib
 import json
 import re
 from collections import Counter
-from itertools import groupby
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -21,7 +20,18 @@ def fingerprint(data) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def freeze_source_text(plan, paragraphs):
+    text = {(p.chapter_id, p.number): p.text for p in paragraphs}
+    for spec in plan["episodes"]:
+        passage = [
+            text[r["chapter_id"], n] for r in spec["sources"] for n in range(r["start"], r["end"] + 1)
+        ]
+        spec.update(source_digest=fingerprint(passage), ending_digest=fingerprint(passage[-1]))
+
+
 async def episode_visual_profile(db, project_id, plan, episode):
+    if plan.get("continuation"):
+        return episode.get("storyboard_visual_profile", plan["visual_profile"])
     if episode.get("episode_id"):
         # A resumed draft must use the look its first pages were written for.
         return episode.get("storyboard_visual_profile", plan["visual_profile"])
@@ -83,20 +93,22 @@ def balanced_groups(paragraphs, count, breaks):
 
 def ranges(paragraphs):
     result = []
-    for chapter_id, group in groupby(paragraphs, key=lambda p: p.chapter_id):
-        members = list(group)
-        result.append({"chapter_id": chapter_id, "start": members[0].number, "end": members[-1].number})
+    for paragraph in paragraphs:
+        if result and result[-1]["chapter_id"] == paragraph.chapter_id and result[-1]["end"] + 1 == paragraph.number:
+            result[-1]["end"] = paragraph.number
+        else:
+            result.append({"chapter_id": paragraph.chapter_id, "start": paragraph.number, "end": paragraph.number})
     return result
 
 
-def make_plan(chapters, paragraphs, count, pages, profile):
+def make_plan(chapters, paragraphs, count, pages, profile, *, target_pages=SERIAL_TARGET):
     by_id = {c.id: c for c in chapters}
     scenes = [(c.id, s) for c in chapters for s in (c.analysis or {}).get("scenes", []) if s.get("paragraph_numbers")]
     breaks = {(cid, max(s["paragraph_numbers"])) for cid, s in scenes}
     limits = ranges(paragraphs)
     breaks.update((r["chapter_id"], r["end"]) for r in limits)
     automatic = count is None
-    groups = serial_episodes(paragraphs, breaks) if automatic else (
+    groups = serial_episodes(paragraphs, breaks, target_pages) if automatic else (
         (group, pages) for group in balanced_groups(paragraphs, count, breaks)
     )
     episodes = []
@@ -138,7 +150,7 @@ def make_plan(chapters, paragraphs, count, pages, profile):
     return {
         "chapter_ids": list(by_id),
         "limits": limits,
-        "pages_per_episode": SERIAL_TARGET if automatic else pages,
+        "pages_per_episode": target_pages if automatic else pages,
         **({"planning_mode": "auto"} if automatic else {}),
         "episodes": episodes,
         "assets": list(assets.values()),
@@ -242,6 +254,7 @@ def plan_key(payload):
             ],
             "assets": payload["assets"],
             "profile": payload["visual_profile"],
+            **({"continuation": payload["continuation"]} if payload.get("continuation") else {}),
         }
     )
 
@@ -273,7 +286,9 @@ def validate_edit(plan, edit):
     updated = []
     for a in edit.assets:
         old = assets[a.id]
-        item = {**old, **a.model_dump()}
+        if "manga_asset_id" in a.model_fields_set and (not plan.get("continuation") or old["type"] != "character"):
+            raise HTTPException(422, "只有续画方案中的小说角色可以对应漫画角色")
+        item = {**old, **a.model_dump(exclude={"manga_asset_id"})}
         if a.description != old["description"]:
             item["design_override"] = a.description
         updated.append(item)

@@ -16,6 +16,7 @@ from app.services.novel_render import (
     is_manual_primary,
     library_reference,
     nearest_illustration,
+    refresh_render_board,
 )
 
 VISUAL_CUES = re.compile(
@@ -133,15 +134,17 @@ def ranked_suggestions(catalog, occurrences, profile, *, chapter=False):
     return [item for _, item in (ranked[:8] if chapter else ranked)]
 
 
-async def outline_readiness(db, project_id, entries, sources, profile, *, basis="outline"):
-    entries = await refresh_visual_details(db, project_id, entries)
+async def outline_readiness(db, project_id, entries, sources, profile, *, basis="outline", continuation=None):
+    source_project = continuation.series_id if continuation else project_id
+    if not continuation:
+        entries = await refresh_visual_details(db, project_id, entries)
     appearances = {asset["id"]: appearance_ranges(asset, sources) for asset in entries}
     # A character mentioned in conversation may appear on screen later in the same episode.
     # Exclude only those specific references whose evidence explicitly says they are off screen.
     characters = [a["id"] for a in entries if a["type"] == "character" and appearances[a["id"]]]
     if characters:
         records = await db.execute(select(NovelFinding.asset_id, NovelFinding.evidence).where(
-            NovelFinding.series_id == project_id, NovelFinding.kind == "character",
+            NovelFinding.series_id == source_project, NovelFinding.kind == "character",
             NovelFinding.asset_id.in_(characters),
         ))
         for aid, evidence in records:
@@ -154,20 +157,23 @@ async def outline_readiness(db, project_id, entries, sources, profile, *, basis=
     catalog = [asset for asset in entries if appearances[asset["id"]]]
     if catalog:
         active = set(await db.scalars(
-            select(Asset.id).where(Asset.project_id == project_id, Asset.id.in_([asset["id"] for asset in catalog])),
+            select(Asset.id).where(
+                Asset.project_id == source_project, Asset.id.in_([asset["id"] for asset in catalog]),
+            ),
         ))
         catalog = [asset for asset in catalog if asset["id"] in active]
     if not catalog:
         return {"basis": basis, "suggestions": []}
     board = {"novel_assets": catalog, "novel_visual_profile": profile}
-    inputs = await NovelRenderInputs.load(db, project_id, board, [])
+    inputs = await NovelRenderInputs.load(db, project_id, board, [], continuation=continuation)
     occurrences = {}
     for asset in catalog:
         aid = asset["id"]
         occurrences[aid] = []
         for source in appearances[aid]:
             image = (
-                inputs.primary.get(aid)
+                inputs.official_images.get(aid)
+                or inputs.primary.get(aid)
                 or nearest_illustration(inputs.originals[aid], [source])
                 or library_reference(inputs.images[aid])
                 or find_design(inputs.images[aid], asset, inputs.profile)
@@ -179,10 +185,10 @@ async def outline_readiness(db, project_id, entries, sources, profile, *, basis=
     }
 
 
-async def storyboard_readiness(db, project_id, board):
-    board = {**board, "novel_assets": await refresh_visual_details(db, project_id, board["novel_assets"])}
+async def storyboard_readiness(db, project_id, board, *, continuation=None):
+    board = await refresh_render_board(db, project_id, board, continuation=continuation)
     panels = [panel for page in board["pages"] for panel in page["panels"]]
-    inputs = await NovelRenderInputs.load(db, project_id, board, panels)
+    inputs = await NovelRenderInputs.load(db, project_id, board, panels, continuation=continuation)
     occurrences = defaultdict(list)
     for panel in panels:
         visible, profile, references = inputs.plan_panel(panel)

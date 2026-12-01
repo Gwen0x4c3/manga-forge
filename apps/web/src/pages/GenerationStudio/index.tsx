@@ -20,6 +20,7 @@ import {
     assetService,
     episodeService,
     generationService,
+    isSampleRender,
     memoryService,
     pitService,
     projectService,
@@ -33,7 +34,7 @@ import type {
     StoryboardPage,
     GenerationContext,
 } from '@/services/project'
-import { formatEpisodeLabel } from '@/utils/episode'
+import { canStartNovelContinuation, formatEpisodeLabel } from '@/utils/episode'
 import BubbleCanvasEditor from '@/components/BubbleCanvasEditor'
 import NovelPageProgress from './NovelPageProgress'
 import PageRenderProgress from './PageRenderProgress'
@@ -133,7 +134,7 @@ export default function GenerationStudio() {
         queryKey: ['generated-images', episodeId, 'all'],
         queryFn: () => generationService.getGeneratedImages(episodeId!, true),
         enabled: !!episodeId,
-        refetchInterval: runs?.items.some(r => r.stage === 'render' && (r.status === 'queued' || r.status === 'running')) ? 3000 : false,
+        refetchInterval: runs?.items.some(r => r.stage === 'render' && !isSampleRender(r) && (r.status === 'queued' || r.status === 'running')) ? 3000 : false,
     })
 
     const { data: layoutResult } = useQuery({
@@ -212,7 +213,7 @@ export default function GenerationStudio() {
 
     const computedStep = useMemo(() => {
         const activeList = (runs?.items || []).filter((r) => r.status === 'queued' || r.status === 'running')
-        const stages = new Set(activeList.map((r) => r.stage))
+        const stages = new Set(activeList.filter(run => !isSampleRender(run)).map(run => run.stage))
         if (stages.has('writeback') || stages.has('layout')) return 3
         if (stages.has('render')) return 2
         if (stages.has('script')) return 0
@@ -432,16 +433,20 @@ export default function GenerationStudio() {
     const savedDraft = memories?.find(m => m.type === 'novel_script_draft')?.content.pages
     const progressPages = serverStoryboard?.pages ?? (Array.isArray(savedDraft) ? savedDraft as StoryboardPage[] : [])
     const novelRun = runList.find(r => r.stage === 'novel_adapt')
-    const novelPlanId = novelRun?.params?.plan_id
+    const novelPlanId = episode.continuation_plan_id || novelRun?.params?.plan_id
     const planIndex = novelRun?.params?.index
-    const novelPlanUrl = `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
+    const linked = Boolean(episode.continuation_plan_id || episode.source_series_id)
+    const planLabel = linked ? '原著续画方案' : '小说改编方案'
+    const novelPlanUrl = linked
+        ? `/projects/${projectId}/continuations?plan=${encodeURIComponent(String(novelPlanId ?? ''))}`
+        : `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
     const previewPage = progressPages.find(page => page.page_number === selectedPage) ?? progressPages[0]
     const firstNovelRender = episode.source === 'novel' && generatedImages.length === 0 && typeof novelPlanId === 'string'
     const isScriptRunning = activeRuns.some((r) => r.stage === 'script')
-    const isRenderRunning = activeRuns.some(r => r.stage === 'render' || r.stage === 'novel_adapt' && r.params?.render === true)
+    const isRenderRunning = activeRuns.some(r => r.stage === 'render' && !isSampleRender(r) || r.stage === 'novel_adapt' && r.params?.render === true)
     const isLayoutRunning = isNovelRunning || activeRuns.some((r) => r.stage === 'layout' || r.stage === 'writeback')
     const renderingParent = activeRuns.find(r => r.stage === 'novel_adapt' && r.params?.render === true)
-    const pageRender = runList.find(r => r.stage === 'render' && !r.params?.panel_id &&
+    const pageRender = runList.find(r => r.stage === 'render' && !isSampleRender(r) && !r.params?.panel_id &&
         (!renderingParent || r.params?.novel_parent_run_id === renderingParent.id))
     const showPageRenderProgress = episode.source === 'novel' && (
         pageRender?.status === 'running' || pageRender?.status === 'queued' || renderingParent?.params?.phase === 'render' ||
@@ -486,7 +491,7 @@ export default function GenerationStudio() {
         render: '原画渲染',
         layout: '排版',
         writeback: '回写',
-        novel_adapt: '小说改编',
+        novel_adapt: linked ? '原著续画' : '小说改编',
     }
     const panelId = (id: string) => `画格 ${id}`
     const fieldLabel = 'block mf-label mb-1.5'
@@ -563,11 +568,14 @@ export default function GenerationStudio() {
                         >更改排字语言</Button>
                     )}
                     {episode.source === 'novel' ? (
-                        <Link to={novelPlanUrl} className="mf-link text-[13px]">改编方案</Link>
+                        <Link to={novelPlanUrl} className="mf-link text-[13px]">{planLabel}</Link>
                     ) : (
                         <Button size="small" theme="light" icon={<IconSearch size={14} />} onClick={() => loadContextPreview()}>
                             记忆上下文
                         </Button>
+                    )}
+                    {composedPages.length > 0 && canStartNovelContinuation(episode) && (
+                        <Link to={`/projects/${projectId}/episodes/${episode.id}?continue=novel`} className="mf-link text-[13px]">按原著续画</Link>
                     )}
                     {episode.source !== 'novel' && composedPages.length > 0 && (
                         <Button
@@ -613,7 +621,7 @@ export default function GenerationStudio() {
 
             {showPageRenderProgress && <PageRenderProgress run={pageRender} pages={progressPages}
                 planned={Number(renderingParent?.params?.page_count)} images={generatedImagesData?.items ?? []} />}
-            {activeRuns.length > 0 && (!showPageRenderProgress || activeRuns.some(r => r.stage !== 'render' && r.id !== renderingParent?.id)) && (
+            {activeRuns.length > 0 && (!showPageRenderProgress || activeRuns.some(r => isSampleRender(r) || r.stage !== 'render' && r.id !== renderingParent?.id)) && (
                 <div
                     role="status"
                     className="px-4 py-1.5 border-b text-[13px] flex items-center justify-between gap-3 shrink-0 bg-[var(--accent-subtle)] border-[var(--border)] text-[var(--text-primary)]"
@@ -622,7 +630,7 @@ export default function GenerationStudio() {
                         <span>后台任务运行中：</span>
                         {activeRuns.map((r) => (
                             <span key={r.id} className="flex items-baseline gap-1">
-                                <span>{STAGE_NAMES[r.stage] || r.stage}</span>
+                                <span>{isSampleRender(r) ? `第 ${r.params?.sample_page_number} 页试绘` : STAGE_NAMES[r.stage] || r.stage}</span>
                                 <span className="text-[var(--text-secondary)]">({r.status === 'queued' ? '已排队' : '运行中'})</span>
                             </span>
                         ))}
@@ -664,7 +672,7 @@ export default function GenerationStudio() {
                 <div className="flex-1 min-h-0 overflow-y-auto px-6 py-6">
                     <div className="max-w-[1200px] mx-auto space-y-6">
                 {episode.source === 'novel' && <NovelPageProgress key={episode.id} pages={progressPages}
-                    runs={runList} images={generatedImages} retryUrl={`${novelPlanUrl}&episode=${episode.id}`}
+                    runs={runList.filter(run => !isSampleRender(run))} images={generatedImages} retryUrl={`${novelPlanUrl}&episode=${episode.id}`}
                     selected={selectedPage} onSelectPage={selectPage}
                     onPreview={firstNovelRender && activeStep !== 2 && serverStoryboard ? () => setActiveStep(2) : undefined} />}
 
@@ -674,11 +682,11 @@ export default function GenerationStudio() {
                         {!runList.some(r => r.stage === 'novel_adapt') &&
                             <div className="mf-empty">
                                 <span className="mf-empty-title">还没有生成记录</span>
-                                <span>小说分镜根据改编方案中的提纲和原文段落生成。</span>
-                                <Link to={novelPlanUrl} className="mf-link text-[14px]">打开小说改编方案</Link>
+                                <span>分镜根据方案中的提纲和原文段落生成。</span>
+                                <Link to={novelPlanUrl} className="mf-link text-[14px]">打开{planLabel}</Link>
                             </div>}
                         {runList.some(r => r.stage === 'novel_adapt') &&
-                            <Link to={novelPlanUrl} className="mf-link text-[14px]">打开小说改编方案</Link>}
+                            <Link to={novelPlanUrl} className="mf-link text-[14px]">打开{planLabel}</Link>}
                         {draftStoryboard && <Button theme="light" onClick={() => setActiveStep(1)}>
                             查看已有分镜脚本<IconArrowRight size={14} />
                         </Button>}
@@ -873,7 +881,7 @@ export default function GenerationStudio() {
                                                             </span>
                                                             <span className="text-[12px] text-[var(--text-muted)]">景别：{panel.camera}</span>
                                                         </div>
-                                                        {projectId && panel.source_refs && <NovelSourceLinks projectId={projectId} sources={panel.source_refs} />}
+                                                        {projectId && panel.source_refs && <NovelSourceLinks projectId={episode.source_series_id || projectId} sources={panel.source_refs} />}
                                                         <div>
                                                             <label className="block mf-label mb-1">画面动作与场景</label>
                                                             <Input
@@ -980,9 +988,9 @@ export default function GenerationStudio() {
                                     <Button theme="light" loading={saveStoryboardMutation.isPending}
                                         onClick={() => saveStoryboardMutation.mutate(draftStoryboard)}>保存分镜修改并预览</Button>
                                 ) : storyboardMemory && serverStoryboard && typeof planIndex === 'number' && projectId ? (
-                                    <ReviewForm key={storyboardMemory.id} projectId={projectId} episodeId={episode.id}
+                                    <ReviewForm key={storyboardMemory.id} projectId={projectId} sourceSeriesId={episode.source_series_id || undefined} episodeId={episode.id}
                                         title={episode.title || episode.label} memoryId={storyboardMemory.id} initial={serverStoryboard}
-                                        disabled={activeRuns.length > 0} canRender pageNumber={previewPage?.page_number}
+                                        disabled={activeRuns.length > 0} canRender allowSample={linked} pageNumber={previewPage?.page_number}
                                         onRender={async memoryId => {
                                             await novelService.generate(projectId, novelPlanId, planIndex, true, memoryId)
                                             await Promise.all([
@@ -991,7 +999,7 @@ export default function GenerationStudio() {
                                                 queryClient.invalidateQueries({ queryKey: ['novel-plans', projectId] }),
                                             ])
                                         }} />
-                                ) : serverStoryboard ? <Link to={novelPlanUrl} className="mf-link text-[14px]">查看此话所属的改编方案</Link>
+                                ) : serverStoryboard ? <Link to={novelPlanUrl} className="mf-link text-[14px]">查看{planLabel}</Link>
                                     : <p className="text-[14px] text-[var(--text-secondary)]">本话分镜完成后可预览。</p>}
                             </section>
                         ) : <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mf-well p-4 items-end">

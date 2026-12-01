@@ -16,8 +16,6 @@ from app.core.telemetry import usage_context
 from app.models.generation_run import GenerationRun
 from app.services import generation_service, storage_service
 
-# Leave one attachment for the layout template on six-input providers.
-_DIRECT_REFS = 5
 _IMAGE_NUMBERS = re.compile(r"\b(?:style reference image\(s\)|images?)\s+(\d+(?:,\s*\d+)*)", re.I)
 
 
@@ -40,7 +38,9 @@ class PageArt:
 
     negative_prompt = "lettering, speech bubbles, captions, panel numbers, watermark"
 
-    def __init__(self, page: dict, reading_direction: str, size: tuple[int, int]):
+    def __init__(self, page: dict, reading_direction: str, size: tuple[int, int], *, backend: str | None = None):
+        # Reserve the final attachment for the layout guide. Agy accepts three inputs in total.
+        self._direct_refs = 2 if backend == "antigravity" else 5
         engine = LayoutEngine()
         self.page_number = page["page_number"]
         self.layout = page.get("layout") or "2x2"
@@ -96,7 +96,7 @@ class PageArt:
         )
         if self.reference_images:
             guide = ("The attached visual references R1 onward are in input order. "
-                     if len(self.reference_images) <= _DIRECT_REFS else
+                     if len(self.reference_images) <= self._direct_refs else
                      "The attached reference sheets contain tiles labeled R1 onward. ")
             opening += " " + guide + (
                 "The last attachment is the blank layout guide; use its rectangles for panel placement. "
@@ -108,9 +108,9 @@ class PageArt:
         if not self.reference_images:
             return []
         refs = self.reference_images
-        if len(refs) > _DIRECT_REFS:
+        if len(refs) > self._direct_refs:
             # Preserve every selected reference and its index without exceeding provider input limits.
-            per_sheet = max(4, math.ceil(len(refs) / _DIRECT_REFS))
+            per_sheet = max(min(4, self._direct_refs), math.ceil(len(refs) / self._direct_refs))
             refs = []
             for start in range(0, len(self.reference_images), per_sheet):
                 group = self.reference_images[start:start + per_sheet]
@@ -209,6 +209,25 @@ def _store_page(episode_id, data, boxes):
     return page_path, crops, art_boxes
 
 
+async def save_page_panels(agent, panels):
+    for panel in panels:
+        agent.last_generated_image = await generation_service.save_generated_image(
+            agent.db, agent.run_id, agent.episode.id, panel["panel_id"], panel["image_path"],
+            meta=panel["meta"], keep_history=True, commit=False,
+        )
+
+
+async def adopt_sample_page(agent, panels):
+    # Publish the sample as selected render candidates in a single transaction.
+    try:
+        await save_page_panels(agent, panels)
+        await agent.db.commit()
+    except Exception:
+        await agent.db.rollback()
+        raise
+    agent.rendered.update({panel["panel_id"]: panel["image_path"] for panel in panels})
+
+
 async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
     if len(metas) != len(art.boxes) or len(art._briefs) != len(art.boxes) or not metas:
         raise ValueError("本页分镜资料不完整")
@@ -233,18 +252,25 @@ async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
             },
         )
     page_path, crops, art_boxes = await asyncio.to_thread(_store_page, agent.episode.id, result.image_data, art.boxes)
-    rendered = {}
+    panels = [
+        {
+            "panel_id": box["panel_id"], "image_path": path,
+            "meta": {
+                **result.meta, **meta, "page_art_path": page_path, "page_signature": signature,
+                "page_number": art.page_number, "page_box": box, "art_box": art_box,
+                "submitted_prompt": art.prompt, "submitted_negative_prompt": art.negative_prompt,
+            },
+        }
+        for meta, box, path, art_box in zip(metas, art.boxes, crops, art_boxes, strict=True)
+    ]
     try:
-        for meta, box, path, art_box in zip(metas, art.boxes, crops, art_boxes, strict=True):
-            pid = box["panel_id"]
-            row = await generation_service.save_generated_image(
-                agent.db, agent.run_id, agent.episode.id, pid, path,
-                meta={**result.meta, **meta, "page_art_path": page_path, "page_signature": signature,
-                      "page_number": art.page_number, "page_box": box, "art_box": art_box,
-                      "submitted_prompt": art.prompt, "submitted_negative_prompt": art.negative_prompt},
-                keep_history=True, commit=False,
-            )
-            rendered[pid] = path
+        if not run or not (run.params or {}).get("sample_page_number"):
+            await save_page_panels(agent, panels)
+        else:
+            run.params = {
+                **run.params, "sample_page_image_path": page_path, "sample_page_signature": signature,
+                "sample_panel_images": panels,
+            }
         if run:
             params = dict(run.params)
             params.pop("current_page_request", None)
@@ -255,5 +281,4 @@ async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
         await agent.db.rollback()
         raise
     agent.page_image_requests += 1
-    agent.last_generated_image = row
-    agent.rendered.update(rendered)
+    agent.rendered.update({panel["panel_id"]: panel["image_path"] for panel in panels})

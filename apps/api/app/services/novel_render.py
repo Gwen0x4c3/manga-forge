@@ -20,6 +20,7 @@ from app.models.generation_run import GenerationRun
 from app.models.novel import NovelChapter, NovelVolume
 from app.schemas.novel_adaptation import OriginalCharacterDesign, PanelRenderEdits, VisualProfile
 from app.services import generation_service, storage_service
+from app.services.continuation_art import episode_continuation_art
 from app.services.novel_adaptation import apply_project_assets, fingerprint
 from app.services.novel_art_direction import art_direction, style_reference_note
 from app.services.novel_asset_details import refresh_visual_details
@@ -102,15 +103,42 @@ def library_reference(images):
     return original_design
 
 
-async def load_style_images(db, project_id, ids):
+def frozen_style_option(pair):
+    sid, ref = pair
+    return {
+        "id": sid, "filename": ref["label"], "source": ref.get("source", "official"),
+        "image_url": f"/api/v1/storage/{quote(settings.MINIO_BUCKET, safe='')}/{quote(ref['image_path'])}",
+    }
+
+
+async def render_style_options(db, project_id, ids, official_pages):
+    standard_ids = [sid for sid in ids if sid not in official_pages]
+    options = {
+        ref.id: ref.response().model_dump() for ref in await resolve_style_references(db, project_id, standard_ids)
+    }
+    options.update((sid, frozen_style_option((sid, official_pages[sid]))) for sid in ids if sid in official_pages)
+    return [options[sid] for sid in ids]
+
+
+async def load_style_images(db, project_id, ids, *, official_pages=None):
     if not ids:
         return []
+    official_pages = official_pages or {}
+    standard_ids = [sid for sid in ids if sid not in official_pages]
+    options = {
+        ref.id: (ref.object_key, ref.mime_type) for ref in await resolve_style_references(db, project_id, standard_ids)
+    }
     images = []
-    for reference in await resolve_style_references(db, project_id, ids):
-        data = await run_in_threadpool(storage_service.get_object_bytes, settings.MINIO_BUCKET, reference.object_key)
+    for sid in ids:
+        if sid in official_pages:
+            ref = official_pages[sid]
+            path, mime = ref["image_path"], ref["mime_type"]
+        else:
+            path, mime = options[sid]
+        data = await run_in_threadpool(storage_service.get_object_bytes, settings.MINIO_BUCKET, path)
         if not data:
-            raise ValueError(f"无法读取画风参考图 {reference.filename}")
-        images.append((data, reference.mime_type))
+            raise ValueError(f"无法读取画风参考图 {sid}")
+        images.append((data, mime))
     return images
 
 
@@ -157,7 +185,8 @@ def design_prompt(asset, profile, style_count):
         f"Create one clear manga design reference of the {asset['type']} named {asset['name']}. "
         f"Show its distinguishing visual features clearly. Plain background, no lettering. "
         f"{asset['description']}{visual_details}\n"
-        f"Art direction: {art_direction(profile)} {style_reference_note(style_count)}"
+        f"Art direction: {art_direction(profile)} "
+        f"{style_reference_note(style_count, follow_manga=profile.get('follow_manga_style'))}"
     )
 
 
@@ -222,9 +251,51 @@ async def create_design_reference(
     return image
 
 
+async def continuation_design_image(db, episode, run_id, backend, asset, profile, model, style_images):
+    key = fingerprint([asset["id"], design_key(asset, profile)])
+    memory = await db.scalar(select(EpisodeMemory).where(
+        EpisodeMemory.episode_id == episode.id, EpisodeMemory.type == "continuation_designs",
+    ).with_for_update())
+    record = (memory.content or {}).get(key) if memory else None
+    if record:
+        return read_reference(AssetImage(asset_id=asset["id"], **record))
+    style_images = style_images or []
+    with usage_context(
+        project_id=episode.project_id, episode_id=episode.id, generation_run_id=run_id, operation="novel_design",
+    ):
+        result = await backend.generate(
+            prompt=design_prompt(asset, profile, len(style_images)), size=(1024, 1024), model=model or None,
+            reference_images=style_images or None, context={"require_reference_images": bool(style_images)},
+        )
+    if not result.image_data:
+        raise RuntimeError("生图服务未返回图片数据")
+    raster = await run_in_threadpool(read_raster, result.image_data)
+    path = storage_service.generate_object_key(f"generated/{episode.id}", f"design.{raster.extension}")
+    record = {"id": key, "image_path": path, "meta": {"source_mime_type": raster.media_type}}
+    if memory:
+        memory.content = {**memory.content, key: record}
+    else:
+        db.add(EpisodeMemory(episode_id=episode.id, type="continuation_designs", content={key: record}))
+    await run_in_threadpool(
+        storage_service.upload_file, settings.MINIO_BUCKET, path, result.image_data, raster.media_type,
+    )
+    try:
+        await db.commit()
+    except Exception:
+        try:
+            await run_in_threadpool(storage_service.get_minio_client().remove_object, settings.MINIO_BUCKET, path)
+        except Exception:
+            logger.warning("Could not remove uncommitted design %s", path, exc_info=True)
+        raise
+    return key, (result.image_data, raster.media_type)
+
+
 async def design_image(
-    db, episode, run_id, backend, asset, profile, model, style_images=None, *, confirmed_pending=False,
+    db, episode, run_id, backend, asset, profile, model, style_images=None, *,
+    confirmed_pending=False, continuation=False,
 ):
+    if continuation:
+        return await continuation_design_image(db, episode, run_id, backend, asset, profile, model, style_images)
     # Serialize first use of this asset across panels, episodes and curator requests.
     owner = await db.scalar(
         select(Asset).where(Asset.id == asset["id"], Asset.project_id == episode.project_id).with_for_update()
@@ -303,11 +374,13 @@ class PanelReference:
         return "identity"
 
 
-def panel_prompt(panel, profile, references, style_count, visible=()):
+def panel_prompt(panel, profile, references, style_count, visible=(), *, official_pages=None):
     roles = []
     for index, reference in enumerate(references, 1):
         asset = reference.asset
         roles.append(f"Image {index}: {asset['type']} reference for {asset['name']}.")
+        if (getattr(reference.image, "meta", None) or {}).get("official_continuation"):
+            roles.append("Use this official manga portrait to preserve the character's face, hair and proportions.")
         if reference.role == "primary":
             roles.append("Use the selected primary image for this asset's identity and recognizable features.")
         elif reference.role == "illustration":
@@ -319,7 +392,23 @@ def panel_prompt(panel, profile, references, style_count, visible=()):
             details = ", ".join(filter(None, [asset["description"], *asset.get("visual_tags", [])]))
             if details:
                 roles.append(f"Visual details for {asset['name']}: {details}")
-    roles.append(style_reference_note(style_count, len(references)))
+    roles.append(style_reference_note(style_count, len(references), follow_manga=profile.get("follow_manga_style")))
+    for index, sid in enumerate(profile.get("style_reference_ids", []), len(references) + 1):
+        official = (official_pages or {}).get(sid)
+        if official and official.get("official"):
+            note = f"Image {index}: official manga body page. Match its inking, tones and expressions."
+            if official.get("ending"):
+                note += (
+                    " This is the handoff page. Preserve its staging, wardrobe and held objects when the "
+                    "specified scene continues it directly. Follow the specified new actions and layout."
+                )
+            roles.append(note)
+        elif official and official.get("ending"):
+            roles.append(
+                f"Image {index}: adopted AI continuation ending, the latest visible state. Preserve its staging, "
+                "wardrobe and held objects when the specified scene continues directly. Follow the specified new "
+                "actions and layout and leave out existing lettering."
+            )
     return "\n".join(filter(None, [panel["prompt"], *roles, f"Art direction: {art_direction(profile)}"]))
 
 
@@ -331,12 +420,22 @@ class NovelRenderInputs:
     primary: dict
     originals: dict
     chapter_order: dict
+    official_images: dict
+    frozen_styles: dict | None
+    style_project_id: str
 
     @classmethod
-    async def load(cls, db, project_id, board, panels):
-        catalog = {asset["id"]: asset for asset in board["novel_assets"]}
+    async def load(cls, db, project_id, board, panels, *, continuation=None):
+        entries = board["novel_assets"]
+        if continuation:
+            entries = [
+                {k: v for k, v in entry.items() if k not in {"aliases", "appearances", "acting_notes"}}
+                for entry in continuation.catalog(entries)
+            ]
+        catalog = {asset["id"]: asset for asset in entries}
+        source_project_id = continuation.series_id if continuation else project_id
         project_assets = (
-            await db.scalars(select(Asset.id).where(Asset.project_id == project_id, Asset.id.in_(catalog)))
+            await db.scalars(select(Asset.id).where(Asset.project_id == source_project_id, Asset.id.in_(catalog)))
         ).all() if catalog else []
         if set(project_assets) != set(catalog):
             raise ValueError("本话方案包含不存在或不属于本作品的资产")
@@ -345,7 +444,39 @@ class NovelRenderInputs:
             k: v for k, v in board["novel_visual_profile"].items() if k not in {"image_backend", "output_language"}
         }
         images, primary, originals, chapter_order = defaultdict(list), {}, defaultdict(list), {}
-        if catalog:
+        official_images = {}
+        frozen_styles = None
+        if continuation:
+            chapter_order = await continuation.chapter_order(db, panels)
+            snapshots = continuation.context.get("asset_references", {})
+            frozen_styles = continuation.styles()
+            for asset_id in catalog:
+                candidates = snapshots.get(asset_id, {})
+                for row in candidates.get("manga", []):
+                    image = AssetImage(
+                        asset_id=asset_id, **{**row, "meta": {**row["meta"], "official_continuation": True}},
+                    )
+                    official_images.setdefault(asset_id, image)
+                    images[asset_id].append(image)
+                for row in candidates.get("novel", []):
+                    meta = row["meta"]
+                    if meta.get("source") == "novel_illustration" and not continuation.allows_illustration(
+                        meta.get("source_chapter_id"), meta.get("source_paragraph_number"),
+                    ):
+                        continue
+                    image = AssetImage(asset_id=asset_id, **row)
+                    images[asset_id].append(image)
+                    if image.kind == "reference" and is_manual_primary(image):
+                        primary[asset_id] = image
+                    if image.kind == "reference" and (image.meta or {}).get("source") == "novel_illustration":
+                        originals[asset_id].append(image)
+            # Use available official pages within the existing three-style-reference limit.
+            style_ids = profile.get("style_reference_ids", [])
+            handoff_ids = [sid for sid, row in frozen_styles.items() if row.get("official") or row.get("ending")]
+            profile["style_reference_ids"] = list(dict.fromkeys(
+                [*handoff_ids, *(sid for sid in style_ids if sid in frozen_styles)]
+            ))[:3]
+        elif catalog:
             rows = await db.scalars(
                 select(AssetImage)
                 .where(AssetImage.asset_id.in_(catalog), AssetImage.kind.in_(("reference", "turnaround")))
@@ -359,7 +490,7 @@ class NovelRenderInputs:
                     primary[image.asset_id] = image
                 if (image.meta or {}).get("source") == "novel_illustration":
                     originals[image.asset_id].append(image)
-        if originals:
+        if originals and not continuation:
             cited = {r["chapter_id"] for panel in panels for r in panel.get("source_refs", [])}
             rows = await db.execute(
                 select(NovelChapter.id, NovelVolume.number, NovelChapter.number)
@@ -367,14 +498,20 @@ class NovelRenderInputs:
                 .where(NovelVolume.series_id == project_id, NovelChapter.id.in_(cited))
             )
             chapter_order = {cid: (volume, number) for cid, volume, number in rows}
-        return cls(catalog, profile, images, primary, originals, chapter_order)
+        return cls(
+            catalog, profile, images, primary, originals, chapter_order,
+            official_images, frozen_styles, source_project_id,
+        )
 
     def plan_panel(self, panel):
         edits = PanelRenderEdits.model_validate(panel)
         profile = self.profile
         if edits.novel_style_reference_ids is not None:
             profile = {**profile, "style_reference_ids": edits.novel_style_reference_ids}
-        identity_slots = 8 - len(profile.get("style_reference_ids", []))
+        style_ids = profile.get("style_reference_ids", [])
+        if self.frozen_styles is not None and set(style_ids).difference(self.frozen_styles):
+            raise ValueError("所选画风参考图不属于此续画区间")
+        identity_slots = 8 - len(style_ids)
         requested_ids = list(dict.fromkeys(panel.get("novel_asset_ids", [])))
         if set(requested_ids).difference(self.assets):
             raise ValueError("分格引用的资产未包含在本话方案中，请在编辑器重新指定")
@@ -382,7 +519,7 @@ class NovelRenderInputs:
         sources = panel.get("source_refs", [])
 
         def attached(asset_id):
-            return self.primary.get(asset_id) or nearest_illustration(
+            return self.official_images.get(asset_id) or self.primary.get(asset_id) or nearest_illustration(
                 self.originals[asset_id], sources, self.chapter_order,
             )
 
@@ -402,7 +539,7 @@ class NovelRenderInputs:
                         raise ValueError("所选参考图不存在或不属于该资产")
                 references.append(PanelReference(asset, image, image is not None, choice.role))
         else:
-            locked = [a for a in visible if a["locked"] or a["id"] in self.primary]
+            locked = [a for a in visible if a["locked"] or a["id"] in self.primary or a["id"] in self.official_images]
             optional = [a for a in visible if a not in locked and default_image(a["id"])]
             optional.sort(key=lambda a: attached(a["id"]) is None)
             selected = locked + optional[:max(0, identity_slots - len(locked))]
@@ -425,6 +562,8 @@ def asset_image_url(image):
 
 def asset_image_label(image):
     meta = image.meta or {}
+    if meta.get("official_continuation"):
+        return "官方漫画角色图"
     if is_manual_primary(image):
         return "手选主图"
     if meta.get("source") == "novel_illustration":
@@ -436,21 +575,39 @@ def asset_image_label(image):
     return "资产参考图"
 
 
-async def refresh_render_board(db, project_id, board):
+async def refresh_render_board(db, project_id, board, *, episode=None, continuation=None):
     if "novel_assets" not in board:
         return board
-    assets = await refresh_visual_details(db, project_id, board["novel_assets"])
+    if episode is not None and continuation is None:
+        continuation = await episode_continuation_art(db, episode)
+    if continuation:
+        board = {**board, "reading_direction": continuation.reading_direction}
+    assets = (
+        continuation.catalog(board["novel_assets"]) if continuation else
+        await refresh_visual_details(db, project_id, board["novel_assets"])
+    )
     # Acting notes are for writing the script. Exclude them from confirmed image requests and cache keys.
     return {**board, "novel_assets": [{k: v for k, v in asset.items() if k != "acting_notes"} for asset in assets]}
 
 
-async def preview_novel_panels(db, project_id, board, size=(1024, 1024)):
+def numbered_pages(board):
+    return [
+        {**page, "page_number": page.get("page_number") or index}
+        for index, page in enumerate(board.get("pages", []), 1) if page.get("panels")
+    ]
+
+
+async def preview_novel_panels(db, project_id, board, size=(1024, 1024), *, episode=None):
     from app.services.page_render import PageArt
 
-    board = await refresh_render_board(db, project_id, board)
+    continuation = await episode_continuation_art(db, episode) if episode is not None else None
+    board = await refresh_render_board(db, project_id, board, continuation=continuation)
     panels = [panel for page in board["pages"] for panel in page["panels"]]
-    inputs = await NovelRenderInputs.load(db, project_id, board, panels)
-    style_options = [ref.response() for ref in await list_style_references(db, project_id)]
+    inputs = await NovelRenderInputs.load(db, project_id, board, panels, continuation=continuation)
+    style_options = (
+        list(map(frozen_style_option, inputs.frozen_styles.items())) if inputs.frozen_styles is not None
+        else [ref.response() for ref in await list_style_references(db, inputs.style_project_id)]
+    )
     styles_by_ids = {}
     previews = []
     reference_tokens = {}
@@ -458,7 +615,9 @@ async def preview_novel_panels(db, project_id, board, size=(1024, 1024)):
         visible, profile, asset_refs = inputs.plan_panel(panel)
         style_ids = tuple(profile.get("style_reference_ids", []))
         if style_ids not in styles_by_ids:
-            styles_by_ids[style_ids] = await resolve_style_references(db, project_id, list(style_ids))
+            styles_by_ids[style_ids] = await render_style_options(
+                db, inputs.style_project_id, style_ids, inputs.frozen_styles or {},
+            )
         style_refs = styles_by_ids[style_ids]
         references = [
             {
@@ -471,26 +630,27 @@ async def preview_novel_panels(db, project_id, board, size=(1024, 1024)):
         references.extend(
             {
                 "kind": "style", "asset_id": None, "image_id": None,
-                "style_reference_id": ref.id, "label": ref.filename, "role": None,
-                "image_url": ref.response().image_url, "pending": False,
+                "style_reference_id": ref["id"], "label": ref["filename"], "role": None,
+                "image_url": ref["image_url"], "pending": False,
             }
             for ref in style_refs
         )
-        tokens = [ref.key(profile) for ref in asset_refs] + [("style_image", ref.id) for ref in style_refs]
+        tokens = [ref.key(profile) for ref in asset_refs] + [("style_image", ref["id"]) for ref in style_refs]
         for token, reference in zip(tokens, references, strict=True):
             reference_tokens.setdefault(token, reference)
         previews.append({
-            "panel_id": panel["panel_id"], "prompt": panel_prompt(panel, profile, asset_refs, len(style_refs), visible),
+            "panel_id": panel["panel_id"],
+            "prompt": panel_prompt(
+                panel, profile, asset_refs, len(style_refs), visible, official_pages=inputs.frozen_styles,
+            ),
             "negative_prompt": panel.get("negative_prompt"), "references": references,
             "tokens": tokens,
         })
     by_panel = {preview["panel_id"]: preview for preview in previews}
     pages = []
-    for index, page in enumerate(board["pages"], 1):
-        if not page["panels"]:
-            continue
-        page = {**page, "page_number": page.get("page_number") or index}
-        art = PageArt(page, board.get("reading_direction", "ltr"), size)
+    backend_key = board["novel_visual_profile"].get("image_backend") or resolve_role_config("image_gen").provider_key
+    for page in numbered_pages(board):
+        art = PageArt(page, board.get("reading_direction", "ltr"), size, backend=backend_key)
         page_refs = {}
         for panel in page["panels"]:
             preview = by_panel[panel["panel_id"]]
@@ -537,6 +697,8 @@ class PlannedPanel:
     signature: str
     source_ids: list[str]
     attached_ids: list[str]
+    frozen_styles: dict | None
+    style_project_id: str
 
     @classmethod
     def prepare(cls, agent, inputs, panel, backend_key, model):
@@ -550,7 +712,10 @@ class PlannedPanel:
         manual_ids = [ref.image.id for ref in references if ref.image and ref.role == "primary"]
         if manual_ids:
             signature_inputs.append(manual_ids)
-        return cls(panel, visible, profile, references, size, fingerprint(signature_inputs), source_ids, attached_ids)
+        return cls(
+            panel, visible, profile, references, size, fingerprint(signature_inputs), source_ids, attached_ids,
+            inputs.frozen_styles, inputs.style_project_id,
+        )
 
     def reusable(self, image, original_lettering, backend_key, model):
         if image is None:
@@ -575,7 +740,9 @@ class PlannedPanel:
         style_ids = self.profile.get("style_reference_ids", [])
         style_key = tuple(style_ids)
         if style_key not in style_images_by_ids:
-            style_images_by_ids[style_key] = await load_style_images(agent.db, agent.episode.project_id, style_ids)
+            style_images_by_ids[style_key] = await load_style_images(
+                agent.db, self.style_project_id, style_ids, official_pages=self.frozen_styles,
+            )
         style_images = style_images_by_ids[style_key]
         ids, refs = [], []
         for reference in self.references:
@@ -589,12 +756,14 @@ class PlannedPanel:
                     else await design_image(
                         agent.db, agent.episode, agent.run_id, agent.backend,
                         asset, self.profile, agent.image_model, style_images, confirmed_pending=confirmed_pending,
+                        continuation=self.frozen_styles is not None,
                     )
                 )
             image_id, ref = designs[cache_key]
             ids.append(image_id)
             refs.append(ref)
-        prompt = panel_prompt(self.panel, self.profile, self.references, len(style_images), self.visible)
+        prompt = panel_prompt(self.panel, self.profile, self.references, len(style_images), self.visible,
+                              official_pages=self.frozen_styles)
         refs.extend(style_images)
         meta = {
             "prompt": self.panel["prompt"],
@@ -627,7 +796,10 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
     backend_key = agent.image_backend_name or binding.provider_key
     model = agent.image_model or (binding.model if not agent.image_backend_name else None)
     validate_novel_backend(backend_key)
-    inputs = await NovelRenderInputs.load(agent.db, agent.episode.project_id, board, panels)
+    continuation = await episode_continuation_art(agent.db, agent.episode)
+    if continuation:
+        board = {**board, "reading_direction": continuation.reading_direction}
+    inputs = await NovelRenderInputs.load(agent.db, agent.episode.project_id, board, panels, continuation=continuation)
     style_images_by_ids = {}
     designs = {}
     existing = {}
@@ -656,14 +828,22 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
             return saved_page_signature == page_signature
         return panel_plan.reusable(existing_image, original_lettering, backend_key, model)
 
+    adopted_sample_pages = 0
     if whole_page:
-        from app.services.page_render import PageArt, draw_page
+        from app.services.page_render import PageArt, adopt_sample_page, draw_page
 
-        pages = [
-            {**page, "page_number": page.get("page_number") or index}
-            for index, page in enumerate(board.get("pages", []), 1) if page.get("panels")
-        ]
+        pages = numbered_pages(board)
         run = await agent.db.get(GenerationRun, agent.run_id)
+        is_sample = bool(run and (run.params or {}).get("sample_page_number"))
+        samples = {}
+        if not is_sample:
+            rows = await agent.db.scalars(select(GenerationRun.params).where(
+                GenerationRun.episode_id == agent.episode.id, GenerationRun.stage == "render",
+                GenerationRun.status == "succeeded",
+                GenerationRun.params["sample_page_signature"].as_string().is_not(None),
+            ).order_by(GenerationRun.finished_at.desc(), GenerationRun.id.desc()))
+            for receipt in rows:
+                samples.setdefault(receipt["sample_page_signature"], receipt["sample_panel_images"])
         for completed, page in enumerate(pages):
             plans = [plan(panel) for panel in page["panels"]]
             reading_direction = board.get("reading_direction", "ltr")
@@ -671,10 +851,14 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
                 "novel_page_art", page["page_number"], page.get("layout"), reading_direction, agent.size,
                 [panel_plan.signature for panel_plan in plans],
             ])
-            if all(reusable(panel_plan, page_signature=signature) for panel_plan in plans):
+            if not is_sample and all(reusable(panel_plan, page_signature=signature) for panel_plan in plans):
                 for panel_plan in plans:
                     pid = panel_plan.panel["panel_id"]
                     agent.rendered[pid] = existing[pid].image_path
+                continue
+            if signature in samples:
+                await adopt_sample_page(agent, samples[signature])
+                adopted_sample_pages += 1
                 continue
             if run:
                 params = dict(run.params or {})
@@ -682,7 +866,7 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
                 run.params = {**params, "page_count": len(pages), "pages_completed": completed,
                               "preparing_page_number": page["page_number"]}
                 await agent.db.commit()
-            art = PageArt(page, reading_direction, agent.size)
+            art = PageArt(page, reading_direction, agent.size, backend=backend_key)
             metas = []
             for panel_plan in plans:
                 prompt, refs, meta, keys = await panel_plan.prepare_draw(agent, style_images_by_ids, designs)
@@ -737,4 +921,5 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
         "fallback_rendered": [],
         "trace": [],
         "total": len(panels),
+        "adopted_sample_pages": adopted_sample_pages,
     }

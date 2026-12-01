@@ -32,7 +32,7 @@ type AssetScope =
 
 const installCommand = 'npx skills add gwen0x4c3/manga-forge'
 
-function agentInstruction(projectId: string, scope: AssetScope, suggestions: NovelAssetSuggestion[]) {
+function agentInstruction(projectId: string, sourceSeriesId: string, scope: AssetScope, suggestions: NovelAssetSuggestion[]) {
     const api = `${window.location.origin}/api/v1`
     const series = `${api}/novels/series/${projectId}`
     const context = 'chapterId' in scope ? { chapter_id: scope.chapterId } : 'planId' in scope
@@ -56,7 +56,7 @@ function agentInstruction(projectId: string, scope: AssetScope, suggestions: Nov
         '',
         '只处理清单中的资产。已有可用图直接沿用；只在背景出现一次、无需辨认的路人记录为「临场绘制」即可。用户点名要固定形象的角色按需定稿。',
         `其余先查图集（GET gallery_url）和本卷相关书内插图（GET ${api}/novels/chapters/{chapter_id}，见 data.illustrations）。归属明确的书内图用 PUT ${api}/novels/illustrations/{illustration_id}/assignment，JSON 为 {"asset_id":"对应资产 ID"}。`,
-        `书内没有可用图，再用「书名＋角色名或别名」做一轮网络图片搜索。书名可从 GET ${api}/projects/${projectId} 的 data.title 读取。只核对最相关候选的身份和来源。找到可用图就 POST 到 gallery_url，multipart 字段为 file、kind=reference、source_url、source_note。`,
+        `书内没有可用图，再用「书名＋角色名或别名」做一轮网络图片搜索。书名可从 GET ${api}/projects/${sourceSeriesId} 的 data.title 读取。只核对最相关候选的身份和来源。找到可用图就 POST 到 gallery_url，multipart 字段为 file、kind=reference、source_url、source_note。`,
         '这一轮仍无可以确认并使用的图，就停止查找。已有查找结果直接接着用。无需查有没有漫画、翻漫画试读或逐页找人，也无需阅读 MangaForge 源码或查询数据库。',
         '对需要固定形象的角色，现在直接 POST 对应的 original_design_url（application/json）。例如 {"framing":"half_body","reason":"书内插图和图片搜索均未找到可用图，需跨镜头辨认"}。按实际情况填写理由；靠脸和上衣辨认选 half_body，身形、整套服装或装备重要时选 full_body。可在 design_notes 中写原创特征。',
         `只有需要纠正原文视觉信息时才 PATCH ${series}/assets/{asset_id}/visual-details，常态外貌写在 description 和 visual_tags（完整数组）。人物在特定情境下的反应单独写在 acting_notes，只供分镜选用。生成设定图无需先修改角色资料。`,
@@ -67,8 +67,9 @@ function agentInstruction(projectId: string, scope: AssetScope, suggestions: Nov
     ].join('\n')
 }
 
-function AssetEditor({ projectId, asset, onClose, onChange }: {
+function AssetEditor({ projectId, sourceSeriesId, asset, onClose, onChange }: {
     projectId: string
+    sourceSeriesId: string
     asset: NovelAssetSuggestion
     onClose: () => void
     onChange: () => Promise<void>
@@ -127,7 +128,7 @@ function AssetEditor({ projectId, asset, onClose, onChange }: {
         <Modal visible title={`检查资产：${asset.name}`} footer={null} onCancel={() => { if (!pending) onClose() }}>
             <div className="space-y-5">
                 <div className="space-y-3">
-                    <NovelSourceLinks projectId={projectId} sources={asset.source_refs} />
+                    <NovelSourceLinks projectId={sourceSeriesId} sources={asset.source_refs} />
                     <Field label="视觉描述"><TextArea value={description} maxLength={4000} rows={4} disabled={pending} onChange={setDescription} /></Field>
                     <Field label="视觉标签（以逗号分隔）"><Input value={tags} disabled={pending} onChange={setTags} /></Field>
                     {asset.type === 'character' && <Field label="表演备注（分镜按情境选用）">
@@ -191,8 +192,9 @@ function AssetEditor({ projectId, asset, onClose, onChange }: {
     )
 }
 
-export default function AssetReadiness({ projectId, scope, onRefreshPreview }: {
+export default function AssetReadiness({ projectId, sourceSeriesId = projectId, scope, onRefreshPreview }: {
     projectId: string
+    sourceSeriesId?: string
     scope: AssetScope
     onRefreshPreview?: () => Promise<unknown>
 }) {
@@ -213,7 +215,7 @@ export default function AssetReadiness({ projectId, scope, onRefreshPreview }: {
         refetchOnWindowFocus: false,
     })
     const suggestions = readiness.data?.suggestions ?? []
-    const instruction = suggestions.length ? agentInstruction(projectId, scope, suggestions) : ''
+    const instruction = suggestions.length ? agentInstruction(projectId, sourceSeriesId, scope, suggestions) : ''
     const refresh = async (assetId?: string) => {
         await Promise.all([
             queryClient.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId] }),
@@ -299,7 +301,7 @@ export default function AssetReadiness({ projectId, scope, onRefreshPreview }: {
                                         <span>{referenceLabels[asset.reference_status]}</span>
                                         {asset.panel_ids.length > 0 && <span>关联 <span className="mf-num">{asset.panel_ids.length}</span> 格</span>}
                                     </p>
-                                    <NovelSourceLinks projectId={projectId} sources={asset.source_refs} />
+                                    <NovelSourceLinks projectId={sourceSeriesId} sources={asset.source_refs} />
                                 </div>
                                 <Button size="small" theme="light" aria-label={`补充${asset.name}的资产设定`} onClick={() => setEditing(asset)}>补充资产</Button>
                             </li>
@@ -307,7 +309,7 @@ export default function AssetReadiness({ projectId, scope, onRefreshPreview }: {
                     </ul>
                 </>
             )}
-            {editing && <AssetEditor projectId={projectId} asset={suggestions.find((asset) => asset.asset_id === editing.asset_id) ?? editing}
+            {editing && <AssetEditor projectId={projectId} sourceSeriesId={sourceSeriesId} asset={suggestions.find((asset) => asset.asset_id === editing.asset_id) ?? editing}
                 onClose={() => setEditing(undefined)}
                 onChange={() => refresh(editing.asset_id)} />}
         </section>

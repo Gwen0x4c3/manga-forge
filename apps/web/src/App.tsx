@@ -10,6 +10,7 @@ import MangaDexImportPage from '@/pages/MangaDexImport'
 import UsagePage from '@/pages/Usage'
 import ModelsPage from '@/pages/Models'
 import NovelStudio from '@/pages/NovelStudio'
+import { NovelContinuationPlans } from '@/pages/NovelStudio/NovelPlanning'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,6 +31,7 @@ export default function App() {
             <Route path="/projects" element={<ProjectList />} />
             <Route path="/models" element={<ModelsPage />} />
             <Route path="/usage" element={<UsagePage />} />
+            <Route path="/projects/:projectId/continuations" element={<NovelContinuationPlans />} />
             <Route path="/projects/:projectId/novel" element={<NovelStudio />} />
             <Route path="/projects/:id" element={<ProjectDetail />} />
             <Route path="/projects/:projectId/imports/mangadex" element={<MangaDexImportPage />} />

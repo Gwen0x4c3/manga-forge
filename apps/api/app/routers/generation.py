@@ -9,7 +9,7 @@ from xml.sax.saxutils import escape as xml_escape
 from celery import Celery
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -35,6 +35,8 @@ from app.schemas.generation import (
     PanelRerenderRequest,
     RenderRequest,
     RenderResponse,
+    RenderSampleRequest,
+    RenderSampleResponse,
     ScriptGenerateRequest,
     ScriptGenerateResponse,
     StoryboardUpdateRequest,
@@ -43,8 +45,9 @@ from app.schemas.generation import (
     UnderstandResponse,
 )
 from app.services import episode_service, generation_service, render_agent, storage_service
+from app.services.continuation_art import episode_continuation_art
 from app.services.novel_identity import board_asset_ids
-from app.services.novel_render import novel_art_run_active, refresh_render_board
+from app.services.novel_render import novel_art_run_active, numbered_pages, refresh_render_board
 
 router = APIRouter()
 celery_client = Celery(
@@ -68,12 +71,15 @@ def _dispatch_task(task_name: str, *args):
 
 
 async def _lock_novel_episode_identity(db: AsyncSession, episode_id: str) -> str | None:
-    project_id = select(Episode.project_id).where(Episode.id == episode_id, Episode.source == "novel").scalar_subquery()
-    return await db.scalar(select(NovelSeries.id).where(NovelSeries.id == project_id).with_for_update())
+    source = select(case((Episode.continuation_plan_id.is_not(None), Episode.source_series_id),
+                         else_=Episode.project_id)).where(
+        Episode.id == episode_id, Episode.source == "novel",
+    ).scalar_subquery()
+    return await db.scalar(select(NovelSeries.id).where(NovelSeries.id == source).with_for_update())
 
 
 def _serialize_run(r: GenerationRun, include_context: bool = False) -> GenerationRunResponse:
-    hidden = {"storyboard_snapshot", "script_requests", "script_system"}
+    hidden = {"storyboard_snapshot", "script_requests", "script_system", "sample_panel_images"}
     return GenerationRunResponse(
         id=r.id,
         episode_id=r.episode_id,
@@ -465,11 +471,22 @@ async def update_episode_storyboard(
         latest = await generation_service.get_latest_storyboard(db, episode_id, for_update=True)
         if latest is None or latest.id != request.expected_memory_id:
             raise HTTPException(409, "分镜已有更新，请刷新预览后再编辑")
-    if series_id:
+    if series_id or episode.continuation_plan_id:
         try:
             asset_ids = board_asset_ids(request.storyboard)
+            if episode.continuation_plan_id:
+                if not series_id:
+                    raise ValueError("关联原著已删除，无法核对分镜出处")
+                art = await episode_continuation_art(db, episode)
+                art.catalog([{"id": asset_id} for asset_id in asset_ids])
+                panels = [panel for page in request.storyboard["pages"] for panel in page["panels"]]
+                if not panels or not all(panel.get("source_refs") for panel in panels):
+                    raise ValueError("每个续画分格都须保留所选原著段落的引用")
+                await art.chapter_order(db, panels)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         except (KeyError, TypeError, AttributeError) as exc:
-            raise HTTPException(422, "分镜中的资产引用格式无效") from exc
+            raise HTTPException(422, "分镜中的资产或原文引用格式无效") from exc
         if asset_ids:
             available = await db.scalars(select(Asset.id).where(Asset.project_id == series_id, Asset.id.in_(asset_ids)))
             if set(available) != asset_ids:
@@ -535,7 +552,9 @@ async def trigger_render(request: RenderRequest, db: AsyncSession = Depends(get_
 
     params = {"image_size": request.image_size}
     if memory and episode.source == "novel":
-        params["storyboard_snapshot"] = await refresh_render_board(db, episode.project_id, memory.content)
+        params["storyboard_snapshot"] = await refresh_render_board(
+            db, episode.project_id, memory.content, episode=episode,
+        )
 
     img_cfg = resolve_role_config("image_gen")
     run = await generation_service.create_generation_run(
@@ -568,6 +587,45 @@ async def trigger_render(request: RenderRequest, db: AsyncSession = Depends(get_
     )
 
 
+@router.post("/episodes/{episode_id}/render-sample", response_model=RenderSampleResponse)
+async def trigger_render_sample(
+    episode_id: str, request: RenderSampleRequest, db: AsyncSession = Depends(get_db),
+):
+    await _lock_novel_episode_identity(db, episode_id)
+    episode = await db.get(Episode, episode_id, with_for_update=True)
+    if not episode:
+        raise HTTPException(404, "漫画话不存在")
+    if episode.source != "novel":
+        raise HTTPException(422, "单页试绘需要小说改编分镜")
+    if await novel_art_run_active(db, episode_id):
+        raise HTTPException(409, "当前漫画话有生成任务正在运行")
+    memory = await generation_service.get_latest_storyboard(db, episode_id, for_update=True)
+    if not memory or memory.id != request.storyboard_memory_id:
+        raise HTTPException(409, "分镜已更新，请重新预览后试绘")
+    try:
+        snapshot = await refresh_render_board(db, episode.project_id, memory.content, episode=episode)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if "novel_visual_profile" not in snapshot or "novel_assets" not in snapshot:
+        raise HTTPException(422, "请先生成小说改编分镜")
+    pages = [page for page in numbered_pages(snapshot) if page["page_number"] == request.page_number]
+    if len(pages) != 1:
+        raise HTTPException(422, "所选试绘页不在当前分镜中")
+    run = await generation_service.create_generation_run(
+        db, episode_id, stage="render", params={
+            "storyboard_memory_id": memory.id, "storyboard_snapshot": {**snapshot, "pages": pages},
+            "sample_page_number": request.page_number, "page_count": 1, "pages_completed": 0,
+            "image_size": "1024x1024",
+        },
+    )
+    try:
+        _dispatch_task("workers.tasks.render.render_episode", run.id, episode_id, None, None, "1024x1024")
+    except Exception as exc:
+        await generation_service.update_generation_run(db, run.id, "failed", error="任务分发失败")
+        raise HTTPException(503, "试绘任务分发失败") from exc
+    return RenderSampleResponse(run_id=run.id, episode_id=episode_id, page_number=request.page_number)
+
+
 @router.post("/episodes/{episode_id}/panels/{panel_id}/rerender", response_model=GeneratedImageResponse)
 async def rerender_single_panel(
     episode_id: str,
@@ -586,7 +644,7 @@ async def rerender_single_panel(
     storyboard_mem = await generation_service.get_latest_storyboard(db, episode_id)
     storyboard = storyboard_mem.content if storyboard_mem else None
     if storyboard and episode.source == "novel":
-        storyboard = await refresh_render_board(db, episode.project_id, storyboard)
+        storyboard = await refresh_render_board(db, episode.project_id, storyboard, episode=episode)
 
     img_cfg = resolve_role_config("image_gen")
     params = {"panel_id": panel_id, "single_panel": True, "image_size": request.image_size or "1024x1024"}
@@ -920,16 +978,21 @@ async def export_episode(episode_id: str, format: str = "pdf", db: AsyncSession 
         raise HTTPException(status_code=404, detail="Composed page images missing from object storage")
 
     label = episode.label or str(episode.number)
+    basename = f"episode_{label}"
+    title = episode.title or f"Episode {label}"
+    if episode.continuation_plan_id:
+        basename += "_ai_continuation"
+        title = f"{title} · 原著续画（AI）"
     if fmt == "cbz":
         cbz_bytes = _build_cbz_bytes(
             page_blobs,
-            title=episode.title or f"Episode {label}",
+            title=title,
             number=str(label),
         )
         return Response(
             content=cbz_bytes,
             media_type="application/vnd.comicbook+zip",
-            headers={"Content-Disposition": f'attachment; filename="episode_{label}.cbz"'},
+            headers={"Content-Disposition": f'attachment; filename="{basename}.cbz"'},
         )
 
     if fmt == "webtoon":
@@ -937,13 +1000,14 @@ async def export_episode(episode_id: str, format: str = "pdf", db: AsyncSession 
         return Response(
             content=webtoon_bytes,
             media_type="image/png",
-            headers={"Content-Disposition": f'attachment; filename="episode_{label}_webtoon.png"'},
+            headers={"Content-Disposition": f'attachment; filename="{basename}_webtoon.png"'},
         )
 
     buf = io.BytesIO()
-    images[0].save(buf, format="PDF", save_all=True, append_images=images[1:])
+    metadata = {"title": title} if episode.continuation_plan_id else {}
+    images[0].save(buf, format="PDF", save_all=True, append_images=images[1:], **metadata)
     return Response(
         content=buf.getvalue(),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="episode_{label}.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="{basename}.pdf"'},
     )

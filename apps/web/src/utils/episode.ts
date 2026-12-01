@@ -1,3 +1,10 @@
+import type { Episode } from '@/services/project'
+
+export function canStartNovelContinuation(episode: Episode) {
+    if (episode.source_series_id || episode.continuation_plan_id) return episode.status === 'published'
+    return episode.source.startsWith('import_')
+}
+
 /**
  * Format an episode label cleanly for display.
  * - Pure numeric labels ("75", "75.5") -> "第 75 话"

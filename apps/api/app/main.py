@@ -19,6 +19,7 @@ from app.routers import (
     imports,
     memory,
     novel_adaptation,
+    novel_continuation,
     novel_lettering,
     novel_render,
     novel_source,
@@ -93,6 +94,7 @@ app.include_router(novel_source.router, prefix="/api/v1/novels", tags=["Novels"]
 app.include_router(novel_style.router, prefix="/api/v1/novels", tags=["Novel Style"])
 app.include_router(novel_adaptation.router, prefix="/api/v1/novels", tags=["Novel Adaptation"])
 app.include_router(novel_lettering.router, prefix="/api/v1/novels", tags=["Novel Lettering"])
+app.include_router(novel_continuation.router, prefix="/api/v1/novels", tags=["Novel Continuation"])
 app.include_router(novel_render.router, prefix="/api/v1/novels", tags=["Novel Render"])
 app.include_router(generation.router, prefix="/api/v1/generation", tags=["Generation"])
 app.include_router(flow_browser.router, prefix="/api/v1/flow", tags=["Google Flow"])

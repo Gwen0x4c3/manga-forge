@@ -366,6 +366,7 @@ def test_migration_bootstraps_or_adopts_existing_schema(initialized):
     illustrations = run_path(str(revision.with_name("20261129_novel_illustrations.py")))
     style_references = run_path(str(revision.with_name("20261129_novel_style_refs.py")))
     adopt_findings = run_path(str(revision.with_name("20261129_adopt_novel_findings.py")))
+    continuations = run_path(str(revision.with_name("20261201_novel_continuations.py")))
     engine = create_engine("sqlite://")
     if initialized:
         Base.metadata.create_all(engine)
@@ -380,6 +381,7 @@ def test_migration_bootstraps_or_adopts_existing_schema(initialized):
             illustrations["upgrade"]()
             style_references["upgrade"]()
             adopt_findings["upgrade"]()
+            continuations["upgrade"]()
         schema = inspect(conn)
         assert "lock_design" in {column["name"] for column in schema.get_columns("novel_findings")}
         assert set(schema.get_table_names()) >= set(Base.metadata.tables)

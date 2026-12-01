@@ -92,3 +92,14 @@ def test_real_ink_rules_move_lettering_and_crops_off_the_gutter():
     top, bottom = measured_boxes(image, estimated)
     assert abs((top["y_pct"] + top["h_pct"]) * 850 - 473) <= 2
     assert abs(bottom["y_pct"] * 850 - 486) <= 2
+
+
+def test_agy_packs_three_references_and_keeps_the_layout_guide():
+    panel = {"panel_id": "door"}
+    art = PageArt({"page_number": 1, "panels": [panel], "layout": "splash"}, "rtl", (512, 768), backend="antigravity")
+    refs = [(png(color), "image/png") for color in ("red", "green", "blue")]
+    art.add_panel(panel, "Images 1, 2, 3 show the doorway.", "", refs)
+    sheets = art.attachments()
+    assert len(sheets) == 3
+    assert "tiles labeled R1" in art.prompt and "reference R1, R2, R3" in art.prompt
+    assert Image.open(io.BytesIO(sheets[-1][0])).size == art.size

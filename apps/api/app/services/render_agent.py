@@ -228,6 +228,8 @@ class RenderAgent:
             from app.services.novel_render import render_novel_pages
 
             return await render_novel_pages(self, storyboard)
+        if getattr(self.episode, "continuation_plan_id", None):
+            raise ValueError("请先生成或恢复续画分镜")
 
         from app.services.page_render import PageArt, draw_page
 
@@ -261,8 +263,9 @@ class RenderAgent:
 
         plans = await self._plan_panels(storyboard, [panel for page, _ in pending for panel in page["panels"]])
         fallback = []
+        backend_key = getattr(self.backend, "_backend_name", self.image_backend_name)
         for page, auto_ids in pending:
-            art = PageArt(page, direction, self.size)
+            art = PageArt(page, direction, self.size, backend=backend_key)
             metas = []
             for panel in page["panels"]:
                 panel_id = panel["panel_id"]
@@ -790,8 +793,6 @@ async def render_single_panel(
     if episode.source == "novel" and storyboard and not image_backend_name:
         image_backend_name = (storyboard.get("novel_visual_profile") or {}).get("image_backend") or None
     agent = RenderAgent(db, episode, run_id, image_backend_name, image_model, image_size)
-    await agent._load_style_context()
-
     panel_dict: dict | None = None
     if storyboard:
         agent._compute_panel_sizes(storyboard)
@@ -814,15 +815,23 @@ async def render_single_panel(
         if reference_asset_ids is not None:
             # The editor can explicitly select an asset which the original plan did not lock.
             requested = list(dict.fromkeys(reference_asset_ids))
-            rows = (await db.scalars(select(Asset).where(Asset.project_id == episode.project_id,
-                                                        Asset.id.in_(requested)))).all()
-            if len(rows) != len(requested):
-                raise ValueError("参考资产不存在或不属于本项目")
+            from app.services.continuation_art import episode_continuation_art
+
+            continuation = await episode_continuation_art(db, episode)
             catalog = {a["id"]: a for a in storyboard["novel_assets"]}
-            for asset in rows:
-                entry = catalog.get(asset.id, {"id": asset.id, "name": asset.name, "type": asset.type,
-                                               "description": asset.description or ""})
-                catalog[asset.id] = {**entry, "locked": True}
+            if continuation:
+                for asset in continuation.catalog([{"id": asset_id} for asset_id in requested]):
+                    catalog[asset["id"]] = asset
+            else:
+                rows = (await db.scalars(select(Asset).where(
+                    Asset.project_id == episode.project_id, Asset.id.in_(requested),
+                ))).all()
+                if len(rows) != len(requested):
+                    raise ValueError("参考资产不存在或不属于本项目")
+                for asset in rows:
+                    entry = catalog.get(asset.id, {"id": asset.id, "name": asset.name, "type": asset.type,
+                                                   "description": asset.description or ""})
+                    catalog[asset.id] = {**entry, "locked": True}
             storyboard = {**storyboard, "novel_assets": list(catalog.values())}
             panel["novel_asset_ids"] = requested
             previous = {ref["asset_id"]: ref for ref in panel.get("novel_reference_assets") or []}
@@ -831,7 +840,10 @@ async def render_single_panel(
             ]
         await render_novel_panels(agent, storyboard, [panel], keep_history=True)
         return agent.last_generated_image
+    if getattr(episode, "continuation_plan_id", None):
+        raise ValueError("续画分镜中找不到此分格")
 
+    await agent._load_style_context()
     final_prompt = (prompt or "").strip()
     if not final_prompt and panel_dict:
         final_prompt = agent._mechanical_prompt(panel_dict)

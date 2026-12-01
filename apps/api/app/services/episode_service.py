@@ -21,6 +21,10 @@ async def list_episodes(
         conditions.append(Episode.branch_id == branch_id)
     if source_group == "import":
         conditions.append(Episode.source.not_in(("novel", "generated")))
+    elif source_group == "linked":
+        conditions.append(Episode.continuation_plan_id.is_not(None))
+    elif source_group == "novel":
+        conditions.extend((Episode.source == "novel", Episode.continuation_plan_id.is_(None)))
     elif source_group:
         conditions.append(Episode.source == source_group)
     query = select(Episode).where(*conditions)

@@ -54,6 +54,7 @@ async def produce_with_db(db, run_id):
     from app.models.novel_adaptation import NovelAdaptation
     from app.schemas.novel_adaptation import VisualProfile
     from app.services import generation_service
+    from app.services.continuation_art import episode_continuation_art
     from app.services.novel_asset_details import refresh_visual_details
     from app.services.novel_storyboard import build_storyboard
 
@@ -70,13 +71,18 @@ async def produce_with_db(db, run_id):
         run.model = get_active_model("main_llm")
         await db.commit()
         episode = await db.get(Episode, run.episode_id)
-        plan = (await db.get(NovelAdaptation, run.params["plan_id"])).payload
-        spec = plan["episodes"][run.params["index"]]
+        continuation = await episode_continuation_art(db, episode)
+        if continuation:
+            plan, spec = continuation.plan, continuation.spec
+        else:
+            plan = (await db.get(NovelAdaptation, run.params["plan_id"])).payload
+            spec = plan["episodes"][run.params["index"]]
         plan = {**plan, "visual_profile": spec.get("storyboard_visual_profile", plan["visual_profile"])}
         language = VisualProfile.model_validate(plan.get("visual_profile") or {}).output_language
         storyboard = run.params.get("storyboard_snapshot")
         if storyboard is None:
-            plan = {**plan, "assets": await refresh_visual_details(db, episode.project_id, plan["assets"])}
+            if not continuation:
+                plan = {**plan, "assets": await refresh_visual_details(db, episode.project_id, plan["assets"])}
             storyboard = await build_storyboard(db, episode, run, spec, plan, language)
             if run.params["render"]:
                 run.params = {**run.params, "storyboard_snapshot": storyboard}
