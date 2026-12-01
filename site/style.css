@@ -131,3 +131,14 @@ figcaption, .caption { font-size: var(--text-sm); color: var(--color-muted); }
   .command pre, .command-head { padding-inline: var(--space-md); }
   .footer-inner { gap: var(--space-sm); }
 }
+
+.stories-guide { margin-top: var(--space-md); }
+.guide { padding-block: var(--space-2xl); }
+.guide article { max-width: 56rem; margin-inline: auto; }
+.guide h1 { max-width: 19ch; font-size: clamp(2.5rem, 6vw, 5rem); }
+.guide .lead { color: var(--color-ink-2); margin-top: var(--space-lg); }
+.guide section { border-top: 1px solid var(--color-rule); margin-top: var(--space-xl); padding-top: var(--space-lg); }
+.guide h2 { max-width: none; font-size: clamp(1.5rem, 3vw, 2.3rem); }
+.guide section p, .guide figure { margin: var(--space-md) 0 0; }
+.guide section p { line-height: 1.75; }
+.guide figcaption { margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }

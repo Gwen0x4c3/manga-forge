@@ -57,7 +57,11 @@
     "copy_failed": "Select to copy",
     "footer_nav": "Project links",
     "footer_changelog": "Changelog",
-    "footer_license": "MIT license"
+    "footer_license": "MIT license",
+    "guide_title": "Continue a manga from its novel",
+    "guide_link": "Guide · Continue a manga from its novel",
+    "guide_description": "Find where the manga left off in the novel, then draw the next scene using the manga’s visual references.",
+    "guide_other_url": "../../zh/guides/source-guided-continuation/"
   },
   "zh": {
     "lang": "zh-CN",
@@ -117,6 +121,10 @@
     "copy_failed": "请选中复制",
     "footer_nav": "项目链接",
     "footer_changelog": "变更日志",
-    "footer_license": "MIT 许可证"
+    "footer_license": "MIT 许可证",
+    "guide_title": "按原著小说续画漫画",
+    "guide_link": "操作教程 · 按原著小说续画漫画",
+    "guide_description": "在漫画画到一半的地方接回小说，用原稿的画风和人物造型画完下一场戏。",
+    "guide_other_url": "../../../guides/source-guided-continuation/"
   }
 }

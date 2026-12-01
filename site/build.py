@@ -14,6 +14,8 @@ IMAGES = (
     "novel_ch1_p26.webp",
     "story_atlas_timeline.jpg",
     "novel_ch1_thumbnails.webp",
+    "source_guided_reader.webp",
+    "source_guided_official_detail.webp",
 )
 
 
@@ -37,6 +39,7 @@ def build(output: Path) -> None:
     for name in ("continuation.webp", "color_manga_editor.webp", "mark.svg"):
         shutil.copyfile(HERE / "assets" / name, assets / name)
     template = Template((HERE / "page.html").read_text(encoding="utf-8"))
+    guide_template = Template((HERE / "guides" / "source-guided.html").read_text(encoding="utf-8"))
     locales = json.loads((HERE / "locales.json").read_text(encoding="utf-8"))
     docker_setup = html.escape(docker_command())
     for locale, labels in locales.items():
@@ -45,6 +48,13 @@ def build(output: Path) -> None:
         values = {key: html.escape(value) for key, value in labels.items()}
         values["docker_command"] = docker_setup
         (folder / "index.html").write_text(template.substitute(values), encoding="utf-8")
+        guide_folder = folder / "guides" / "source-guided-continuation"
+        guide_folder.mkdir(parents=True, exist_ok=True)
+        guide_root = "../../" if locale == "en" else "../../../"
+        body = Template((HERE / "guides" / f"source-guided.{locale}.html").read_text(encoding="utf-8"))
+        values.update(assets=guide_root + "assets/", guide_root=guide_root)
+        values["body"] = body.substitute(values)
+        (guide_folder / "index.html").write_text(guide_template.substitute(values), encoding="utf-8")
     (output / ".nojekyll").touch()
 
 

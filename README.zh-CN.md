@@ -55,6 +55,14 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 | :---: | :---: |
 | <a href="docs/assets/showcase/ep5_vertical_p1.jpg"><img src="docs/assets/showcase/ep5_vertical_p1.jpg" width="300" alt="第 5 话第一页的黑白续画成稿，使用竖排对白"></a> | <a href="docs/assets/showcase/ep6_p2.jpg"><img src="docs/assets/showcase/ep6_p2.jpg" width="300" alt="第 6 话第二页的黑白续画成稿"></a> |
 
+### 按原著小说续画
+
+《我和女友的妹妹接吻了》的漫画试读里，博道隔着猫眼看见来客。我们把画面停在他伸手开门的那一格，接上小说第一卷第二话，用 Agy 绘制了两页黑白漫画。[操作教程](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/)
+
+| 官方漫画局部 · 加藤かきと | MangaForge 续画 · 第 2 页「时雨自报姓名」 |
+| :---: | :---: |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/source_guided_official_detail.webp" width="220" alt="官方试读中的猫眼视角，访客的花形发饰清晰可见"></a> | <a href="docs/assets/showcase/source_guided_reader.webp"><img src="docs/assets/showcase/source_guided_reader.webp" width="420" alt="MangaForge 根据下一段小说绘制的黑白漫画，含简体中文排字"></a> |
+
 ## 小说转漫画
 
 导入 EPUB、TXT 或 Markdown，跨卷复用人物设定和书内插图。自动拆合章节后，可以在绘制前调整每页分镜、对白和参考图。[分镜审校界面](docs/assets/showcase/novel_storyboard_review.jpg)

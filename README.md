@@ -55,6 +55,14 @@ Choose the cast and plot threads, review the storyboard, then draw each complete
 | :---: | :---: |
 | <a href="docs/assets/showcase/ep5_vertical_p1.jpg"><img src="docs/assets/showcase/ep5_vertical_p1.jpg" width="300" alt="A black-and-white continuation page with vertical dialogue"></a> | <a href="docs/assets/showcase/ep6_p2.jpg"><img src="docs/assets/showcase/ep6_p2.jpg" width="300" alt="A finished black-and-white page from the following chapter"></a> |
 
+### Continue from the source novel
+
+In the official manga preview of *カノジョの妹とキスをした。*, Hiromichi looks through the peephole. We stopped at the panel where he reaches for the handle, then used volume 1, chapter 2 of the novel and Agy to draw the next two pages. [Follow the walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/)
+
+| Official manga detail · 加藤かきと | MangaForge continuation · page 2, Shigure introduces herself |
+| :---: | :---: |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/source_guided_official_detail.webp" width="220" alt="Through the peephole, the visitor’s flower hair clip is visible in the publisher’s manga preview"></a> | <a href="docs/assets/showcase/source_guided_reader.webp"><img src="docs/assets/showcase/source_guided_reader.webp" width="420" alt="A generated black-and-white manga page with Simplified Chinese lettering, adapted from the following passage"></a> |
+
 ## Adapt a novel
 
 Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. After automatic chapter splitting and merging, review each page’s shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review.jpg)
