@@ -21,9 +21,17 @@ IMAGES = (
     "guide_continuation_plan.webp",
     "guide_continuation_panel.webp",
     "story_atlas_timeline.jpg",
-    "novel_ch1_thumbnails.webp",
     "source_guided_reader.webp",
     "source_guided_official_detail.webp",
+)
+
+WORKBENCH = (
+    ("characters", SHOWCASE / "character_graph.webp", 1360, 880),
+    ("clues", SHOWCASE / "clue_timeline.webp", 1360, 880),
+    ("world", SHOWCASE / "world_rules.webp", 1360, 880),
+    ("assets", SHOWCASE / "asset_library_items.webp", 1360, 880),
+    ("layout", HERE / "assets" / "color_manga_editor.webp", 1600, 1001),
+    ("reader", SHOWCASE / "novel_ch1_thumbnails.webp", 976, 651),
 )
 
 
@@ -37,13 +45,14 @@ def docker_command() -> str:
     return "(\nset -eu\n\n" + "\n\n".join(commands) + "\n)"
 
 
-def comparison_rows(template, beats, locale, labels, asset_root):
+def comparison_rows(template, beats, locale, labels, asset_root, heading):
     rows = []
     for beat in beats:
         official, generated = beat["official"], beat["generated"]
         captions = {key: html.escape(value) for key, value in beat[locale].items()}
         rows.append(template.substitute(
             captions,
+            heading=heading,
             assets=asset_root,
             official_page=official,
             generated_page=generated,
@@ -53,14 +62,28 @@ def comparison_rows(template, beats, locale, labels, asset_root):
     return "\n".join(rows)
 
 
+def font_links(locale):
+    if locale == "zh":
+        return ""
+    return ('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n  '
+            '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
+            'family=Geist:wght@400;500;600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">')
+
+
 def build(output: Path) -> None:
     assets = output / "assets"
     assets.mkdir(parents=True, exist_ok=True)
-    for name in ("tokens.css", "base.css", "style.css", "site.js"):
+    for name in ("tokens.css", "base.css", "style.css", "site.js", "gallery.js"):
         shutil.copyfile(HERE / name, output / name)
+    vendor = Path("vendor/photoswipe")
+    (output / vendor).mkdir(parents=True, exist_ok=True)
+    for path in (HERE / vendor).iterdir():
+        shutil.copyfile(path, output / vendor / path.name)
     for name in IMAGES:
         shutil.copyfile(SHOWCASE / name, assets / name)
-    for name in ("continuation.webp", "color_manga_editor.webp", "mark.svg"):
+    for _, path, _, _ in WORKBENCH:
+        shutil.copyfile(path, assets / path.name)
+    for name in ("continuation.webp", "mark.svg"):
         shutil.copyfile(HERE / "assets" / name, assets / name)
     template = Template((HERE / "page.html").read_text(encoding="utf-8"))
     row = Template((HERE / "guides" / "episode-comparison.html").read_text(encoding="utf-8"))
@@ -78,19 +101,37 @@ def build(output: Path) -> None:
         folder = output if locale == "en" else output / "zh"
         folder.mkdir(exist_ok=True)
         values = {key: html.escape(value) for key, value in labels.items()}
+        values["font_links"] = font_links(locale)
         values["docker_command"] = docker_setup
+        buttons, panes = [], []
+        for key, path, width, height in WORKBENCH:
+            title, caption = values["studio_" + key], values[key + "_caption"]
+            url = values["root"] + "assets/" + path.name
+            buttons.append(
+                f'<button type="button" id="tab-{key}" aria-controls="pane-{key}" aria-labelledby="label-{key}">'
+                f'<span id="label-{key}">{title}</span>'
+                f'<span class="index-note"><span>{caption}</span></span></button>'
+            )
+            panes.append(
+                f'<figure id="pane-{key}" class="workbench-pane">'
+                f'<a data-preview href="{url}">'
+                f'<img src="{url}" width="{width}" height="{height}" loading="lazy" decoding="async" '
+                f'alt="{values[key + "_alt"]}"></a><figcaption><strong>{title}</strong> · {caption}</figcaption></figure>'
+            )
+        values["studio_buttons"] = "\n".join(buttons)
+        values["studio_panes"] = "\n".join(panes)
         values["comparison_tabs"] = "\n".join(
             f'<button id="tab-beat-{b["generated"]}" aria-controls="beat-{b["generated"]}">'
             f'{html.escape(b[locale]["beat_title"])}</button>' for b in beats
         )
-        values["episode_comparison"] = comparison_rows(row, beats, locale, values, values["root"] + "assets/")
+        values["episode_comparison"] = comparison_rows(row, beats, locale, values, values["root"] + "assets/", "h5")
         (folder / "index.html").write_text(template.substitute(values), encoding="utf-8")
         guide_folder = folder / "guides" / "source-guided-continuation"
         guide_folder.mkdir(parents=True, exist_ok=True)
         guide_root = "../../" if locale == "en" else "../../../"
         body = Template((HERE / "guides" / f"source-guided.{locale}.html").read_text(encoding="utf-8"))
         values.update(assets=guide_root + "assets/", guide_root=guide_root)
-        values["episode_comparison"] = comparison_rows(row, beats, locale, values, values["assets"])
+        values["episode_comparison"] = comparison_rows(row, beats, locale, values, values["assets"], "h3")
         values["body"] = body.substitute(values)
         (guide_folder / "index.html").write_text(guide_template.substitute(values), encoding="utf-8")
     (output / ".nojekyll").touch()

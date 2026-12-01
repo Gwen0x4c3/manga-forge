@@ -1,44 +1,44 @@
 [
   {
     "official": 3,
-    "generated": 1,
+    "generated": 2,
     "zh": {
-      "beat_title": "来电",
-      "official_alt": "博道接电话，画面切到公寓外墙。",
-      "generated_alt": "七格黑白漫画，博道拿着带线话筒。"
+      "beat_title": "再婚的消息",
+      "official_alt": "博道听到父亲再婚的消息，惊叫声盖过公寓外景。",
+      "generated_alt": "博道握着电话从不耐烦变成震惊，隔壁传来敲墙声。"
     },
     "en": {
-      "beat_title": "The call",
-      "official_alt": "Hiromichi on the phone and an exterior view of the apartment.",
-      "generated_alt": "Seven black-and-white panels of Hiromichi with a corded receiver."
+      "beat_title": "The remarriage",
+      "official_alt": "Hiromichi learns his father remarried, and his shout carries over a view of the apartment exterior.",
+      "generated_alt": "Hiromichi goes from impatient to stunned on the phone, and the neighbor bangs on the wall."
     }
   },
   {
     "official": 7,
-    "generated": 3,
+    "generated": 4,
     "zh": {
-      "beat_title": "公寓",
-      "official_alt": "博道手握电话，下一排画格中出现机场。",
-      "generated_alt": "公寓全景里堆着纸箱，近景中是博道和话筒。"
+      "beat_title": "谁搬进来，谁去美国",
+      "official_alt": "博道手握电话，下排画格转到机场。",
+      "generated_alt": "博道在公寓紧握话筒，听父亲说自己即将登机。"
     },
     "en": {
-      "beat_title": "The apartment",
-      "official_alt": "Hiromichi holds the phone, with an airport in the tier below.",
-      "generated_alt": "A wide view of the boxes in the apartment and close-ups of Hiromichi with the receiver."
+      "beat_title": "Who moves in",
+      "official_alt": "Hiromichi holds the phone, and the lower panels cut to the airport.",
+      "generated_alt": "Hiromichi grips the receiver in his apartment as his father says he is about to board."
     }
   },
   {
     "official": 13,
     "generated": 6,
     "zh": {
-      "beat_title": "猫眼",
+      "beat_title": "猫眼外的访客",
       "official_alt": "圆形猫眼里的少女占据大半页，下方是博道的反应。",
-      "generated_alt": "六格黑白漫画，两个圆形画面呈现猫眼视角。"
+      "generated_alt": "博道凑近猫眼，看见长得像晴香的访客，手握门把。"
     },
     "en": {
-      "beat_title": "The peephole",
-      "official_alt": "A girl fills the large circular peephole view, with Hiromichi below.",
-      "generated_alt": "Six black-and-white panels, including two circular views through the peephole."
+      "beat_title": "The visitor",
+      "official_alt": "A girl fills the large circular peephole view, with Hiromichi reacting below.",
+      "generated_alt": "Hiromichi peers through the door, sees a visitor who looks like Haruka, and grips the doorknob."
     }
   }
 ]

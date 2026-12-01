@@ -1,26 +1,26 @@
 <nav class="guide-jumps" aria-label="教程目录"><a href="#walkthrough">两页续画操作示例</a><a href="#episode-comparison">同一话的三组整页对照</a></nav>
-<section id="walkthrough">
+<section id="walkthrough" data-gallery>
   <h2>两页续画操作示例</h2>
-  <p>准备好同一作品的漫画原稿和小说 EPUB。先理解漫画最后一话及对应的小说章节，再打开漫画话详情，点「按原著续画」。以下是《我和女友的妹妹接吻了》的工作台实录，截图可点开放大。</p>
+  <p>准备好同一作品的漫画原稿和小说 EPUB。先理解漫画最后一话及对应的小说章节，再打开漫画话详情，点「按原著续画」。以下截图演示《我和女友的妹妹接吻了》的两页练习。下方另有六页续篇与官方连载的对照。</p>
   <h3>1. 选原著，确认从哪一段开始</h3>
   <p>选择书架上的小说，核对 AI 推荐的位置。如果漫画倒叙、跳过一段或只画了半段，可点「手动选择章节与段落」。本例从漫画第 14 页接到小说第一卷第二话第 141 段。</p>
-  <figure><a href="${assets}guide_continuation_range.webp"><img width="680" height="795" src="${assets}guide_continuation_range.webp" alt="按原著续画窗口，选中第二话第 141 段，跳过 169–277 段，设置为 1 话 2 页" loading="lazy"></a><figcaption>本例设为 1 话 2 页，排除第 169–277 段。连载可选自动分话。</figcaption></figure>
+  <figure><a data-preview href="${assets}guide_continuation_range.webp"><img width="680" height="795" src="${assets}guide_continuation_range.webp" alt="按原著续画窗口，选中第二话第 141 段，跳过 169–277 段，设置为 1 话 2 页" loading="lazy"></a><figcaption>本例设为 1 话 2 页，排除第 169–277 段。连载可选自动分话。</figcaption></figure>
   <h3>2. 核对分话和取材范围</h3>
   <p>点「创建续画方案」，检查每话的标题、页数和原文区间。本例取第 141–168 段。确认后在相应话点「检查本话资产并生成分镜」。</p>
-  <figure><a href="${assets}guide_continuation_plan.webp"><img width="1040" height="178" src="${assets}guide_continuation_plan.webp" alt="方案中的门外的时雨，目标 2 页，链接到小说第二话第 141 至 168 段" loading="lazy"></a><figcaption>已完成的方案仍可点章节链接核对取材，或展开「查看分镜预览」。</figcaption></figure>
+  <figure><a data-preview href="${assets}guide_continuation_plan.webp"><img width="1040" height="178" src="${assets}guide_continuation_plan.webp" alt="方案中的门外的时雨，目标 2 页，链接到小说第二话第 141 至 168 段" loading="lazy"></a><figcaption>已完成的方案仍可点章节链接核对取材，或展开「查看分镜预览」。</figcaption></figure>
   <h3>3. 检查分镜和实际附图</h3>
   <p>展开要画的页。逐格核对「原文依据」「本格绘制描述」和「参考图」。把漫画头像关联到对应的小说角色，再核对画风参考页。下图中，角色参考是时雨的头像，画风参考是漫画第 7 页。</p>
-  <figure><a href="${assets}guide_continuation_panel.webp"><img width="928" height="556" src="${assets}guide_continuation_panel.webp" alt="第一格预览列出原文段落、开门镜头的绘制描述、佐藤时雨头像和官方画风页" loading="lazy"></a><figcaption>第 1 页第 1 格的绘制预览。实际作画时，同页各格合成一次整页请求。</figcaption></figure>
+  <figure><a data-preview href="${assets}guide_continuation_panel.webp"><img width="928" height="556" src="${assets}guide_continuation_panel.webp" alt="第一格预览列出原文段落、开门镜头的绘制描述、佐藤时雨头像和官方画风页" loading="lazy"></a><figcaption>第 1 页第 1 格的绘制预览。实际作画时，同页各格合成一次整页请求。</figcaption></figure>
   <h3>4. 试绘一页，再读成稿</h3>
   <p>点「试绘第 … 页」检查人物和版式，满意后「确认绘制整话」并开始绘制。打开漫画项目的「原著续画」分支，在「成稿阅读」检查对白。示例第 2 页复用了确认过的试样，下一次可从第 169 段继续。</p>
-  <figure class="guide-reader"><a href="${assets}source_guided_reader.webp"><img src="${assets}source_guided_reader.webp" alt="成稿阅读实录，第二页中时雨在玄关报出自己的名字" loading="lazy"></a><figcaption>工作台「成稿阅读」中的第 2 页。</figcaption></figure>
+  <figure class="guide-reader"><a data-preview href="${assets}source_guided_reader.webp"><img width="810" height="1156" src="${assets}source_guided_reader.webp" alt="成稿阅读实录，第二页中时雨在玄关报出自己的名字" loading="lazy"></a><figcaption>工作台「成稿阅读」中的第 2 页。</figcaption></figure>
 </section>
 <section id="episode-comparison">
-  <h2 id="phone-call">$comparison_title</h2>
+  <h2 id="phone-call">六页续篇与官方连载</h2>
   <p>$comparison_intro</p>
-  <p>本例从官方第 2 页之后接续，取小说第一卷第二话第 27–138 段，参考官方第 1 页的画风，用 Agy 绘制 6 页并排入中文对白。</p>
+  <p>本次手动选取第一卷第二话第 1–138 段，配上第一期的角色与画风参考，逐页绘制 6 页并排入中文对白。<a href="https://www.ganganonline.com/title/1552/chapter/65911">第一期官方试读</a></p>
   $episode_comparison
   <h3 id="finished-pages">查看六页成稿</h3>
-  <p><a href="${assets}remarriage_mf_p1.webp">第 1 页</a> · <a href="${assets}remarriage_mf_p2.webp">第 2 页</a> · <a href="${assets}remarriage_mf_p3.webp">第 3 页</a> · <a href="${assets}remarriage_mf_p4.webp">第 4 页</a> · <a href="${assets}remarriage_mf_p5.webp">第 5 页</a> · <a href="${assets}remarriage_mf_p6.webp">第 6 页</a></p>
-  <p class="caption">左栏为出版方试读的整页缩略图，点图可读日文原版。原作 海空りく，作画 加藤かきと，构成 敷誠一，角色原案 さばみぞれ。<a href="https://www.ganganonline.com/title/1552/chapter/65929">GANGAN ONLINE · 第一話-2</a></p>
+  <p data-gallery data-page-width="1300" data-page-height="1839"><a data-preview href="${assets}remarriage_mf_p1.webp">第 1 页</a> · <a data-preview href="${assets}remarriage_mf_p2.webp">第 2 页</a> · <a data-preview href="${assets}remarriage_mf_p3.webp">第 3 页</a> · <a data-preview href="${assets}remarriage_mf_p4.webp">第 4 页</a> · <a data-preview href="${assets}remarriage_mf_p5.webp">第 5 页</a> · <a data-preview href="${assets}remarriage_mf_p6.webp">第 6 页</a></p>
+  <p class="caption">左栏为出版方试读的整页缩略图，点图可放大，点击「官方漫画」可读日文原版。原作 海空りく，作画 加藤かきと，构成 敷誠一，角色原案 さばみぞれ。<a href="https://www.ganganonline.com/title/1552/chapter/65929">GANGAN ONLINE · 第一話-2</a></p>
 </section>

@@ -32,7 +32,7 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
         <div className="space-y-4">
             <div className="flex items-center justify-between gap-4 text-[13px]" style={{ color: 'var(--text-muted)' }}>
                 <p className="m-0">
-                    从任意章节分叉出的平行剧情线独立演化角色状态、伏笔与记忆
+                    从选定章节派生平行剧情线，查看各分支的章节与分叉点
                 </p>
                 <span className="mf-num shrink-0">{`${branches.length} 条分支`}</span>
             </div>

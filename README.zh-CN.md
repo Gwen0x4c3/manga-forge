@@ -21,7 +21,7 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 | 章节工作台 | 创作资产库 |
 | :---: | :---: |
-| <a href="docs/assets/showcase/project_workbench.jpg"><img src="docs/assets/showcase/project_workbench.jpg" width="410" alt="《异世界舅舅》的章节目录、理解状态与续画入口"></a> | <a href="docs/assets/showcase/asset_library.jpg"><img src="docs/assets/showcase/asset_library.jpg" width="410" alt="从原漫提取的角色和道具，附参考图"></a> |
+| <a href="docs/assets/showcase/project_workbench.jpg"><img src="docs/assets/showcase/project_workbench.jpg" width="410" alt="《异世界舅舅》的章节目录、理解状态与续画入口"></a> | <a href="docs/assets/showcase/asset_library_items.webp"><img src="docs/assets/showcase/asset_library_items.webp" width="410" alt="选中关键物品和道具的资产库，展开菜单可见全部类型"></a> |
 
 <p>
   <a href="docs/assets/showcase/ref_ojisan.jpg"><img src="docs/assets/showcase/ref_ojisan.jpg" height="84" alt="舅舅"></a>
@@ -39,7 +39,7 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 | 人物共现关系 | 伏笔时间线 |
 | :---: | :---: |
-| <a href="docs/assets/showcase/story_atlas_characters.jpg"><img src="docs/assets/showcase/story_atlas_characters.jpg" width="410" alt="带原漫头像的人物关系图和出场档案"></a> | <a href="docs/assets/showcase/story_atlas_timeline.jpg"><img src="docs/assets/showcase/story_atlas_timeline.jpg" width="410" alt="跨章节的伏笔、推进节点与选中线索的详情"></a> |
+| <a href="docs/assets/showcase/character_graph.webp"><img src="docs/assets/showcase/character_graph.webp" width="410" alt="带原漫头像的人物关系图和出场档案"></a> | <a href="docs/assets/showcase/clue_timeline.webp"><img src="docs/assets/showcase/clue_timeline.webp" width="410" alt="跨章节的伏笔、推进节点与选中线索的详情"></a> |
 
 ### 从分镜到下一话
 
@@ -55,14 +55,20 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 | :---: | :---: |
 | <a href="docs/assets/showcase/ep5_vertical_p1.jpg"><img src="docs/assets/showcase/ep5_vertical_p1.jpg" width="300" alt="第 5 话第一页的黑白续画成稿，使用竖排对白"></a> | <a href="docs/assets/showcase/ep6_p2.jpg"><img src="docs/assets/showcase/ep6_p2.jpg" width="300" alt="第 6 话第二页的黑白续画成稿"></a> |
 
+### 派生平行世界线
+
+在「平行世界线」选定一话派生分支，然后在新分支点「续画下一话」，把假设写进「导演剧情指令」。成稿写回可能更新项目共享的故事圣经、资产和伏笔，需要独立维护这些记录时，请使用另一个项目。
+
+[IF 创作样例 · 回忆投影](docs/assets/showcase/if_memory_replay.webp) · 精灵舍身救人，他抹去记忆，直到重看投影才落泪。手工四格分镜，Codex 整页绘制。
+
 ### 按原著小说续画
 
-《我和女友的妹妹接吻了》第一卷 · 一话六页，由 Agy 整页绘制。 [图文教程](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#walkthrough) · [查看六页成稿](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#finished-pages)
+《我和女友的妹妹接吻了》第一卷。左栏是官方第二期「第一話-2」，右栏是 MangaForge 用第一期的人物、画风和后续小说绘制的六页续篇选页。 [图文教程](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#walkthrough) · [查看六页成稿](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#finished-pages)
 
 | 官方漫画 · 加藤かきと | MangaForge 续画 |
 | :---: | :---: |
-| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="300" alt="父亲宣布再婚 · 第 3 页"></a><br>第 3 页 | <a href="docs/assets/showcase/remarriage_mf_p1.webp"><img src="docs/assets/showcase/remarriage_mf_p1.webp" width="300" alt="父亲宣布再婚 · 第 1 页"></a><br>第 1 页 |
-| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="300" alt="谁搬进来，谁去美国 · 第 7 页"></a><br>第 7 页 | <a href="docs/assets/showcase/remarriage_mf_p3.webp"><img src="docs/assets/showcase/remarriage_mf_p3.webp" width="300" alt="谁搬进来，谁去美国 · 第 3 页"></a><br>第 3 页 |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="300" alt="父亲宣布再婚 · 第 3 页"></a><br>第 3 页 | <a href="docs/assets/showcase/remarriage_mf_p2.webp"><img src="docs/assets/showcase/remarriage_mf_p2.webp" width="300" alt="父亲宣布再婚 · 第 2 页"></a><br>第 2 页 |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="300" alt="谁搬进来，谁去美国 · 第 7 页"></a><br>第 7 页 | <a href="docs/assets/showcase/remarriage_mf_p4.webp"><img src="docs/assets/showcase/remarriage_mf_p4.webp" width="300" alt="谁搬进来，谁去美国 · 第 4 页"></a><br>第 4 页 |
 | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p13.webp" width="300" alt="猫眼外的访客 · 第 13 页"></a><br>第 13 页 | <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="300" alt="猫眼外的访客 · 第 6 页"></a><br>第 6 页 |
 
 ## 小说转漫画

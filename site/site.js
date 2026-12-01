@@ -2,6 +2,8 @@ for (const group of document.querySelectorAll('[data-tab-group]')) {
   const tablist = group.querySelector('[data-tabs]');
   const tabs = [...tablist.querySelectorAll('button')];
   const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+  const workbench = tablist.classList.contains('workbench-index');
+  const wide = window.matchMedia('(min-width: 45.001rem)');
 
   function selectTab(index) {
     tabs.forEach((tab, position) => {
@@ -13,15 +15,21 @@ for (const group of document.querySelectorAll('[data-tab-group]')) {
   }
 
   tablist.setAttribute('role', 'tablist');
+  if (workbench) {
+    const setOrientation = () => tablist.setAttribute('aria-orientation', wide.matches ? 'vertical' : 'horizontal');
+    setOrientation();
+    wide.addEventListener('change', setOrientation);
+  }
   tabs.forEach((tab, index) => {
     tab.setAttribute('role', 'tab');
     panels[index].setAttribute('role', 'tabpanel');
     panels[index].setAttribute('aria-labelledby', tab.id);
     tab.addEventListener('click', () => selectTab(index));
     tab.addEventListener('keydown', event => {
+      const vertical = tablist.getAttribute('aria-orientation') === 'vertical';
       const destinations = {
-        ArrowLeft: (index + tabs.length - 1) % tabs.length,
-        ArrowRight: (index + 1) % tabs.length,
+        [vertical ? 'ArrowUp' : 'ArrowLeft']: (index + tabs.length - 1) % tabs.length,
+        [vertical ? 'ArrowDown' : 'ArrowRight']: (index + 1) % tabs.length,
         Home: 0,
         End: tabs.length - 1,
       };
@@ -34,6 +42,17 @@ for (const group of document.querySelectorAll('[data-tab-group]')) {
   });
   selectTab(0);
   tablist.hidden = false;
+}
+
+const join = document.querySelector('.story-join');
+if (join && 'IntersectionObserver' in window) {
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      join.classList.add('joined');
+      observer.disconnect();
+    }
+  });
+  observer.observe(join);
 }
 
 if (navigator.clipboard) {

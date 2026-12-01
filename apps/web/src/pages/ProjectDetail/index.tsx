@@ -2108,7 +2108,7 @@ export default function ProjectDetail() {
 
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <p className="m-0 max-w-[60ch] text-[13px] text-[var(--text-muted)]">
-                                    从任意章节 Fork 出独立世界线探索 IF 剧情，续画上下文严格隔离不串线
+                                    从选定章节派生分支续画 IF 剧情。成稿写回可能更新项目共享的故事圣经、资产和伏笔。
                                 </p>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Button size="small" theme="light" icon={<IconCopy />} onClick={() => setShowFork(true)}>
@@ -2815,7 +2815,7 @@ export default function ProjectDetail() {
                         })
                     }}
                 >
-                    <Form.Select field="episode_id" label="分叉起点章节（将完整克隆该话及之前的记忆与页面）" style={{ width: '100%' }} rules={[{ required: true }]}>
+                    <Form.Select field="episode_id" label="分叉起点章节（继承该话及之前的章节记忆与页面）" style={{ width: '100%' }} rules={[{ required: true }]}>
                         {episodes.map((e: Episode) => (
                             <Select.Option key={e.id} value={e.id}>
                                 第 {e.label} 话：{e.title || e.status}

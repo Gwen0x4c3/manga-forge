@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#100a09">
+  <meta name="theme-color" content="#f8f9fb">
   <title>$title</title>
   <meta name="description" content="$description">
   <meta property="og:title" content="$title">
@@ -12,13 +12,14 @@
   <link rel="canonical" href="https://gwen0x4c3.github.io/manga-forge/$canonical">
   <link rel="alternate" hreflang="en" href="https://gwen0x4c3.github.io/manga-forge/">
   <link rel="alternate" hreflang="zh-CN" href="https://gwen0x4c3.github.io/manga-forge/zh/">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Instrument+Serif&amp;display=swap">
+  $font_links
   <link rel="icon" href="${root}assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${root}vendor/photoswipe/photoswipe.css">
   <link rel="stylesheet" href="${root}style.css">
+  <script type="module" src="${root}gallery.js"></script>
   <script defer src="${root}site.js"></script>
 </head>
-<body>
+<body class="landing">
   <a class="skip" href="#main">$skip</a>
   <header class="site-header">
     <div class="container header-inner">
@@ -38,7 +39,7 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container opening-grid">
         <div class="opening-copy">
-          <h1 id="hero-title">$hero_line1<br>$hero_line2</h1>
+          <h1 id="hero-title">$hero_line1<br><em>$hero_line2<svg aria-hidden="true" viewBox="0 0 340 27" preserveAspectRatio="none"><path d="M2 17C78 7 231 3 332 7l-19 3c-94 0-201 5-287 14zm74 6c60-6 186-12 241-10-69 2-159 8-222 13z"/></svg></em></h1>
           <p class="lead">$hero_description</p>
           <div class="actions">
             <a class="button button-primary" href="#install">$hero_primary</a>
@@ -46,15 +47,15 @@
           </div>
         </div>
         <figure class="hero-art">
-          <div class="spread">
-            <a class="sheet sheet-ink" href="${root}assets/continuation.webp" target="_blank" rel="noopener" aria-label="$open_manga">
+          <div class="spread" data-gallery>
+            <a data-preview class="sheet sheet-ink" href="${root}assets/continuation.webp" aria-label="$open_manga">
               <img src="${root}assets/continuation.webp" width="900" height="1273" alt="$manga_alt" decoding="async">
             </a>
-            <a class="sheet sheet-color" href="${root}assets/novel_ch1_p10.webp" target="_blank" rel="noopener" aria-label="$open_novel">
+            <a data-preview class="sheet sheet-color" href="${root}assets/novel_ch1_p10.webp" aria-label="$open_novel">
               <img src="${root}assets/novel_ch1_p10.webp" width="1343" height="1900" alt="$novel_alt" fetchpriority="high">
             </a>
           </div>
-          <figcaption><span>$hero_caption</span><span>$hero_caption_hint</span></figcaption>
+          <figcaption><svg viewBox="0 0 57 33" aria-hidden="true" fill="none"><path d="M54 29C37 34 17 27 13 8m-4 9 3-14 12 8"/></svg>$hero_caption</figcaption>
         </figure>
       </div>
     </section>
@@ -64,30 +65,13 @@
           <h2 id="studio-title">$studio_title</h2>
           <p class="lead">$studio_description</p>
         </div>
-        <div class="workbench" data-kind="product" data-tab-group>
-          <div class="workbench-tabs" aria-label="$studio_tabs" data-tabs hidden>
-            <button type="button" id="tab-layout" aria-controls="pane-layout">$studio_layout</button>
-            <button type="button" id="tab-reader" aria-controls="pane-reader">$studio_reader</button>
-            <button type="button" id="tab-source" aria-controls="pane-source">$studio_source</button>
+        <div class="workbench" data-tab-group>
+          <div class="workbench-index" data-tabs aria-label="$studio_tabs" hidden>
+            $studio_buttons
           </div>
-          <figure id="pane-layout" class="workbench-pane">
-            <a href="${root}assets/color_manga_editor.webp" target="_blank" rel="noopener">
-              <img src="${root}assets/color_manga_editor.webp" alt="$layout_alt" width="1600" height="1001" loading="lazy" decoding="async">
-            </a>
-            <figcaption>$layout_caption</figcaption>
-          </figure>
-          <figure id="pane-reader" class="workbench-pane">
-            <a href="${root}assets/novel_ch1_thumbnails.webp" target="_blank" rel="noopener">
-              <img src="${root}assets/novel_ch1_thumbnails.webp" alt="$reader_alt" width="976" height="651" loading="lazy" decoding="async">
-            </a>
-            <figcaption>$reader_caption</figcaption>
-          </figure>
-          <figure id="pane-source" class="workbench-pane">
-            <a href="${root}assets/story_atlas_timeline.jpg" target="_blank" rel="noopener">
-              <img src="${root}assets/story_atlas_timeline.jpg" alt="$source_alt" width="1440" height="900" loading="lazy" decoding="async">
-            </a>
-            <figcaption>$source_caption</figcaption>
-          </figure>
+          <div class="workbench-stack" data-gallery>
+            $studio_panes
+          </div>
         </div>
       </div>
     </section>
@@ -95,32 +79,54 @@
     <section id="stories" class="stories" aria-labelledby="stories-title">
       <div class="container">
         <h2 id="stories-title">$stories_title</h2>
-        <p class="stories-guide"><a href="guides/source-guided-continuation/">$guide_link</a></p>
-        <div class="story-grid">
+        <div class="story-spread" data-gallery>
           <article class="story">
-            <a class="story-image" href="${root}assets/continuation.webp" target="_blank" rel="noopener">
+            <a class="story-image" data-preview data-cropped="true" href="${root}assets/continuation.webp">
               <img src="${root}assets/continuation.webp" alt="$manga_alt" width="900" height="1273" loading="lazy" decoding="async">
             </a>
-            <h3>$manga_title</h3>
-            <p>$manga_description</p>
-            <p class="caption">$manga_credit</p>
+            <div class="story-copy">
+              <h3>$manga_title</h3>
+              <p>$manga_description</p>
+              <p class="caption">$manga_credit</p>
+            </div>
           </article>
           <article class="story">
-            <a class="story-image" href="${root}assets/novel_ch1_p10.webp">
-              <img src="${root}assets/novel_ch1_p10.webp" alt="$novel_alt" loading="lazy">
+            <a class="story-image" data-preview data-cropped="true" href="${root}assets/novel_ch1_p10.webp">
+              <img src="${root}assets/novel_ch1_p10.webp" alt="$novel_alt" width="1343" height="1900" loading="lazy">
             </a>
-            <h3>$novel_title</h3>
-            <p>$novel_description</p>
-            <p class="caption">$novel_credit</p>
+            <div class="story-copy">
+              <h3>$novel_title</h3>
+              <p>$novel_description</p>
+              <p class="caption">$novel_credit</p>
+            </div>
           </article>
         </div>
-        <div class="story-comparisons" id="episode-comparison" data-tab-group>
-          <h2>$comparison_title</h2>
-          <p>$comparison_intro</p>
-          <div class="workbench-tabs" data-tabs aria-label="$comparison_title" hidden>$comparison_tabs</div>
-          $episode_comparison
-          <a href="guides/source-guided-continuation/">$compare_episode</a>
+        <div class="story-join">
+          <div class="join-labels"><span>$join_manga</span><span>$join_novel</span></div>
+          <svg viewBox="0 0 600 72" preserveAspectRatio="none" fill="none" aria-hidden="true">
+            <g class="join-base">
+              <path d="M4 2C12 45 121 33 201 38S286 46 300 66"/>
+              <path d="M595 4C573 45 510 15 424 23S329 37 300 66"/>
+            </g>
+            <g class="join-trace">
+              <path pathLength="1" d="M4 2C12 45 121 33 201 38S286 46 300 66"/>
+              <path pathLength="1" d="M595 4C573 45 510 15 424 23S329 37 300 66"/>
+            </g>
+          </svg>
         </div>
+        <article class="linked-story" aria-labelledby="linked-title">
+          <header>
+            <h3 id="linked-title"><span>$linked_title<svg aria-hidden="true" viewBox="0 0 440 92" preserveAspectRatio="none"><path d="M416 13C356-1 147-2 65 12 9 22-7 47 15 65c33 27 186 28 297 19 108-8 139-31 118-53-8-8-23-14-39-18"/></svg></span></h3>
+            <p>$linked_description</p>
+          </header>
+          <div class="story-comparisons" id="episode-comparison" data-tab-group>
+            <h4>$comparison_title</h4>
+            <p>$comparison_intro</p>
+            <div class="workbench-tabs" data-tabs aria-label="$comparison_title" hidden>$comparison_tabs</div>
+            $episode_comparison
+            <a href="guides/source-guided-continuation/">$compare_episode</a>
+          </div>
+        </article>
       </div>
     </section>
 

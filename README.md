@@ -21,7 +21,7 @@ Import local images, archives or MangaDex chapters. MangaForge follows the readi
 
 | Chapter workbench | Visual asset library |
 | :---: | :---: |
-| <a href="docs/assets/showcase/project_workbench.jpg"><img src="docs/assets/showcase/project_workbench.jpg" width="410" alt="Chapter list, analysis status and continuation controls for Uncle from Another World"></a> | <a href="docs/assets/showcase/asset_library.jpg"><img src="docs/assets/showcase/asset_library.jpg" width="410" alt="Characters and props extracted from the manga with reference images"></a> |
+| <a href="docs/assets/showcase/project_workbench.jpg"><img src="docs/assets/showcase/project_workbench.jpg" width="410" alt="Chapter list, analysis status and continuation controls for Uncle from Another World"></a> | <a href="docs/assets/showcase/asset_library_items.webp"><img src="docs/assets/showcase/asset_library_items.webp" width="410" alt="Key items from the manga with the asset-type menu open"></a> |
 
 <p>
   <a href="docs/assets/showcase/ref_ojisan.jpg"><img src="docs/assets/showcase/ref_ojisan.jpg" height="84" alt="Uncle"></a>
@@ -39,7 +39,7 @@ See who appears together, track a clue through to its resolution, or use Story D
 
 | Character appearances and relationships | Plot threads over time |
 | :---: | :---: |
-| <a href="docs/assets/showcase/story_atlas_characters.jpg"><img src="docs/assets/showcase/story_atlas_characters.jpg" width="410" alt="Character graph with portraits cropped from the source pages"></a> | <a href="docs/assets/showcase/story_atlas_timeline.jpg"><img src="docs/assets/showcase/story_atlas_timeline.jpg" width="410" alt="Clues across chapters and details of a selected plot thread"></a> |
+| <a href="docs/assets/showcase/character_graph.webp"><img src="docs/assets/showcase/character_graph.webp" width="410" alt="Character graph with portraits cropped from the source pages"></a> | <a href="docs/assets/showcase/clue_timeline.webp"><img src="docs/assets/showcase/clue_timeline.webp" width="410" alt="Clues across chapters and details of a selected plot thread"></a> |
 
 ### Storyboard and draw the next chapter
 
@@ -55,14 +55,20 @@ Choose the cast and plot threads, review the storyboard, then draw each complete
 | :---: | :---: |
 | <a href="docs/assets/showcase/ep5_vertical_p1.jpg"><img src="docs/assets/showcase/ep5_vertical_p1.jpg" width="300" alt="A black-and-white continuation page with vertical dialogue"></a> | <a href="docs/assets/showcase/ep6_p2.jpg"><img src="docs/assets/showcase/ep6_p2.jpg" width="300" alt="A finished black-and-white page from the following chapter"></a> |
 
+### Fork an alternate storyline
+
+Fork a chapter in Parallel Storylines, switch to the new branch and give **Continue** your what-if premise in the director instructions. Writing back a finished chapter can update the shared story bible, assets and plot threads, so use a separate project if those records also need to stay independent.
+
+[What-if sample · Memory playback](docs/assets/showcase/if_memory_replay.webp) · An elf saves him. He erases the memory, then weeps when he sees it again. Four hand-scripted panels, drawn as one page by Codex.
+
 ### Continue from the source novel
 
-*I Kissed My Girlfriend’s Little Sister*, volume 1. Agy drew this six-page episode one full page at a time. [Illustrated walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#walkthrough) · [View all six pages](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#finished-pages)
+*I Kissed My Girlfriend’s Little Sister*, volume 1. On the left is the second official installment (1-2). On the right are pages from MangaForge’s six-page continuation, drawn from the novel with cast and style references from the first installment (1-1). [Illustrated walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#walkthrough) · [View all six pages](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#finished-pages)
 
 | Official manga · Kakito Kato | MangaForge adaptation |
 | :---: | :---: |
-| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="300" alt="The remarriage · p. 3"></a><br>p. 3 | <a href="docs/assets/showcase/remarriage_mf_p1.webp"><img src="docs/assets/showcase/remarriage_mf_p1.webp" width="300" alt="The remarriage · p. 1"></a><br>p. 1 |
-| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="300" alt="Who moves in · p. 7"></a><br>p. 7 | <a href="docs/assets/showcase/remarriage_mf_p3.webp"><img src="docs/assets/showcase/remarriage_mf_p3.webp" width="300" alt="Who moves in · p. 3"></a><br>p. 3 |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="300" alt="The remarriage · p. 3"></a><br>p. 3 | <a href="docs/assets/showcase/remarriage_mf_p2.webp"><img src="docs/assets/showcase/remarriage_mf_p2.webp" width="300" alt="The remarriage · p. 2"></a><br>p. 2 |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="300" alt="Who moves in · p. 7"></a><br>p. 7 | <a href="docs/assets/showcase/remarriage_mf_p4.webp"><img src="docs/assets/showcase/remarriage_mf_p4.webp" width="300" alt="Who moves in · p. 4"></a><br>p. 4 |
 | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p13.webp" width="300" alt="The visitor · p. 13"></a><br>p. 13 | <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="300" alt="The visitor · p. 6"></a><br>p. 6 |
 
 ## Adapt a novel
