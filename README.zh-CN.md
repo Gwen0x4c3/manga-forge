@@ -57,13 +57,13 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 ### 按原著小说续画
 
-《我和女友的妹妹接吻了》第一卷。以官方漫画第 2 页为交接点，用后续小说原文生成一话六页。下面按剧情并排看整页。[六页成稿与逐页评析](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#episode-comparison) · [工作台操作截图](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#walkthrough)
+《我和女友的妹妹接吻了》第一卷 · 一话六页，由 Agy 整页绘制。 [图文教程](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#walkthrough) · [查看六页成稿](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#finished-pages)
 
-| 同一段剧情 | 官方漫画 · 加藤かきと | MangaForge · Agy 整页绘制 |
-| :--- | :---: | :---: |
-| **父亲宣布再婚** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="230" alt="父亲宣布再婚 · 第 3 页"></a><br>第 3 页 | <a href="docs/assets/showcase/remarriage_mf_p1.webp"><img src="docs/assets/showcase/remarriage_mf_p1.webp" width="230" alt="父亲宣布再婚 · 第 1 页"></a><br>第 1 页 |
-| **谁搬进来，谁去美国** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="230" alt="谁搬进来，谁去美国 · 第 7 页"></a><br>第 7 页 | <a href="docs/assets/showcase/remarriage_mf_p3.webp"><img src="docs/assets/showcase/remarriage_mf_p3.webp" width="230" alt="谁搬进来，谁去美国 · 第 3 页"></a><br>第 3 页 |
-| **猫眼外的访客** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p13.webp" width="230" alt="猫眼外的访客 · 第 13 页"></a><br>第 13 页 | <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="230" alt="猫眼外的访客 · 第 6 页"></a><br>第 6 页 |
+| 官方漫画 · 加藤かきと | MangaForge 续画 |
+| :---: | :---: |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="300" alt="父亲宣布再婚 · 第 3 页"></a><br>第 3 页 | <a href="docs/assets/showcase/remarriage_mf_p1.webp"><img src="docs/assets/showcase/remarriage_mf_p1.webp" width="300" alt="父亲宣布再婚 · 第 1 页"></a><br>第 1 页 |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="300" alt="谁搬进来，谁去美国 · 第 7 页"></a><br>第 7 页 | <a href="docs/assets/showcase/remarriage_mf_p3.webp"><img src="docs/assets/showcase/remarriage_mf_p3.webp" width="300" alt="谁搬进来，谁去美国 · 第 3 页"></a><br>第 3 页 |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p13.webp" width="300" alt="猫眼外的访客 · 第 13 页"></a><br>第 13 页 | <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="300" alt="猫眼外的访客 · 第 6 页"></a><br>第 6 页 |
 
 ## 小说转漫画
 

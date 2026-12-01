@@ -64,8 +64,8 @@
     "official_label": "Official manga · p. {page}",
     "generated_label": "MangaForge · p. {page}",
     "comparison_title": "One episode, three page pairs",
-    "comparison_intro": "I Kissed My Girlfriend’s Little Sister, volume 1. On the left are pages from official installment 1-2. On the right are three pages from a single six-page MangaForge adaptation of the same passage. Each pair follows one event. The editions have independent page numbers.",
-    "compare_episode": "See the page notes, source range and all six finished pages"
+    "comparison_intro": "I Kissed My Girlfriend’s Little Sister, volume 1. Official manga pages on the left, MangaForge pages adapted from the same novel passage on the right.",
+    "compare_episode": "Open the walkthrough and all six finished pages"
   },
   "zh": {
     "lang": "zh-CN",
@@ -132,7 +132,7 @@
     "official_label": "官方漫画 · 第 {page} 页",
     "generated_label": "MangaForge · 第 {page} 页",
     "comparison_title": "同一话，三组整页对照",
-    "comparison_intro": "《我和女友的妹妹接吻了》第一卷。左侧是官方漫画「第一話-2」，右侧是 MangaForge 把同一段小说改编成六页后选出的三页。按事件对齐，两版的页码各自计算。",
-    "compare_episode": "看逐页对照、取材范围与六页成稿"
+    "comparison_intro": "《我和女友的妹妹接吻了》第一卷。左侧为官方漫画试读，右侧为 MangaForge 根据同段小说生成的整页。",
+    "compare_episode": "查看操作教程与全部六页成稿"
   }
 }

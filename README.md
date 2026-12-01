@@ -57,13 +57,13 @@ Choose the cast and plot threads, review the storyboard, then draw each complete
 
 ### Continue from the source novel
 
-*I Kissed My Girlfriend’s Little Sister*, volume 1. Starting after official page 2, MangaForge adapted the next novel passage as one six-page episode. Each row compares full pages covering the same event. [All six pages and the close reading](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#episode-comparison) · [Workbench walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#walkthrough)
+*I Kissed My Girlfriend’s Little Sister*, volume 1. Agy drew this six-page episode one full page at a time. [Illustrated walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#walkthrough) · [View all six pages](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#finished-pages)
 
-| Story beat | Official manga · Kakito Kato | MangaForge · full pages drawn with Agy |
-| :--- | :---: | :---: |
-| **The remarriage** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="230" alt="The remarriage · p. 3"></a><br>p. 3 | <a href="docs/assets/showcase/remarriage_mf_p1.webp"><img src="docs/assets/showcase/remarriage_mf_p1.webp" width="230" alt="The remarriage · p. 1"></a><br>p. 1 |
-| **Who moves in** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="230" alt="Who moves in · p. 7"></a><br>p. 7 | <a href="docs/assets/showcase/remarriage_mf_p3.webp"><img src="docs/assets/showcase/remarriage_mf_p3.webp" width="230" alt="Who moves in · p. 3"></a><br>p. 3 |
-| **The visitor** | <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p13.webp" width="230" alt="The visitor · p. 13"></a><br>p. 13 | <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="230" alt="The visitor · p. 6"></a><br>p. 6 |
+| Official manga · Kakito Kato | MangaForge adaptation |
+| :---: | :---: |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p3.webp" width="300" alt="The remarriage · p. 3"></a><br>p. 3 | <a href="docs/assets/showcase/remarriage_mf_p1.webp"><img src="docs/assets/showcase/remarriage_mf_p1.webp" width="300" alt="The remarriage · p. 1"></a><br>p. 1 |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p7.webp" width="300" alt="Who moves in · p. 7"></a><br>p. 7 | <a href="docs/assets/showcase/remarriage_mf_p3.webp"><img src="docs/assets/showcase/remarriage_mf_p3.webp" width="300" alt="Who moves in · p. 3"></a><br>p. 3 |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/remarriage_original_p13.webp" width="300" alt="The visitor · p. 13"></a><br>p. 13 | <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="300" alt="The visitor · p. 6"></a><br>p. 6 |
 
 ## Adapt a novel
 

@@ -154,7 +154,6 @@ figcaption, .caption { font-size: var(--text-sm); color: var(--color-muted); }
 .guide-comparison figure img { display: block; width: 100%; height: auto; border-radius: 0; }
 .comparison-beat { margin-block: var(--space-lg); }
 .comparison-beat h3 { margin-bottom: var(--space-md); }
-.comparison-beat p { margin-top: var(--space-md); line-height: 1.65; }
 .story-comparisons { max-width: 48rem; margin: var(--section-gap-s) auto 0; }
 .story-comparisons > p { margin: var(--space-md) 0; }
 .story-comparisons [role="tabpanel"] h3 { display: none; }
