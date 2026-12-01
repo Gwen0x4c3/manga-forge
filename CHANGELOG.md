@@ -5,6 +5,8 @@ This file records user-facing changes to MangaForge. New entries go under
 
 ## [Unreleased]
 
+- Manga continuations stage the next novel passage with cast portraits and earlier manga style samples. The illustrated guide shows the source selection, storyboard inputs and a side-by-side comparison with an official panel.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

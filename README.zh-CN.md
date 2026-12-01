@@ -57,11 +57,11 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 ### 按原著小说续画
 
-《我和女友的妹妹接吻了》的漫画试读里，博道隔着猫眼看见来客。我们把画面停在他伸手开门的那一格，接上小说第一卷第二话，用 Agy 绘制了两页黑白漫画。[操作教程](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/)
+定位漫画已改编到的小说段落，用后续原文编分镜，沿用原漫画风和出镜人物的形象。下图是《我和女友的妹妹接吻了》里父亲在电话中回答博道的同一刻。 [操作截图](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#walkthrough) · [同段绘制对照](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/#phone-call)
 
-| 官方漫画局部 · 加藤かきと | MangaForge 续画 · 第 2 页「时雨自报姓名」 |
+| 官方漫画 · 加藤かきと | MangaForge · 根据小说生成 |
 | :---: | :---: |
-| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/source_guided_official_detail.webp" width="220" alt="官方试读中的猫眼视角，访客的花形发饰清晰可见"></a> | <a href="docs/assets/showcase/source_guided_reader.webp"><img src="docs/assets/showcase/source_guided_reader.webp" width="420" alt="MangaForge 根据下一段小说绘制的黑白漫画，含简体中文排字"></a> |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/novel_phone_official_panel.webp" width="300" alt="官方漫画 · 加藤かきと"></a> | <a href="docs/assets/showcase/novel_phone_holdout.webp"><img src="docs/assets/showcase/novel_phone_mangaforge_panel.webp" width="300" alt="MangaForge · 根据小说生成"></a> |
 
 ## 小说转漫画
 

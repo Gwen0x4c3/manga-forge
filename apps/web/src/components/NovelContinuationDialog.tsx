@@ -241,9 +241,9 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
                             {!validSkips && <p role="alert" className="m-0 text-[13px] text-[var(--status-danger)]">跳过范围须在选定章节与段落内。</p>}
                         </div>
                     )}
-                    <Field label="接续情节（可选）" labelId="continuation-first-action">
+                    <Field label="原文中第一个未画的动作（可选）" labelId="continuation-first-action">
                         <TextArea aria-labelledby="continuation-first-action" rows={2} maxCount={1200} value={firstAction} disabled={pending}
-                            onChange={setActionOverride} placeholder="填写新一话开场要接上的动作或事件" />
+                            onChange={setActionOverride} placeholder="同一段只画了一部分时，说明从哪个动作开始" />
                     </Field>
                     <div className="space-y-2">
                         <Checkbox checked={followMangaStyle} disabled={pending} onChange={event => setFollowMangaStyle(Boolean(event.target.checked))}>

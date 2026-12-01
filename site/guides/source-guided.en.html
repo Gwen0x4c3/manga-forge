@@ -1,35 +1,25 @@
-<section>
-  <h2>Prepare the novel and the manga</h2>
-  <p>Import the EPUB into a novel project, check its volume and chapter order and illustrations, then analyze the chapters around the handoff. You can select a novel already on your shelf. In a manga project, import the source pages in reading order and analyze the last installment. Keep previews and bonus stories separate from the main story.</p>
-</section>
-<section>
-  <h2>Find the first action still to draw</h2>
-  <p>Open the source manga installment and select “按原著续画” (continue from the novel). Choose the novel. Compare the suggested manga page and numbered passage. If a flashback or a cut changes the order, choose the chapter and paragraph manually. If only part of a paragraph has been drawn, keep it and describe the next action.</p>
-  <p>For this run we copied the four-volume EPUB of <em>カノジョの妹とキスをした。</em> and imported a 14-page sequence from GANGAN ONLINE’s “第一話-2”. It ends as Hiromichi turns the door handle after looking through the peephole. In this EPUB, his apology is in paragraph 140 of volume 1, chapter 2. The door opens in paragraph 141. The first automatic match returned no verified candidate, so we chose this handoff manually.</p>
-  <figure><a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="${assets}source_guided_official_detail.webp" width="220" height="222" alt="Detail from the manga peephole shot showing the visitor’s flower hair clip" loading="lazy"></a><figcaption>Detail from 加藤かきと’s manga. The flower hair clip is visible through the peephole.</figcaption></figure>
-</section>
-<section>
-  <h2>Choose the scene and page count</h2>
-  <p>Choose the starting paragraph and ending chapter. Exclude any passages the manga has already covered. Leave “沿用漫画原稿的线条与配色” selected to use the manga’s lines and palette. Create the plan. For a short scene, set the number of installments and pages manually, then check the passage range in the plan.</p>
-  <p>We selected paragraphs 141–168 and requested one two-page installment. It opens at the doorway and ends with Shigure introducing herself. To reproduce the range, start at paragraph 141, end in the same chapter and exclude paragraphs 169–277. The publisher’s later pages were withheld from generation.</p>
-</section>
-<section>
-  <h2>Check the cast and proof one page</h2>
-  <p>In the plan, check which manga portrait matches each novel character. Treat lookalikes as separate characters. Hiromichi initially mistakes the visitor for Haruka, and the imported manga portrait was filed under her name. After checking pages 13–14 against the novel’s reveal, we assigned the visitor’s portrait to Shigure in this plan. Run the asset check and generate a text storyboard. Expand its drawing preview to inspect each page’s source passages, prompts and attached references. Save edits to dialogue or framing and refresh the preview.</p>
-  <p>Proof a page that shows both the cast and the setting. Check the hair ornament, collar, black fills and reading direction. Confirm the full installment when satisfied. A proof with matching inputs can be reused during the final render.</p>
-</section>
-<section>
-  <h2>Read the finished installment</h2>
-  <p>Open the continuation branch in the manga project and select the finished reader. Check lettering and page turns. Starting another continuation from this installment picks up after its accepted source range, at paragraph 169 in this example.</p>
-  <figure><a href="${assets}source_guided_reader.webp"><img src="${assets}source_guided_reader.webp" alt="A black-and-white generated continuation page in the MangaForge reader" loading="lazy"></a><figcaption>Page 2 in the finished reader. The render reused the approved proof of Shigure’s introduction, then added Simplified Chinese lettering. Select the screenshot to enlarge it.</figcaption></figure>
-  <p>Original novel by 海空りく, manga by 加藤かきと, composition by 敷誠一, character designs by さばみぞれ. The publisher’s preview shows the ink, solid shadows and peephole framing used at the handoff. <a href="https://www.ganganonline.com/title/1552/chapter/65929">Read the official GANGAN ONLINE preview</a></p>
+<nav class="guide-jumps" aria-label="Guide contents"><a href="#walkthrough">Walkthrough · Shigure at the door</a><a href="#phone-call">Official and generated panels · The phone call</a></nav>
+<section id="walkthrough">
+  <h2>Walkthrough · Shigure at the door</h2>
+  <p>Import the manga and its source novel. Analyze the last manga installment and the novel chapters around it. Open the manga installment and click “按原著续画” (continue from the novel). The screenshots below come from the workbench for <em>I Kissed My Girlfriend’s Little Sister</em>. Select any screenshot to enlarge it.</p>
+  <h3>1. Find the first action still to draw</h3>
+  <p>Choose the novel from your shelf and check the suggested passage. For flashbacks, skipped scenes or a partly adapted paragraph, choose “手动选择章节与段落” to set the start manually. This run returned no reliable automatic match. Manga page 14 ends as Hiromichi reaches for the door. In this EPUB, he opens it in volume 1, chapter 2, paragraph 141.</p>
+  <figure><a href="${assets}guide_continuation_range.webp"><img width="680" height="795" src="${assets}guide_continuation_range.webp" alt="Source picker with paragraph 141 selected, paragraphs 169–277 excluded and a two-page target" loading="lazy"></a><figcaption>For this short proof we excluded paragraphs 169–277 and selected one two-page installment. For a regular installment, leave the page count on automatic.</figcaption></figure>
+  <h3>2. Check the installment and its source range</h3>
+  <p>Create the plan and review the title, page count and linked paragraphs. We kept paragraphs 141–168, from the door opening to Shigure introducing herself. Run the installment’s asset check and generate the storyboard.</p>
+  <figure><a href="${assets}guide_continuation_plan.webp"><img width="1040" height="178" src="${assets}guide_continuation_plan.webp" alt="The completed installment links its two-page plan to paragraphs 141 through 168" loading="lazy"></a><figcaption>The saved plan links back to the chapter and opens its storyboard preview.</figcaption></figure>
+  <h3>3. Inspect the panel and its attachments</h3>
+  <p>Expand a page to inspect the source paragraphs, drawing prompt and reference images for each panel. The visitor resembles Haruka. We matched her manga portrait to Shigure in the novel. In the first panel, the portrait supplies her design, manga page 7 supplies the inking style and the novel supplies the action.</p>
+  <figure><a href="${assets}guide_continuation_panel.webp"><img width="928" height="556" src="${assets}guide_continuation_panel.webp" alt="Panel preview with source citations, the door-opening shot, Shigure’s portrait and manga style page" loading="lazy"></a><figcaption>Page 1, panel 1. The renderer combines the planned panels into one image request per page.</figcaption></figure>
+  <h3>4. Proof a page and read the result</h3>
+  <p>Use “试绘” to proof a page. Check the cast and layout, confirm the installment, then start drawing. Open the continuation branch and select the finished reader to check the lettering. Page 2 reused the approved proof. The next installment can start at paragraph 169.</p>
+  <figure class="guide-reader"><a href="${assets}source_guided_reader.webp"><img src="${assets}source_guided_reader.webp" alt="MangaForge’s finished reader showing Shigure introducing herself in the entryway" loading="lazy"></a><figcaption>MangaForge reader · Page 2, Shigure introduces herself.</figcaption></figure>
 </section>
 <section id="phone-call">
-  <h2>One phone call, two adaptations</h2>
-  <p>In volume 1, chapter 2, paragraphs 43–50, Hiromichi challenges his father about his sudden remarriage. His father answers from the airport. The official manga covers this exchange on page 4 and the top of page 5 of “第一話-2”. We set those pages aside. The storyboard model received the novel passage, the handoff and the two characters’ known descriptions.</p>
-  <div class="guide-comparison">
-    <figure><a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="${assets}novel_phone_official_detail.webp" width="220" height="229" alt="Official detail of the father's swept-back hair, grin and short chin beard" loading="lazy"></a><figcaption>Detail from official page 4 · Manga by 加藤かきと / SQUARE ENIX. Select the image to open the publisher’s preview.</figcaption></figure>
-    <figure><a href="${assets}novel_phone_holdout.webp"><img src="${assets}novel_phone_holdout.webp" width="1343" height="1900" alt="The four-panel adaptation cuts to the father at the airport, then back to his son" loading="lazy"></a><figcaption>MangaForge adaptation · Read right to left. In the last panel the son speaks first on the right. His father replies in the tailless balloon on the left.</figcaption></figure>
-  </div>
-  <p>Both Agy renders used the same generated four-panel storyboard, layout guide and earlier manga page 2 for style. That page already shows both characters. For the image above we also attached two portraits cropped from page 1. Both renders cut correctly between home and the airport. With the portraits, the father’s swept-back hair, chin beard and grin look closer to the official detail. The room furnishings still differ, and the final panel has a warm tint. We drew each version once, so the comparison covers this scene only. <a href="${assets}novel_phone_style_only.webp">Open the render with the style page alone</a></p>
+  <h2>Same passage, side by side · The phone call</h2>
+  <p>Hiromichi asks his father how he can marry someone he met only two months ago. Both panels show his father answering. Select the left image for the publisher’s preview or the right for the generated page.</p>
+  $phone_comparison
+  <p>The official panel frames the father’s smile against screentones. The generated panel pulls back to include the airport. Compare the swept-back hair, short chin beard and grin across the two shots.</p>
+  <details><summary>Which inputs did the model see?</summary><p>Both Agy renders used the same four-panel storyboard from volume 1, chapter 2, paragraphs 43–50 and manga page 2 for style. Both characters already appear there. The render on the right also received two portraits from page 1. We held back official pages 4–5 for evaluation. Each configuration was rendered once for this scene. <a href="${assets}novel_phone_style_only.webp">See the render with the style page alone</a></p></details>
+  <p class="caption">Official detail from GANGAN ONLINE, “第一話-2”. Original novel by 海空りく, manga by 加藤かきと, composition by 敷誠一 and character designs by さばみぞれ.</p>
 </section>

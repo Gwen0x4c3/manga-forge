@@ -15,6 +15,11 @@ IMAGES = (
     "novel_phone_holdout.webp",
     "novel_phone_official_detail.webp",
     "novel_phone_style_only.webp",
+    "novel_phone_official_panel.webp",
+    "novel_phone_mangaforge_panel.webp",
+    "guide_continuation_range.webp",
+    "guide_continuation_plan.webp",
+    "guide_continuation_panel.webp",
     "story_atlas_timeline.jpg",
     "novel_ch1_thumbnails.webp",
     "source_guided_reader.webp",
@@ -42,6 +47,7 @@ def build(output: Path) -> None:
     for name in ("continuation.webp", "color_manga_editor.webp", "mark.svg"):
         shutil.copyfile(HERE / "assets" / name, assets / name)
     template = Template((HERE / "page.html").read_text(encoding="utf-8"))
+    comparison = Template((HERE / "guides" / "phone-comparison.html").read_text(encoding="utf-8"))
     guide_template = Template((HERE / "guides" / "source-guided.html").read_text(encoding="utf-8"))
     locales = json.loads((HERE / "locales.json").read_text(encoding="utf-8"))
     docker_setup = html.escape(docker_command())
@@ -50,12 +56,14 @@ def build(output: Path) -> None:
         folder.mkdir(exist_ok=True)
         values = {key: html.escape(value) for key, value in labels.items()}
         values["docker_command"] = docker_setup
+        values["phone_comparison"] = comparison.substitute(values, assets=values["root"] + "assets/")
         (folder / "index.html").write_text(template.substitute(values), encoding="utf-8")
         guide_folder = folder / "guides" / "source-guided-continuation"
         guide_folder.mkdir(parents=True, exist_ok=True)
         guide_root = "../../" if locale == "en" else "../../../"
         body = Template((HERE / "guides" / f"source-guided.{locale}.html").read_text(encoding="utf-8"))
         values.update(assets=guide_root + "assets/", guide_root=guide_root)
+        values["phone_comparison"] = comparison.substitute(values)
         values["body"] = body.substitute(values)
         (guide_folder / "index.html").write_text(guide_template.substitute(values), encoding="utf-8")
     (output / ".nojekyll").touch()

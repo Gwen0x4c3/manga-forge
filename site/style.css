@@ -142,5 +142,14 @@ figcaption, .caption { font-size: var(--text-sm); color: var(--color-muted); }
 .guide section p, .guide figure { margin: var(--space-md) 0 0; }
 .guide section p { line-height: 1.75; }
 .guide figcaption { margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }
-.guide-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-lg); align-items: start; }
-.guide-comparison img { display: block; max-width: 100%; height: auto; }
+.guide h3 { font-size: clamp(1.125rem, 2vw, 1.45rem); margin-top: var(--space-xl); }
+.guide-jumps { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin-top: var(--space-md); }
+.guide figure img { border-radius: var(--radius-card); }
+.guide-reader { max-width: 40rem; }
+.guide section details { margin-top: var(--space-md); }
+.guide section details summary { cursor: pointer; }
+.guide-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.5rem, 2vw, 1.5rem); }
+.guide-comparison figure { min-width: 0; margin: 0; }
+.guide-comparison figcaption { margin: 0 0 .45rem; color: var(--color-ink); font-weight: 650; }
+.guide-comparison img { display: block; width: 100%; height: auto; }
+#phone-call .guide-comparison { margin-top: var(--space-md); }

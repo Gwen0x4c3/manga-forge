@@ -221,7 +221,10 @@ async def freeze_continuation_art(db, project_id, plan):
     if cutoff_page is not None:
         page_query = page_query.where(EpisodePage.page_index < cutoff_page)
     pages = (await db.scalars(page_query.order_by(EpisodePage.page_index.desc(), EpisodePage.id))).all()
-    selected_pages = list(dict.fromkeys(pages[:1] + pages[len(pages) // 2:len(pages) // 2 + 1]))
+    # Sample earlier artwork for technique. The last page is evidence for locating the source cut.
+    earlier = pages[1:] or pages
+    mid = len(earlier) // 2
+    selected_pages = list(dict.fromkeys(earlier[:1] + earlier[mid:mid + 1]))
     parent_id = continuation.get("parent_episode_id", base.id)
     parent = await db.get(Episode, parent_id) if parent_id != base.id else None
     adopted_ending, adopted_page = {}, None
@@ -238,8 +241,8 @@ async def freeze_continuation_art(db, project_id, plan):
         {"id": page.id, "episode_id": base.id, "image_path": page.image_path,
          "label": f"官方原稿 第 {page.page_index + 1} 页",
          "mime_type": guess_type(page.image_path)[0] or "image/png",
-         "official": True, "ending": i == 0 and parent_id == base.id}
-        for i, page in enumerate(selected_pages)
+         "official": True, "ending": False}
+        for page in selected_pages
     ]
     if adopted_page:
         page_refs.append(adopted_page)

@@ -279,9 +279,9 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
     )
     if continuation := plan.get("continuation"):
         system += (
-            " This is a continuation of an existing official manga. Keep the previous scene's positions, "
-            "wardrobe and objects when the supplied passage continues it. Start a new scene when the "
-            "passage changes time or place. Never dramatize the manga handoff evidence or repeat an "
+            " Adapt only the supplied novel paragraphs. Choose the framing for their events and follow changes in "
+            "time or place. Carry clothing or a held prop across a continuous action when relevant. "
+            "Never dramatize the manga handoff evidence or repeat an "
             "action completed before the handoff. It may explain only the already established state. "
             "Do not infer reader knowledge or future events from a name, design note, or reference."
         )
@@ -297,7 +297,8 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
                     "keep its events and dialogue out of the new page."
                 )
             system += (
-                " Page one starts with first_unadapted_action from the supplied source. In a paragraph "
+                " Use the optional first_unadapted_action only to locate the start within the passage. "
+                "Follow the passage if the hint is absent or conflicts with it. In a paragraph "
                 "containing both old and new actions, omit the already drawn portion."
             )
     messages = [

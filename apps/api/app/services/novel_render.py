@@ -396,18 +396,14 @@ def panel_prompt(panel, profile, references, style_count, visible=(), *, officia
     for index, sid in enumerate(profile.get("style_reference_ids", []), len(references) + 1):
         official = (official_pages or {}).get(sid)
         if official and official.get("official"):
-            note = f"Image {index}: official manga body page. Match its inking, tones and expressions."
-            if official.get("ending"):
-                note += (
-                    " This is the handoff page. Preserve its staging, wardrobe and held objects when the "
-                    "specified scene continues it directly. Follow the specified new actions and layout."
-                )
-            roles.append(note)
+            roles.append(
+                f"Image {index}: official manga body page for linework, tones and facial stylization. "
+                "Draw the storyboard's cast, action, setting and camera framing."
+            )
         elif official and official.get("ending"):
             roles.append(
-                f"Image {index}: adopted AI continuation ending, the latest visible state. Preserve its staging, "
-                "wardrobe and held objects when the specified scene continues directly. Follow the specified new "
-                "actions and layout and leave out existing lettering."
+                f"Image {index}: earlier continuation artwork. Use it for recognizable visual details. "
+                "Compose the new shot from the storyboard."
             )
     return "\n".join(filter(None, [panel["prompt"], *roles, f"Art direction: {art_direction(profile)}"]))
 
@@ -472,9 +468,13 @@ class NovelRenderInputs:
                         originals[asset_id].append(image)
             # Use available official pages within the existing three-style-reference limit.
             style_ids = profile.get("style_reference_ids", [])
-            handoff_ids = [sid for sid, row in frozen_styles.items() if row.get("official") or row.get("ending")]
+            manga_styles = []
+            if profile.get("follow_manga_style", True):
+                official = [sid for sid, row in frozen_styles.items() if row.get("official")]
+                # Older plans included the final page as a default. Prefer an interior page when available.
+                manga_styles = [sid for sid in official if not frozen_styles[sid].get("ending")] or official[:1]
             profile["style_reference_ids"] = list(dict.fromkeys(
-                [*handoff_ids, *(sid for sid in style_ids if sid in frozen_styles)]
+                [*manga_styles, *(sid for sid in style_ids if sid in frozen_styles)]
             ))[:3]
         elif catalog:
             rows = await db.scalars(

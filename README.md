@@ -57,11 +57,11 @@ Choose the cast and plot threads, review the storyboard, then draw each complete
 
 ### Continue from the source novel
 
-In the official manga preview of *カノジョの妹とキスをした。*, Hiromichi looks through the peephole. We stopped at the panel where he reaches for the handle, then used volume 1, chapter 2 of the novel and Agy to draw the next two pages. [Follow the walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/)
+Find the first unadapted passage, then storyboard it using the manga’s style and cast. Both panels below show the father answering Hiromichi in the same phone call in *I Kissed My Girlfriend’s Little Sister*. [Workbench walkthrough](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#walkthrough) · [Compare the two panels](https://gwen0x4c3.github.io/manga-forge/guides/source-guided-continuation/#phone-call)
 
-| Official manga detail · 加藤かきと | MangaForge continuation · page 2, Shigure introduces herself |
+| Official manga · 加藤かきと | MangaForge · Adapted from the novel |
 | :---: | :---: |
-| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/source_guided_official_detail.webp" width="220" alt="Through the peephole, the visitor’s flower hair clip is visible in the publisher’s manga preview"></a> | <a href="docs/assets/showcase/source_guided_reader.webp"><img src="docs/assets/showcase/source_guided_reader.webp" width="420" alt="A generated black-and-white manga page with Simplified Chinese lettering, adapted from the following passage"></a> |
+| <a href="https://www.ganganonline.com/title/1552/chapter/65929"><img src="docs/assets/showcase/novel_phone_official_panel.webp" width="300" alt="Official manga · 加藤かきと"></a> | <a href="docs/assets/showcase/novel_phone_holdout.webp"><img src="docs/assets/showcase/novel_phone_mangaforge_panel.webp" width="300" alt="MangaForge · Adapted from the novel"></a> |
 
 ## Adapt a novel
 

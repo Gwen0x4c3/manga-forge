@@ -51,8 +51,9 @@ def test_continuation_preview_uses_frozen_cut_and_approved_manga_portrait(novel_
             Episode(id="official-1", project_id="manga", branch_id="official", number=1, source="import_local"),
             Episode(id="official-2", project_id="manga", branch_id="official", number=2, source="import_local"),
             Episode(id="next", project_id="manga", branch_id="ai-edition", number=2, source="novel"),
-            EpisodePage(id="last-page", episode_id="official-1", page_index=0, image_path="ending.png"),
-            EpisodePage(id="trailer-page", episode_id="official-1", page_index=1, image_path="trailer.png"),
+            EpisodePage(id="style-page", episode_id="official-1", page_index=0, image_path="interior.png"),
+            EpisodePage(id="last-page", episode_id="official-1", page_index=1, image_path="ending.png"),
+            EpisodePage(id="trailer-page", episode_id="official-1", page_index=2, image_path="trailer.png"),
             EpisodePage(id="future-page", episode_id="official-2", page_index=0, image_path="future.png"),
             Asset(id="manga-lead", project_id="manga", name="Lead", type="character",
                   description="Later plot", episode_ids={"official-1": True, "official-2": True}),
@@ -69,11 +70,15 @@ def test_continuation_preview_uses_frozen_cut_and_approved_manga_portrait(novel_
         spec = {"episode_id": "next", "sources": [cut]}
         plan = asyncio.run(freeze_continuation_art(AsyncSessionAdapter(db), "manga", {
             "continuation": {
-                "base_episode_id": "official-1", "base_page_number": 1,
+                "base_episode_id": "official-1", "base_page_number": 2,
                 "branch_id": "ai-edition", "series_id": "overlord",
             },
             "assets": [entry], "episodes": [spec], "visual_profile": {},
         }))
+        pages = plan["continuation"]["page_references"]
+        assert [r["id"] for r in pages] == ["style-page"]
+        # A saved plan may still include the original handoff page. Keep it available for manual selection.
+        pages.append({**pages[0], "id": "last-page", "image_path": "ending.png", "ending": True})
         paragraphs = asyncio.run(episode_paragraphs(AsyncSessionAdapter(db), spec, series_id="overlord"))
         assert [paragraph.text for paragraph in paragraphs] == ["Opens the door."]
         db.add(NovelAdaptation(id="adapt", project_id="manga", payload=plan))
@@ -100,13 +105,22 @@ def test_continuation_preview_uses_frozen_cut_and_approved_manga_portrait(novel_
     preview = response.json()
     refs = preview["pages"][0]["references"]
     assert refs[0]["image_id"] == "official-current"
-    assert refs[1]["style_reference_id"] == "official:last-page"
+    assert [r["style_reference_id"] for r in refs[1:]] == ["official:style-page"]
     assert "official manga body page" in preview["pages"][0]["prompt"]
     assert "Read each row left to right" in preview["pages"][0]["prompt"]
     assert "whole-book secret" not in preview["pages"][0]["prompt"]
     assert [image["image_id"] for image in preview["asset_options"][0]["images"]] == [
         "official-current", "book-current",
     ]
+    custom = {**board, "novel_visual_profile": {"follow_manga_style": False}}
+    custom_preview = client.post(url, json={"storyboard": custom}).json()
+    assert [ref["image_id"] for ref in custom_preview["pages"][0]["references"]] == ["official-current"]
+    assert "official manga body page" not in custom_preview["pages"][0]["prompt"]
+
+    panel["novel_style_reference_ids"] = ["official:last-page"]
+    selected = client.post(url, json={"storyboard": board}).json()["pages"][0]["references"]
+    assert selected[-1]["style_reference_id"] == "official:last-page"
+    del panel["novel_style_reference_ids"]
     panel["novel_reference_assets"] = [{"asset_id": "novel-lead", "image_id": "book-current"}]
     override = client.post(url, json={"storyboard": board})
     assert override.json()["pages"][0]["references"][0]["image_id"] == "book-current"
@@ -117,7 +131,7 @@ def test_continuation_preview_uses_frozen_cut_and_approved_manga_portrait(novel_
     assert client.post(url, json={"storyboard": board}).status_code == 422
 
     panel["source_refs"] = [cut]
-    attachments = {"ending.png": png("white"), "lead.png": png("black"), "book.png": png("blue")}
+    attachments = {"interior.png": png("white"), "lead.png": png("black"), "book.png": png("blue")}
     requests = []
 
     async def generate(**kwargs):
@@ -141,7 +155,7 @@ def test_continuation_preview_uses_frozen_cut_and_approved_manga_portrait(novel_
         asyncio.run(render.run(board))
         assert requests[0]["prompt"] == preview["pages"][0]["prompt"]
         assert [data for data, _ in requests[0]["reference_images"]][:2] == [
-            attachments["lead.png"], attachments["ending.png"],
+            attachments["lead.png"], attachments["interior.png"],
         ]
         assert len(requests[0]["reference_images"]) == 3
         asyncio.run(render.run(board))
@@ -164,7 +178,7 @@ def test_continuation_preview_uses_frozen_cut_and_approved_manga_portrait(novel_
         asyncio.run(repair("novel-lead"))
         assert requests[1]["prompt"] == preview["panels"][0]["prompt"]
         assert [data for data, _ in requests[1]["reference_images"]] == [
-            attachments["lead.png"], attachments["ending.png"],
+            attachments["lead.png"], attachments["interior.png"],
         ]
         with pytest.raises(ValueError, match="不属于此续画方案"):
             asyncio.run(repair("manga-lead"))
