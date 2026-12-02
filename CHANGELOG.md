@@ -5,8 +5,15 @@ This file records user-facing changes to MangaForge. New entries go under
 
 ## [Unreleased]
 
-- Manga continuations stage the next novel passage with cast portraits and earlier manga style samples. The illustrated guide shows the source selection, storyboard inputs and a side-by-side comparison with an official panel.
+## [0.3.0] - 2026-12-02
+
+### Added
+
 - The workbench interface switches between Simplified Chinese and English from the header, remembers the choice, and opens in the browser language when it is one of the two. Built-in widget text follows the same language.
+
+### Changed
+
+- Manga continuations stage the next novel passage with cast portraits and earlier manga style samples. The illustrated guide shows the source selection, storyboard inputs and a side-by-side comparison with an official panel.
 
 ## [0.2.0] - 2026-12-01
 
@@ -43,6 +50,7 @@ First stable release of the self-hosted MangaForge workbench.
 
 - Keep the Google Flow browser connector paused. Google reported unusual activity during testing. See the [Flow note](README.md#google-flow).
 
-[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.2.0...main
+[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.3.0...main
+[0.3.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.1.0
