@@ -24,6 +24,16 @@ def _coords(box, size):
             max(top + 1, round((box["y_pct"] + box["h_pct"]) * h)))
 
 
+def _frame_location(box, boxes):
+    y = box["y_pct"]
+    row = 1 + len({frame["y_pct"] for frame in boxes if frame["y_pct"] < y})
+    columns = sorted(frame["x_pct"] for frame in boxes if frame["y_pct"] == y)
+    slots = {1: ("full width",), 2: ("left", "right"), 3: ("left", "center", "right")}
+    index = columns.index(box["x_pct"])
+    position = slots[len(columns)][index] if len(columns) in slots else f"column {index + 1} from the left"
+    return f"row {row}, {position}"
+
+
 class PageArt:
     """The page preview and both render workflows share the exact same geometry and prompt."""
 
@@ -60,7 +70,8 @@ class PageArt:
             numbers.append(self._ref_numbers[key])
 
         x, y, right, bottom = _coords(box, (1000, 1000))
-        brief = (f"Panel {len(self._briefs) + 1} · bounds ({x},{y}) to ({right},{bottom}). "
+        brief = (f"Panel {len(self._briefs) + 1} · {_frame_location(box, self.boxes)} · "
+                 f"bounds ({x},{y}) to ({right},{bottom}). "
                  + label_reference_numbers(prompt, numbers))
         if numbers:
             brief += "\nVisual references for this panel: " + ", ".join(f"R{n}" for n in numbers) + "."
@@ -76,7 +87,11 @@ class PageArt:
             f"Layout: {self.layout}. Read each row {direction}, then move down. Coordinates use a "
             "1000 by 1000 normalized grid with the origin at the top left. Match the specified frame edges, "
             "white gutters and outer margins. Each shot description applies inside its own frame. "
-            "Stage the same characters, clothing and props consistently across the page. "
+            "Draw each scripted beat at one readable instant: make the gaze, gesture or contact with a prop "
+            "legible at the specified shot scale. In a continuous scene, carry the hand holding a prop, the "
+            "eyeline and the positions of people and objects through the cut unless the script changes them. "
+            "As a recurring face turns or reacts, preserve its jaw shape, eye spacing and hairline; express the "
+            "change through brows, eyelids, mouth and posture. Let the pictured action carry the dialogue. "
             "Leave the artwork unlettered; balloons, dialogue and folio will be typeset separately."
         )
         if self.reference_images:
@@ -87,7 +102,12 @@ class PageArt:
                 "The last attachment is the blank layout guide; use its rectangles for panel placement. "
                 "Keep reference sheets, guide markings and numbers out of the finished art."
             )
-        return "\n\n".join([opening, *self._briefs])
+        lettering = (
+            "Deliver the artist's layer to the letterer. Fill every frame with the scene drawing through to its edges, "
+            "including the space around speaking faces. All words in the brief are directions for the artist. "
+            "The letterer will add every word, balloon outline, sound effect and page number on another layer."
+        )
+        return "\n\n".join([opening, *self._briefs, lettering])
 
     def attachments(self):
         if not self.reference_images:

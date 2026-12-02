@@ -33,6 +33,28 @@ def test_many_references_fit_one_page_request_and_keep_panel_order():
     assert Image.open(io.BytesIO(sheets[-1][0])).size == art.size
 
 
+@pytest.mark.parametrize(("direction", "first", "last"), [("rtl", "right", "left"), ("ltr", "left", "right")])
+def test_prompt_names_the_physical_frame_for_each_shot(direction, first, last):
+    panels = [{"panel_id": str(i)} for i in range(1, 8)]
+    art = PageArt({"page_number": 1, "layout": "7_panels", "panels": panels}, direction, (768, 1024))
+    for panel in panels:
+        art.add_panel(panel, f"Shot {panel['panel_id']}", "", [])
+    expected = [(1, first), (1, last), (2, first), (2, last), (3, first), (3, "center"), (3, last)]
+    for index, (row, slot) in enumerate(expected, 1):
+        brief = next(part for part in art.prompt.split("\n\n") if part.startswith(f"Panel {index} ·"))
+        assert f"row {row}, {slot} · bounds" in brief and brief.endswith(f"Shot {index}")
+
+
+def test_full_width_shots_precede_the_lettering_handoff():
+    panels = [{"panel_id": "a"}, {"panel_id": "b"}]
+    art = PageArt({"page_number": 1, "layout": "2_vertical", "panels": panels}, "rtl", (768, 1024))
+    for panel in panels:
+        art.add_panel(panel, "The caller listens.", "", [])
+    _, first, second, handoff = art.prompt.split("\n\n")
+    assert "row 1, full width" in first and "row 2, full width" in second
+    assert "letterer" in handoff and "balloon outline" in handoff
+
+
 def test_lettering_uses_the_intact_page_and_honors_replacement_panels(monkeypatch):
     panels = [{"panel_id": "one"}, {"panel_id": "two"}]
     page = {"page_number": 1, "layout": "2_vertical", "panels": panels}
