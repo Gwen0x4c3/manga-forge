@@ -79,7 +79,7 @@ async def _lock_novel_episode_identity(db: AsyncSession, episode_id: str) -> str
 
 
 def _serialize_run(r: GenerationRun, include_context: bool = False) -> GenerationRunResponse:
-    hidden = {"storyboard_snapshot", "script_requests", "script_system", "sample_panel_images"}
+    hidden = {"storyboard_snapshot", "script_requests", "script_system", "script_systems", "sample_panel_images"}
     return GenerationRunResponse(
         id=r.id,
         episode_id=r.episode_id,
@@ -526,6 +526,13 @@ async def get_storyboard_request(run_id: str, page_number: int, db: AsyncSession
     messages = params.get("script_requests", {}).get(str(page_number))
     if not messages:
         raise HTTPException(404, "本页没有已记录的分镜请求")
+    if isinstance(messages, dict):
+        transcript = []
+        for stage in ("script", "drawing"):
+            if request := messages.get(stage):
+                transcript.append({"role": "system", "content": params["script_systems"][request["system_key"]]})
+                transcript.extend(request["messages"])
+        return {"messages": transcript}
     return {"messages": [{"role": "system", "content": params["script_system"]}, *messages]}
 
 

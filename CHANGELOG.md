@@ -5,6 +5,13 @@ This file records user-facing changes to MangaForge. New entries go under
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-02
+
+### Changed
+
+- Novel adaptations and source-guided continuations use gestures, expressions and silent panels for beats readers can see. The script keeps spoken requests, refusals and promises when another character needs to hear them, along with dialogue that reveals a mistaken identity or hidden motive.
+- Each new page uses the previous page's lettering for continuity. The storyboard request viewer shows both the writing and drawing instructions. Page planning uses two text stages and may request a dialogue edit before illustration.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
@@ -50,7 +57,8 @@ First stable release of the self-hosted MangaForge workbench.
 
 - Keep the Google Flow browser connector paused. Google reported unusual activity during testing. See the [Flow note](README.md#google-flow).
 
-[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.3.0...main
+[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.3.1...main
+[0.3.1]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.1.0

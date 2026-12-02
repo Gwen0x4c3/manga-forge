@@ -11,9 +11,63 @@ from PIL import Image
 from app.core.layout_engine import LayoutEngine, PanelImage
 from app.routers import generation
 from app.schemas.generation import StoryboardUpdateRequest
-from app.schemas.novel_adaptation import AdaptedPage
+from app.schemas.novel_adaptation import AdaptedPage, NovelPageScript
 from app.services import novel_storyboard
 from app.services.novel_storyboard import page_sources
+
+
+def thumbnail(panels, kind="action"):
+    return json.dumps({
+        "page_kind": kind, "change": "有人来到门口", "leave_off_page": "路途",
+        "panels": [{"shot": "手停在门上", "lines": lines} for lines in panels],
+    })
+
+
+def test_a_mistaken_identity_must_be_legible_to_the_reader():
+    raw = json.loads(thumbnail([[{"type": "thought", "text": "咦？"}]], "reveal"))
+    raw["recognition_name"] = "晴香"
+    with pytest.raises(ValueError, match="recognition_name"):
+        NovelPageScript.model_validate(raw)
+    raw["panels"][0]["lines"][0]["text"] = "晴……晴香？"
+    assert NovelPageScript.model_validate(raw).panels[0].lines[0].text == "晴……晴香？"
+
+
+def test_private_motive_must_reach_the_reader_even_on_an_action_page():
+    raw = json.loads(thumbnail([[]], "action"))
+    raw["private_motive"] = "他仍然盼望父亲幸福"
+    assert raw["private_motive"] in novel_storyboard.script_edit_note(NovelPageScript.model_validate(raw))
+    raw["panels"][0]["lines"] = [{"type": "thought", "text": "可我是希望他幸福的。", "carries_motive": True}]
+    assert novel_storyboard.script_edit_note(NovelPageScript.model_validate(raw)) is None
+
+
+@pytest.mark.asyncio
+async def test_failed_optional_edit_keeps_the_valid_script(monkeypatch):
+    original = thumbnail([[]] * 4, "reveal")
+    complete = AsyncMock(side_effect=[original, "invalid json"])
+    monkeypatch.setattr(novel_storyboard, "_create_completion_text", complete)
+    script = await novel_storyboard.request_script_stage(
+        object(), SimpleNamespace(model="test", max_tokens=8192, provider_key="test"),
+        "writer", {}, NovelPageScript.model_validate, stage="script", db=None, run=None, page_idx=1, page_count=1,
+        review=novel_storyboard.script_edit_note,
+    )
+    assert script == NovelPageScript.model_validate_json(original)
+    assert complete.await_count == 2
+
+
+@pytest.mark.parametrize("revised_type", ["whisper", "thought"])
+@pytest.mark.asyncio
+async def test_trimming_keeps_a_request_audible_to_its_recipient(monkeypatch, revised_type):
+    request = {"speaker": "林", "type": "speech", "speech_act": "request", "text": "能不能先把钥匙留给我？"}
+    original = thumbnail([[request]] + [[]] * 3, "reveal")
+    revision = thumbnail([[{**request, "type": revised_type, "text": "留下钥匙。"}], []], "reveal")
+    monkeypatch.setattr(novel_storyboard, "_create_completion_text", AsyncMock(side_effect=[original, revision]))
+    result = await novel_storyboard.request_script_stage(
+        object(), SimpleNamespace(model="test", max_tokens=8192, provider_key="test"),
+        "writer", {}, NovelPageScript.model_validate, stage="script", db=None, run=None, page_idx=1, page_count=1,
+        review=novel_storyboard.script_edit_note,
+    )
+    expected = revision if revised_type == "whisper" else original
+    assert result == NovelPageScript.model_validate_json(expected)
 
 
 def test_short_passage_is_not_repeated_to_fill_the_page_budget():
@@ -56,9 +110,9 @@ async def test_storyboard_repairs_invalid_json_and_exposes_the_actual_page_reque
         yield object()
 
     malformed = '{"layout":"splash" "panels":[]}'
-    valid = {"layout": "splash", "panels": [{"panel_id": "p", "scene": "门开了", "prompt": "Opened door",
+    valid = {"layout": "splash", "panels": [{"panel_id": "6-1", "scene": "门开了", "prompt": "Opened door",
                                              "source_numbers": [1], "visible_asset_numbers": []}]}
-    complete = AsyncMock(side_effect=[malformed, json.dumps(valid)])
+    complete = AsyncMock(side_effect=[thumbnail([[]]), malformed, json.dumps(valid)])
     monkeypatch.setattr(novel_storyboard, "get_raw_openai_client", client)
     monkeypatch.setattr(novel_storyboard, "get_active_llm_config", lambda _: SimpleNamespace(
         model="test", max_tokens=8192, provider_key="glm_coding",
@@ -75,14 +129,19 @@ async def test_storyboard_repairs_invalid_json_and_exposes_the_actual_page_reque
     call = complete.await_args.kwargs
     assert call["response_format"] == {"type": "json_object"}
     messages = (await generation.get_storyboard_request("run", 6, db))["messages"]
-    assert messages == call["messages"]
+    assert messages[:2] == complete.await_args_list[0].kwargs["messages"]
+    assert messages[2:] == call["messages"]
     assert messages[-2]["content"] == malformed and "JSON 语法错误" in messages[-1]["content"]
     with pytest.raises(HTTPException, match="没有已记录"):
         await generation.get_storyboard_request("run", 5, db)
+    run.params = {"script_system": "legacy system", "script_requests": {"6": messages[1:2]}}
+    assert (await generation.get_storyboard_request("run", 6, db))["messages"] == [
+        {"role": "system", "content": "legacy system"}, messages[1],
+    ]
 
 
 @pytest.mark.asyncio
-async def test_editorial_pass_keeps_visual_beats_and_cuts_redundant_captions(monkeypatch):
+async def test_editorial_pass_locks_recognition_line_silence_and_evidence(monkeypatch):
     @asynccontextmanager
     async def client():
         yield object()
@@ -90,9 +149,11 @@ async def test_editorial_pass_keeps_visual_beats_and_cuts_redundant_captions(mon
     panel = dict(panel_id="1-1", scene="手停在门口", prompt="Hand pauses at the door",
                  source_numbers=[1], visible_asset_numbers=[])
     verbose = {**panel, "dialogue": [{"type": "narration", "text": "他的手停了下来。"}]}
-    initial = {"layout": "2x2", "panels": [verbose] * 4}
-    edited = {"layout": "3_reaction_strip", "panels": [panel] * 3}
-    complete = AsyncMock(side_effect=[json.dumps(initial), json.dumps(edited)])
+    initial = thumbnail([verbose["dialogue"]] * 4, "reveal")
+    edited = thumbnail([[], [{"text": "「晴……晴香？」", "speaker": "博道", "type": "thought"}], []], "reveal")
+    wrong_layout = {"layout": "2x2", "panels": [panel] * 4}
+    drawing = {"layout": "3_panels", "panels": [{**verbose, "panel_id": f"1-{i}"} for i in range(1, 4)]}
+    complete = AsyncMock(side_effect=[initial, edited, json.dumps(wrong_layout), json.dumps(drawing)])
     monkeypatch.setattr(novel_storyboard, "get_raw_openai_client", client)
     monkeypatch.setattr(novel_storyboard, "get_active_llm_config", lambda _: SimpleNamespace(
         model="test", max_tokens=8192, provider_key="test",
@@ -103,9 +164,11 @@ async def test_editorial_pass_keeps_visual_beats_and_cuts_redundant_captions(mon
         {"assets": [], "visual_profile": {}, "pages_per_episode": 1},
         [(SimpleNamespace(chapter_id="c", number=2), "他的手停在了门口。")], 1, {}, "zh-CN",
     )
-    assert complete.await_count == 2
-    assert page["layout"] == "3_reaction_strip"
-    assert all(not p["dialogue"] and p["source_refs"][0]["start"] == 2 for p in page["panels"])
+    assert complete.await_count == 4
+    assert "visual reveal" in complete.await_args_list[1].kwargs["messages"][-1]["content"]
+    assert "exactly 3" in complete.await_args_list[3].kwargs["messages"][-1]["content"]
+    assert [[line["text"] for line in p["dialogue"]] for p in page["panels"]] == [[], ["晴……晴香？"], []]
+    assert all(p["source_refs"][0]["start"] == 2 for p in page["panels"])
 
 
 @pytest.mark.parametrize(("layout", "count"), [("3_reaction_strip", 3), ("6_panels", 6), ("7_panels", 7)])
@@ -155,15 +218,22 @@ async def test_next_page_resolves_shortened_name_before_attaching_character_refs
         SimpleNamespace(chapter_id="c", number=30, text="博道睁大了眼睛，门外有人唤时雨。"),
     ]
     requested = []
+    writer_requests = []
 
     async def complete(_client, *, messages, **_):
         prompt = json.loads(messages[1]["content"])
-        requested.append(prompt)
         closeup = prompt["page"] == 2
+        if "passage" in prompt:
+            writer_requests.append(prompt)
+            return thumbnail([[
+                {"speaker": "时雨", "type": "speech", "text": "等一下。"},
+                {"speaker": "博道", "type": "speech", "text": "嗯？"},
+            ] if closeup else [{"speaker": "博道", "type": "thought", "text": "是她吗？"}]])
+        requested.append(prompt)
         return json.dumps({
             "layout": "splash",
             "panels": [{
-                "panel_id": "model-id", "scene": "睁大眼睛" if closeup else "走到门前", "prompt": "The boy pauses",
+                "panel_id": f"{prompt['page']}-1", "scene": "睁大眼睛" if closeup else "走到门前", "prompt": "The boy pauses",
                 "characters": [{"name": "博道" if closeup else "佐藤博道"}], "source_numbers": [1],
                 "dialogue": [
                     {"speaker": "时雨", "type": "speech", "text": "等一下。"},
@@ -193,6 +263,9 @@ async def test_next_page_resolves_shortened_name_before_attaching_character_refs
     assert [item["name"] for item in requested[0]["visible_asset_candidates"]] == ["佐藤博道"]
     assert [item["name"] for item in requested[1]["visible_asset_candidates"]] == ["时雨", "佐藤博道", "铃木"]
     assert requested[1]["previous_page"]["visible_characters"] == ["佐藤博道"]
+    assert writer_requests[1]["previous_page"] == [{
+        "image": "走到门前", "lettering": [{"speaker": "博道", "text": "是她吗？", "type": "thought"}],
+    }]
     assert [page["panels"][0]["novel_asset_ids"] for page in board["pages"]] == [["lead"], ["lead"]]
     assert [line["type"] for line in board["pages"][1]["panels"][0]["dialogue"]] == ["offscreen", "speech"]
 

@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.schemas.storyboard import Panel
+from app.schemas.storyboard import Dialogue, Panel
 
 # Accept common BCP 47 language tags including script and regional variants.
 OutputLanguage = Annotated[str, Field(min_length=2, max_length=35, pattern=r"^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$")]
@@ -98,6 +98,51 @@ class AssetChoice(BaseModel):
 class PlanEdit(BaseModel):
     episodes: list[EpisodeOutline] = Field(min_length=1, max_length=100)
     assets: list[AssetChoice]
+
+
+class ScriptLine(Dialogue):
+    type: Literal["speech", "offscreen", "thought", "shout", "whisper", "narration", "sfx"] = "speech"
+    text: str = Field(min_length=1)
+    carries_motive: bool = False
+    speech_act: Literal["request", "refusal", "commitment", "admission", "question"] | None = None
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def unwrap_prose_speech(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            if (value[:1], value[-1:]) in (("「", "」"), ("『", "』")):
+                value = value[1:-1].strip()
+        return value
+
+
+class ThumbnailPanel(BaseModel):
+    shot: str = Field(min_length=1, description="One visible instant. State what the reader can see.")
+    lines: list[ScriptLine] = Field(description="Final print lettering in reading order; [] for silence")
+
+
+class NovelPageScript(BaseModel):
+    page_kind: Literal["reveal", "exchange", "interior", "action", "transition"]
+    recognition_name: str = Field(default="", description="Name the viewer thinks they recognize, in print language")
+    private_motive: str = Field(default="", description="Essential feeling or motive the image alone cannot express")
+    change: str = Field(min_length=1, description="What the reader learns, feels or mistakenly believes")
+    leave_off_page: str = Field(description="Source details to omit or entrust entirely to the art")
+    panels: list[ThumbnailPanel] = Field(min_length=1, max_length=7)
+
+    def spoken_turns(self):
+        return {
+            (line.speaker.strip().casefold(), line.speech_act)
+            for panel in self.panels for line in panel.lines
+            if line.speech_act and line.type in {"speech", "offscreen", "shout", "whisper"}
+        }
+
+    @model_validator(mode="after")
+    def keep_subjective_recognition(self):
+        name = self.recognition_name.strip().casefold()
+        lettering = [line.text for panel in self.panels for line in panel.lines if line.type != "sfx"]
+        if name and not any(name in text.casefold() for text in lettering):
+            raise ValueError("Put the viewpoint character's recognition_name in their short reaction line.")
+        return self
 
 
 class AdaptedPanel(Panel):

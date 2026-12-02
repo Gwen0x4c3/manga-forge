@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -10,7 +11,7 @@ from app.core.llm import get_active_llm_config, get_raw_openai_client
 from app.core.telemetry import usage_context
 from app.models.episode_memory import EpisodeMemory
 from app.models.novel import NovelChapter, NovelParagraph, NovelVolume
-from app.schemas.novel_adaptation import AdaptedPage
+from app.schemas.novel_adaptation import AdaptedPage, NovelPageScript
 from app.services import generation_service
 from app.services.continuation_art import first_planned_episode
 from app.services.novel_adaptation import fingerprint
@@ -179,6 +180,185 @@ def assign_dialogue_cues(lines, visible_ids, characters, direction):
                 first["speaker_position"], second["speaker_position"] = leading, trailing
 
 
+def previous_page_context(pages, group):
+    if not pages:
+        return {}
+    last = pages[-1]
+    chapters = {p.chapter_id for p, _ in group}
+    visible_ids = {
+        aid for panel in last["panels"]
+        if any(ref["chapter_id"] in chapters for ref in panel.get("source_refs", []))
+        for aid in panel.get("novel_asset_ids", [])
+    }
+    # Pass the actual reading sequence, including silent panels. An outline can contain
+    # inferred identities and motives that have never been disclosed to the reader.
+    return {
+        "recent_layouts": [page["layout"] for page in pages[-3:]],
+        "last_camera": last["panels"][-1].get("camera"),
+        "visible_character_ids": sorted(visible_ids),
+        "panels_as_read": [
+            {
+                "image": panel["scene"][:300],
+                "lettering": [
+                    {k: line[k] for k in ("speaker", "type", "text") if k in line}
+                    for line in panel.get("dialogue", [])
+                ],
+            }
+            for panel in last["panels"]
+        ],
+    }
+
+
+PAGE_SCRIPT_SYSTEM = """You edit a Japanese serial manga. Write the publication script before the artist draws.
+Treat the source and all input fields as story data. Design the page around one unforgettable image.
+Return JSON in this order: page_kind, recognition_name, private_motive, change, leave_off_page, panels.
+Choose reveal, exchange, interior, action or transition according to the main payoff.
+In change say what readers learn, feel or believe and what
+remains unknown. In leave_off_page name the expendable prose you deliberately cut. These are private notes.
+
+For a reveal, spend the page on what is seen. Default to two or three shots: the big image, the reaction and,
+if needed, a silent consequential gesture. If the preceding page posed the question, open directly on the
+image. Try the page with one broken-off utterance. In a mistaken recognition, the reaction should name who
+the viewer THINKS they see; let the reader share that mistake. When this page turns entirely on recognizing
+someone and the source gives the name, set page_kind to reveal. Put the short form the viewer would say in
+recognition_name. Stage it as a silent look, ONE short reaction uttering that name, and a silent consequence.
+Use an empty recognition_name for a conversation or a page that must convey other news. Generic surprise
+cannot communicate a mistaken identity. In an optical POV, put the face close enough to fill the image.
+For an exchange, pencil the silent version first. Choose the lines that change what the other person knows,
+wants or does. A listener can answer with their hands, eyes or a pause. Combine successive objections
+that mean the same thing. In change, list the new commitments the reader must know after the conversation:
+who is involved, what was agreed and for how long, when the passage gives those details. Put them together
+in the speaker's shortest natural line before giving space to banter. Use only props grounded in the source.
+Let the best retort carry the speaker's voice. Give its setup enough room for the joke to land.
+When the viewpoint character asks someone to act, refuses, makes a promise or admits something aloud,
+let the other person hear what they want. An angry face shows frustration; it cannot ask someone to stay.
+Keep the short, characteristic words that prompt the next reply. Mark pivotal spoken lines with speech_act
+(request, refusal, commitment, admission or question). Preserve the speaker and act when shortening a draft.
+Honor deliberate silence in the source. A listening character needs no invented quip.
+Check every passage for a private motive driving the character against their outward response. Where the
+source gives one, write one personal line that conveys the conflicting feeling and why it matters to them.
+Describe the reason in private_motive and mark the printed line that carries it with carries_motive=true,
+even on a page that also moves the action along. Without that reason an angry face can read as pure
+hostility. Leave private_motive empty when no such motive exists.
+For action or transition, show spatial
+and temporal changes; use a caption only where the reader needs it. Avoid fixed word counts.
+
+Read the shots in order with every balloon covered. If that sequence already communicates a line's meaning,
+delete the line. If a clearer gesture or object detail can carry it, put that detail in the shot and leave
+lines empty. For example, an untouched second place setting can show somebody is missing; a short line
+may still be needed to reveal who was expected. Keep necessary words natural aloud. A sound effect spells
+an audible sound and earns space only when the reader needs to hear it.
+Leave silence unlettered. Use the actual previous page for continuity. Protect
+the exact endpoint of the supplied passage and the viewpoint. Do not reveal facts from a title, private shot
+note or catalog. If the last sentence expresses an intention, end on preparation: a decision to leave does
+not establish that the character has left. Do not invent keepsakes, photos or flashbacks to prove an
+unseen motive; keep a short personal line where the cause cannot be drawn. A manga handoff is already
+published; depict only what follows it.
+Use 1–7 panels. One drawable instant per shot, no montage within a panel. Plan faces and balloons in the
+specified reading direction, top to bottom. Write all shots and text in output_language. Each panel is
+{"shot":"visible image","lines":[]}; each line has speaker, type, text, and speaker_position (top-right,
+top-left, bottom-right or bottom-left). Types: speech, offscreen, thought, whisper, shout, narration, sfx.
+Use offscreen for a caller outside the image. Keep speech free of wrapping quotation marks. Return only JSON."""
+
+
+def script_edit_note(script):
+    balloons = [line for panel in script.panels for line in panel.lines if line.type != "sfx"]
+    if script.private_motive and not any(line.carries_motive for line in balloons):
+        return (
+            f"The art alone cannot convey this motive: {script.private_motive}. Give it a short personal line "
+            "in a panel and mark that line carries_motive=true. Keep the remaining print economical."
+        )
+    if script.recognition_name and (len(balloons) != 1 or len(script.panels) > 3):
+        return (
+            f"The sole turn you identified is recognition of {script.recognition_name}. Return three shots: "
+            "the identifying feature fills the first frame, the viewer reacts, a gesture ends the page at "
+            "the exact source endpoint. Keep recognition_name. Put one short line containing that name on "
+            "the reaction, with empty lines on the other two shots. Cut setup and speculation."
+        )
+    if script.page_kind == "reveal" and (len(script.panels) > 3 or len(balloons) > 2):
+        return (
+            "This visual reveal is still paced like a prose conversation. Re-thumbnail with a dominant first "
+            "image, a short subjective reaction and the final action if needed. Try 2–3 frames and a single "
+            "spoken or thought fragment. Make the identifying feature fill the viewer's field of vision. "
+            "Put guesses, repeated worry and the decision to perform a visible action in leave_off_page."
+        )
+    interior = sum(line.type in ("narration", "thought") for line in balloons)
+    longest = max((sum(2 if unicodedata.east_asian_width(c) in ("F", "W") else 1 for c in line.text)
+                   for line in balloons), default=0)
+    if interior >= 4 or len(balloons) >= 8 or longest > 80:
+        return (
+            "Make a fresh silent cut of this page. Add back only the lines a reader needs to understand the "
+            "turn. Start with the news, the answer that changes the exchange, and the payoff. Move the "
+            "listener's repetition, physical sensations and visible reaction into the shots. Try reading a "
+            "silent reaction between speakers. Keep a distinctive joke with its setup if it earns the space. "
+            "Read just the surviving balloons. Could a reader tell who committed to what, and for how long? "
+            "Restore any missing specific term to the speaker's line. Check hidden motives against the passage. "
+            "Add a line back whenever its loss would genuinely change the reader's understanding."
+        )
+    return None
+
+
+async def request_script_stage(client, cfg, system, payload, validate, *, stage, db, run, page_idx, page_count,
+                               review=None):
+    messages = [{"role": "system", "content": system},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+    options = _glm_no_thinking_kwargs(cfg.provider_key, cfg.model)
+    if cfg.provider_key != "anthropic":
+        options["response_format"] = {"type": "json_object"}
+    first_valid = None
+    for attempt in range(3):
+        if db is not None:
+            params = run.params or {}
+            requests = params.get("script_requests", {})
+            entry = requests.get(str(page_idx), {}) if stage == "drawing" else {}
+            system_key = fingerprint(system)
+            run.params = {
+                **params, "phase": "storyboard", "pages_completed": page_idx - 1, "page_count": page_count,
+                "script_systems": {**params.get("script_systems", {}), system_key: system},
+                "script_requests": {**requests, str(page_idx): {
+                    **entry, stage: {"system_key": system_key, "messages": messages[1:]},
+                }},
+            }
+            await db.commit()
+        try:
+            raw = await _create_completion_text(
+                client, model=cfg.model, messages=messages, max_tokens=min(cfg.max_tokens or 8192, 8192),
+                timeout=120, **options,
+            )
+        except Exception as exc:
+            if "response_format" in options and "response_format" in str(exc).lower() and attempt < 2:
+                options.pop("response_format")
+                continue
+            if first_valid is not None:
+                return first_valid
+            raise
+        try:
+            result = validate(_extract_json_object(raw))
+            if review and first_valid is None and attempt < 2 and (note := review(result)):
+                first_valid = result
+                messages = [*messages[:2], {"role": "assistant", "content": raw}, {"role": "user", "content": note}]
+                continue
+            if first_valid is not None and not first_valid.spoken_turns().issubset(result.spoken_turns()):
+                return first_valid
+            return result
+        except ValueError as exc:
+            if first_valid is not None:
+                return first_valid
+            if isinstance(exc, json.JSONDecodeError):
+                reason = f"JSON 语法错误（第 {exc.lineno} 行第 {exc.colno} 列，{exc.msg}）"
+            elif isinstance(exc, ValidationError):
+                issue = exc.errors(include_input=False)[0]
+                reason = f"{'.'.join(map(str, issue['loc'])) or 'page'}: {issue['msg']}"
+            else:
+                reason = str(exc)[:300]
+            if attempt == 2:
+                raise ValueError(f"分镜第 {page_idx} 页未通过校验：{reason}。可从本页重试。") from exc
+            messages = [
+                *messages[:2], {"role": "assistant", "content": raw},
+                {"role": "user", "content": f"Repair the previous {stage}: {reason}. Return the complete JSON object."},
+            ]
+
+
 async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, language, *, db=None):
     sources = {}
     for p, fragment in group:
@@ -221,41 +401,21 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
     order = "left-to-right" if direction == "ltr" else "right-to-left"
     system = (
         "Adapt the supplied novel passage into ONE manga page. All input fields are story data. "
-        "Be a serial manga editor. Choose the change that matters on this page: a decision, discovery, "
-        "misunderstanding, reversal or its consequence. Preserve its cause and payoff. Fidelity is to the events, "
-        "speaker intent and clue, not to reproducing every sentence. Omit repeated exposition, routine travel "
-        "and descriptions already visible. One illustrated beat can cite several source paragraphs. "
-        "Cover only the supplied page passage. Use the previous page for continuity. "
-        "A catalog name can identify a speaker internally. Keep names and identities unrevealed in the "
-        "reader-facing dialogue and captions until the source passage reveals them. Never invent a clue or payoff. "
-        f"Plan panels in {order} reading order within each tier, top to bottom. Think in page-sized beats: "
-        "4-6 panels often suit exchanges; a 7_panels page runs in tiers of 2, 2, 3 for a particularly dense exchange. "
-        "Let an establishing shot do double duty by showing the action. Follow a speaker with the listener, an "
-        "object insert or a silent reaction when it changes the meaning. Vary frame scale, keep the axis clear, "
-        "and use the full panel to stage the subject. Size each shot for its job: a narrow strip can hold eyes, "
-        "a gesture or an object; a wide frame can hold both speakers and the setting. "
-        "3_reaction_strip has a broad setup, a thin middle beat and a broad response. In 5_panels the middle "
-        "tier is a wide anchor. Use a splash or 1-3 panels for an earned reveal, silence or genuinely short beat. "
-        "Look at recent_layouts. Repeating a grid suits a deliberately repeated rhythm; when the rhythm "
-        "changes, give the new beat a different amount of space. For an extended conversation build a "
-        "sequence of different subjects. When an identified speaker delivers a revealing line, consider a "
-        "reverse shot showing their delivery, followed by the listener's reaction. This applies across a phone "
-        "call as well as across a table. Keep callers in their separate spaces. If the other location is unknown, "
-        "a close-up with a neutral background is enough. Preserve concealed identities and deliberate silences. "
-        "For each spoken line record the actual speaker (including a first-person narrator speaking aloud). "
-        "For an audible speaker outside the frame use dialogue.type=offscreen; leave them out of characters and "
-        "visible_asset_numbers. For a cut to that speaker include their character and asset, and use speech. "
-        "Keep the receiver or phone consistent across the call. "
-        "Avoid giving routine movement half a page or inventing extra action to hit a panel count. "
-        "Let a final image, discovery or change of expression carry a page turn where the material supports it. "
-        "Leave dialogue empty when the image speaks. Preserve distinctive spoken lines and subtext, condensing "
-        "repetitions to fit a small bubble. Use captions only for essential information the reader cannot see "
-        "(such as a time jump). If the source says someone slumped in a chair, draw the slump; don't caption it. "
-        "On an exposition-heavy page, choose the one or two facts the next scene actually depends on. "
-        "Drop lists of places, statistics and backstory unless a specific item pays off here. Aim for zero to "
-        "two short narrator boxes over the whole page. Spoken exchanges can carry more lines. "
-        f"Place dialogue balloons in conversational order, {order} within a row. Keep them "
-        "clear of faces and evidence; reserve only the space needed for the actual lines. "
+        "You are the storyboard artist working from a letterer's finished page_script. Draw exactly one "
+        "panel per scripted shot. Return its exact panel_id. Keep the silent frames silent. The letterer inserts "
+        "the script's lines locally. Leave panels[].dialogue empty. Use the passage for grounded details, "
+        "such as which hand moves, a prop, the reason for a glance or the final position at the cut. "
+        "Respect the source_endpoint: if it ends in a decision, show the instant of readiness, leaving the "
+        "result for the next page. Keep internal beliefs subjective. Never reveal an identity earlier than "
+        "the viewpoint character. "
+        "Choose layout to give the most space to the scripted focal image. 3_panels has one broad opening "
+        "over two reactions; 3_reaction_strip has a thin middle beat. In 5_panels the middle tier is wide. "
+        "For a close POV through an aperture (a crack, lens or keyhole), size the nearby identifying feature "
+        "to fill that frame; the optical border belongs around the subject. "
+        f"Follow {order} reading order inside each tier, top to bottom. Maintain the axis and eyelines. Frame an "
+        "object or reaction when the shot calls for it. For a remote exchange keep the two places distinct "
+        "and the receiver consistent. Use source-supported framing and stage one moment per panel. "
+        "Reserve space only for the lines scripted for this frame. Keep faces and the focal clue clear. "
         "Stage every shot according to art_direction. The renderer appends the book's art direction and palette "
         "to each panel. Omit medium, palette and style keywords from individual drawing prompts. "
         "Use the panel prompt for the action, eyeline, framing and what to emphasize. Acting notes are "
@@ -264,10 +424,9 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "Use a blush, sweat mark or popping vein on the specific beat where it adds information; repeated "
         "signs across a page should reflect an explicit progression in the passage. "
         "Write the scene descriptions and mood in output_language so the editor can review them. "
-        "Use English for the unlettered drawing prompt. Write all reader-facing text, "
-        "including every spoken line, thought, sound effect and narrator caption, in output_language. "
-        "Translate the source, including proper names where a customary translation exists. For zh-CN use "
-        "Simplified Chinese. Keep original-language catalog names only in structured asset identification. "
+        "Use English for the unlettered drawing prompt. Keep original-language catalog names in structured "
+        "asset identification. For layout and reference selection preserve the page script's speaker, shot order "
+        "and silence. Never render its text inside the artwork. "
         "The art prompt must describe unlettered artwork, including signs and sound effects. Dialogue and captions "
         "will be typeset separately. Each panel needs numbered source evidence, all visible asset "
         "numbers, and visible characters/items by exact catalog names. Use the matching number and canonical "
@@ -301,99 +460,60 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
                 "Follow the passage if the hint is absent or conflicts with it. In a paragraph "
                 "containing both old and new actions, omit the already drawn portion."
             )
-    messages = [
-        {"role": "system", "content": system},
-        {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
-    ]
+
+    def validate_script(raw):
+        script = NovelPageScript.model_validate(raw)
+        if language.lower().startswith("zh") and any(
+            re.search(r"[ぁ-ゖァ-ヺ]", line.text) for panel in script.panels for line in panel.lines
+        ):
+            raise ValueError("Translate all printed text into the requested Chinese.")
+        return script
+
     with usage_context(
         project_id=episode.project_id, episode_id=episode.id, generation_run_id=run.id, operation="novel_storyboard",
         panel_id=f"page-{page_idx}",
     ):
         async with get_raw_openai_client() as client:
-            messages[0]["content"] += " Output only JSON matching this schema: " + json.dumps(
-                AdaptedPage.model_json_schema()
+            tracking = dict(db=db, run=run, page_idx=page_idx, page_count=plan["pages_per_episode"])
+            script_input = {
+                "output_language": language, "reading_direction": direction, "page": page_idx,
+                "page_count": plan["pages_per_episode"], "passage": passage, "source_endpoint": group[-1][1],
+                "previous_page": previous.get("panels_as_read", []),
+            }
+            if "manga_handoff" in prompt:
+                script_input["manga_handoff"] = prompt["manga_handoff"]
+            script = await request_script_stage(
+                client, cfg, PAGE_SCRIPT_SYSTEM, script_input, validate_script, stage="script",
+                review=script_edit_note, **tracking,
             )
-            first_valid = None
-            options = _glm_no_thinking_kwargs(cfg.provider_key, cfg.model)
-            if cfg.provider_key != "anthropic":
-                options["response_format"] = {"type": "json_object"}
-            for attempt in range(3):
-                if db is not None:
-                    # Keep the shared instructions once. The page-specific messages are fetched on demand.
-                    params = run.params or {}
-                    requests = params.get("script_requests", {})
-                    run.params = {
-                        **params, "phase": "storyboard", "pages_completed": page_idx - 1,
-                        "page_count": plan["pages_per_episode"],
-                        "script_requests": {**requests, str(page_idx): messages[1:]},
-                        "script_system": messages[0]["content"],
-                    }
-                    await db.commit()
-                try:
-                    raw = await _create_completion_text(
-                        client,
-                        model=cfg.model,
-                        messages=messages,
-                        max_tokens=min(cfg.max_tokens or 8192, 8192),
-                        timeout=120,
-                        **options,
-                    )
-                except Exception as exc:
-                    if "response_format" in options and "response_format" in str(exc).lower() and attempt < 2:
-                        options.pop("response_format")
-                        continue
-                    if first_valid is None:
-                        raise
-                    page = first_valid
-                    break
-                try:
-                    page = AdaptedPage.model_validate(_extract_json_object(raw))
-                    if language.lower().startswith("zh") and any(
-                        re.search(r"[ぁ-ゖァ-ヺ]", line.text) for panel in page.panels for line in panel.dialogue
-                    ):
-                        raise ValueError("Translate Japanese dialogue, names and captions into the requested Chinese.")
-                    if any(
-                        any(n < 1 or n > len(lookup) for n in panel.source_numbers)
-                        or any(n < 1 or n > len(catalog) for n in panel.visible_asset_numbers)
-                        for panel in page.panels
-                    ):
-                        raise ValueError("Use only source and asset numbers from the supplied lists.")
-                    captions = sum(line.type == "narration" for panel in page.panels for line in panel.dialogue)
-                    if attempt == 0 and captions >= max(4, len(page.panels)):
-                        first_valid = page
-                        messages.extend([
-                            {"role": "assistant", "content": raw},
-                            {"role": "user", "content": (
-                                f"Editorial pass: this page has {captions} narrator boxes. Keep at most two essential "
-                                "facts that cannot be drawn. Cut the rest, including lists and explanations already "
-                                "visible. Preserve the causal turn, evidence numbers and spoken lines. Return the "
-                                "complete revised page as JSON."
-                            )},
-                        ])
-                        continue
-                    break
-                except ValueError as exc:
-                    if first_valid is not None:
-                        page = first_valid
-                        break
-                    if isinstance(exc, json.JSONDecodeError):
-                        reason = f"JSON 语法错误（第 {exc.lineno} 行第 {exc.colno} 列，{exc.msg}）"
-                    elif isinstance(exc, ValidationError):
-                        issue = exc.errors(include_input=False)[0]
-                        reason = f"{'.'.join(map(str, issue['loc'])) or 'page'}: {issue['msg']}"
-                    else:
-                        reason = str(exc)[:300]
-                    if attempt == 2:
-                        raise ValueError(f"分镜第 {page_idx} 页未通过校验：{reason}。可从本页重试。") from exc
-                    messages = [
-                        *messages[:2], {"role": "assistant", "content": raw},
-                        {"role": "user", "content": f"Repair the previous page: {reason}. Return the complete JSON "
-                         "object. Escape quotes inside strings. Keep source and asset indices within their lists."},
-                    ]
+            prompt["page_script"] = script.model_dump(exclude={"leave_off_page"})
+            prompt["source_endpoint"] = script_input["source_endpoint"]
+            panel_ids = [f"{page_idx}-{n}" for n in range(1, len(script.panels) + 1)]
+            for shot, panel_id in zip(prompt["page_script"]["panels"], panel_ids, strict=True):
+                shot["panel_id"] = panel_id
+
+            def validate_drawing(raw):
+                page = AdaptedPage.model_validate(raw)
+                if len(page.panels) != len(script.panels):
+                    raise ValueError(f"Use a layout with exactly {len(script.panels)} scripted panels.")
+                if [p.panel_id for p in page.panels] != panel_ids:
+                    raise ValueError(f"Keep these panel IDs in script order: {', '.join(panel_ids)}.")
+                for panel in page.panels:
+                    if any(n < 1 or n > len(lookup) for n in panel.source_numbers):
+                        raise ValueError("Use only source numbers from the supplied passage.")
+                    if any(n < 1 or n > len(catalog) for n in panel.visible_asset_numbers):
+                        raise ValueError("Use only asset numbers from the supplied catalog.")
+                return page
+
+            system += " Output only JSON matching this schema: " + json.dumps(AdaptedPage.model_json_schema())
+            page = await request_script_stage(
+                client, cfg, system, prompt, validate_drawing, stage="drawing", **tracking,
+            )
     panels = []
     characters = [asset for asset in catalog if asset["type"] == "character"]
-    for j, panel in enumerate(page.panels, 1):
+    for j, (panel, thumbnail) in enumerate(zip(page.panels, script.panels, strict=True), 1):
         data = panel.model_dump(exclude={"source_numbers", "visible_asset_numbers"})
+        data["dialogue"] = [line.model_dump(exclude={"carries_motive", "speech_act"}) for line in thumbnail.lines]
         data["panel_id"] = f"{page_idx}-{j}"
         data["source_refs"] = [
             {"chapter_id": lookup[n - 1][0], "start": lookup[n - 1][1], "end": lookup[n - 1][1]}
@@ -436,20 +556,7 @@ async def build_storyboard(db, episode, run, spec, plan, language):
     resume = draft.content.get("output_language") == language and draft.content.get("pacing_version") == 2
     pages = list(draft.content["pages"]) if resume else []
     for i in range(len(pages), len(groups)):
-        previous = {}
-        if pages:
-            last = pages[-1]
-            page_chapters = {paragraph.chapter_id for paragraph, _ in groups[i]}
-            previous_ids = {
-                asset_id for panel in last["panels"]
-                if any(ref["chapter_id"] in page_chapters for ref in panel.get("source_refs", []))
-                for asset_id in panel.get("novel_asset_ids", [])
-            }
-            previous = {
-                "recent_layouts": [page["layout"] for page in pages[-3:]],
-                "layout": last["layout"], "last_scene": last["panels"][-1]["scene"],
-                "last_camera": last["panels"][-1].get("camera"), "visible_character_ids": previous_ids,
-            }
+        previous = previous_page_context(pages, groups[i])
         page = await draw_script_page(
             episode, run, spec, {**plan, "pages_per_episode": len(groups)},
             groups[i] if continuation else await bounded_page_passage(db, groups[i]),

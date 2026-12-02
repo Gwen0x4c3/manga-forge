@@ -192,13 +192,21 @@ async def test_first_script_page_receives_the_handoff_and_only_page_passage(monk
     async def client():
         yield object()
 
-    complete = AsyncMock(return_value=json.dumps({
-        "layout": "splash",
-        "panels": [{
-            "panel_id": "p", "scene": "Door opens", "prompt": "Hand opens a door",
-            "source_numbers": [1], "visible_asset_numbers": [],
-        }],
-    }))
+    async def reply(_client, *, messages, **_):
+        payload = json.loads(messages[1]["content"])
+        if "passage" in payload:
+            return json.dumps({
+                "page_kind": "action", "change": "He enters.", "leave_off_page": "The earlier knock.",
+                "panels": [{"shot": "His hand opens the door.", "lines": []}],
+            })
+        return json.dumps({
+            "layout": "splash", "panels": [{
+                "panel_id": payload["page_script"]["panels"][0]["panel_id"],
+                "scene": "Door opens", "prompt": "Hand opens a door", "source_numbers": [1], "visible_asset_numbers": [],
+            }],
+        })
+
+    complete = AsyncMock(side_effect=reply)
     monkeypatch.setattr(novel_storyboard, "_create_completion_text", complete)
     monkeypatch.setattr(novel_storyboard, "get_raw_openai_client", client)
     monkeypatch.setattr(novel_storyboard, "get_active_llm_config", lambda _: SimpleNamespace(
@@ -228,6 +236,11 @@ async def test_first_script_page_receives_the_handoff_and_only_page_passage(monk
     assert "omit the already drawn portion" in messages[0]["content"]
     assert "left-to-right reading order" in messages[0]["content"]
     assert "chapter four" not in messages[1]["content"]
+    script_message = complete.await_args_list[0].kwargs["messages"][1]["content"]
+    script_input = json.loads(script_message)
+    assert script_input["manga_handoff"] == prompt["manga_handoff"]
+    assert "chapter four" not in script_message
+    assert script_input["passage"] == prompt["source_endpoint"] == "He knocked and then opened the door."
     assert prompt["source_paragraphs"] == [{"number": 1, "text": "He knocked and then opened the door."}]
     assert page["panels"][0]["source_refs"] == [{"chapter_id": "novel-chapter", "start": 17, "end": 17}]
 
@@ -236,8 +249,8 @@ async def test_first_script_page_receives_the_handoff_and_only_page_passage(monk
             SimpleNamespace(id=later_spec["episode_id"], project_id="comic"), SimpleNamespace(id="run"),
             later_spec, plan, [(paragraph, "He walked inside.")], page_number, {}, "en",
         )
-        prompt = json.loads(complete.await_args.kwargs["messages"][1]["content"])
-        assert "manga_handoff" not in prompt
+        for call in complete.await_args_list[-2:]:
+            assert "manga_handoff" not in json.loads(call.kwargs["messages"][1]["content"])
 
 
 def test_forked_history_resolves_original_plan_and_captures_published_parent(novel_app):  # noqa: F811
