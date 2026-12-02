@@ -1,0 +1,75 @@
+{
+  "title": "MangaDex 导入",
+  "description": "支持整部导入、缺失检测、单话勾选导入，以及任务暂停后继续。",
+  "backToProject": "返回项目",
+  "projectList": "项目列表",
+  "notice": {
+    "language": "语言优先级固定为中文、英文、日文优先，同章节存在多版本时会自动挑选优先语言版本。",
+    "auth": "若接口返回 401，请粘贴 MangaDex 网站任意网络请求的 curl，系统会自动提取 Authorization。恢复粒度为章节级。"
+  },
+  "form": {
+    "sourceUrlLabel": "作品首页链接",
+    "sourceUrlPlaceholder": "粘贴 MangaDex 作品首页链接",
+    "curlLabel": "请求 cURL（可选，遇到 401 时粘贴）",
+    "curlPlaceholder": "如果 MangaDex 接口 401，请在浏览器开发者工具里复制 MangaDex 任意请求的 curl，粘贴到这里。\n系统会自动解析 Authorization、Referer、User-Agent。",
+    "branchLabel": "导入分支",
+    "branchPlaceholder": "选择导入分支",
+    "languageLabel": "语言优先级",
+    "languagePlaceholder": "语言优先级",
+    "langZh": "中文",
+    "langEn": "英文",
+    "langJa": "日文",
+    "discover": "发现章节"
+  },
+  "jobs": {
+    "title": "导入任务",
+    "emptyTitle": "还没有导入任务",
+    "emptyDescription": "这里会列出本作品的 MangaDex 导入任务，先输入作品链接并发现章节。"
+  },
+  "progress": {
+    "total": "总数",
+    "selected": "待选",
+    "imported": "已导入",
+    "missing": "缺失",
+    "failed": "失败"
+  },
+  "options": {
+    "autoUnderstand": "导入后自动理解",
+    "onlyMissing": "仅导入缺失章节",
+    "dataSaver": "使用压缩图"
+  },
+  "action": {
+    "start": "开始导入",
+    "resume": "继续导入",
+    "pause": "暂停",
+    "unselect": "取消选中",
+    "select": "设为导入"
+  },
+  "chapters": {
+    "title": "章节列表",
+    "emptyTitle": "还没有章节",
+    "emptyDescription": "这里会列出发现到的章节并供勾选，先发现章节，或切换到一个已有任务。",
+    "selectAria": "选择第 {{number}} 章",
+    "groupSeparator": "，",
+    "actionView": "查看",
+    "actionSkip": "跳过",
+    "actionSelect": "选中"
+  },
+  "columns": {
+    "chapter": "章节",
+    "title": "标题",
+    "volume": "卷",
+    "language": "语言",
+    "group": "汉化组",
+    "pages": "页数",
+    "selection": "选择",
+    "status": "状态",
+    "actions": "操作"
+  },
+  "toast": {
+    "discovered": "章节发现完成",
+    "started": "导入任务已启动",
+    "resumed": "已继续导入任务",
+    "paused": "已暂停导入任务"
+  }
+}

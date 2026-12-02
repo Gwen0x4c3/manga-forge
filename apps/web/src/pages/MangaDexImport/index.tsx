@@ -11,6 +11,7 @@ import {
     Tag,
     Toast,
 } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { branchService, importService } from '@/services/project'
 import type { Branch, ImportJob, ImportJobItem } from '@/services/project'
@@ -25,6 +26,7 @@ const IMPORT_STATUS_COLOR: Record<string, 'blue' | 'green' | 'red' | 'orange' | 
 }
 
 export default function MangaDexImportPage() {
+    const { t } = useTranslation('mangadex')
     const navigate = useNavigate()
     const queryClient = useQueryClient()
     const { projectId } = useParams<{ projectId: string }>()
@@ -108,7 +110,7 @@ export default function MangaDexImportPage() {
             queryClient.invalidateQueries({ queryKey: ['import-jobs', projectId] })
             setActiveJob(result.job)
             setSelectedIds(result.items.filter((item) => item.selection_status === 'selected').map((item) => item.id))
-            Toast.success('章节发现完成')
+            Toast.success(t('toast.discovered'))
         },
     })
 
@@ -133,7 +135,7 @@ export default function MangaDexImportPage() {
         onSuccess: (result) => {
             setActiveJob(result.job)
             queryClient.invalidateQueries({ queryKey: ['import-jobs', projectId] })
-            Toast.success('导入任务已启动')
+            Toast.success(t('toast.started'))
         },
     })
 
@@ -145,7 +147,7 @@ export default function MangaDexImportPage() {
         onSuccess: (result) => {
             setActiveJob(result.job)
             queryClient.invalidateQueries({ queryKey: ['import-jobs', projectId] })
-            Toast.success('已继续导入任务')
+            Toast.success(t('toast.resumed'))
         },
     })
 
@@ -154,7 +156,7 @@ export default function MangaDexImportPage() {
         onSuccess: (job) => {
             setActiveJob(job)
             queryClient.invalidateQueries({ queryKey: ['import-jobs', projectId] })
-            Toast.success('已暂停导入任务')
+            Toast.success(t('toast.paused'))
         },
     })
 
@@ -170,51 +172,51 @@ export default function MangaDexImportPage() {
             <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div className="space-y-1">
                     <Button icon={<IconArrowLeft size={14} />} theme="borderless" onClick={() => navigate(`/projects/${projectId}`)}>
-                        返回项目
+                        {t('backToProject')}
                     </Button>
-                    <h1 className="mf-title text-[24px] m-0">MangaDex 导入</h1>
+                    <h1 className="mf-title text-[24px] m-0">{t('title')}</h1>
                     <p className="text-[14px] leading-relaxed m-0 max-w-[60ch] text-[var(--text-secondary)]">
-                        支持整部导入、缺失检测、单话勾选导入，以及任务暂停后继续。
+                        {t('description')}
                     </p>
                 </div>
                 <Button theme="light" icon={<IconLink size={14} />} onClick={() => navigate('/projects')}>
-                    项目列表
+                    {t('projectList')}
                 </Button>
             </header>
 
             <div className="space-y-2 rounded-[var(--radius-md)] bg-[var(--bg-elevated)] px-4 py-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                <div>语言优先级固定为中文、英文、日文优先，同章节存在多版本时会自动挑选优先语言版本。</div>
-                <div>若接口返回 401，请粘贴 MangaDex 网站任意网络请求的 curl，系统会自动提取 Authorization。恢复粒度为章节级。</div>
+                <div>{t('notice.language')}</div>
+                <div>{t('notice.auth')}</div>
             </div>
 
             <section className="max-w-[640px] space-y-4">
                 <div className="space-y-1.5">
-                    <label className="mf-label block" htmlFor="mdx-source-url">作品首页链接</label>
+                    <label className="mf-label block" htmlFor="mdx-source-url">{t('form.sourceUrlLabel')}</label>
                     <Input
                         id="mdx-source-url"
                         value={sourceUrl}
                         onChange={setSourceUrl}
-                        placeholder="粘贴 MangaDex 作品首页链接"
+                        placeholder={t('form.sourceUrlPlaceholder')}
                         prefix="URL"
                     />
                 </div>
                 <div className="space-y-1.5">
-                    <label className="mf-label block" htmlFor="mdx-curl">请求 cURL（可选，遇到 401 时粘贴）</label>
+                    <label className="mf-label block" htmlFor="mdx-curl">{t('form.curlLabel')}</label>
                     <TextArea
                         id="mdx-curl"
                         value={requestCurl}
                         onChange={setRequestCurl}
                         rows={6}
-                        placeholder={`如果 MangaDex 接口 401，请在浏览器开发者工具里复制 MangaDex 任意请求的 curl，粘贴到这里。\n系统会自动解析 Authorization、Referer、User-Agent。`}
+                        placeholder={t('form.curlPlaceholder')}
                     />
                 </div>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="space-y-1.5">
-                        <label className="mf-label block">导入分支</label>
+                        <label className="mf-label block">{t('form.branchLabel')}</label>
                         <Select
                             value={branchId || defaultBranch?.id}
                             onChange={(value) => setBranchId(String(value || ''))}
-                            placeholder="选择导入分支"
+                            placeholder={t('form.branchPlaceholder')}
                         >
                             {branches?.map((branch: Branch) => (
                                 <Select.Option key={branch.id} value={branch.id}>
@@ -224,16 +226,16 @@ export default function MangaDexImportPage() {
                         </Select>
                     </div>
                     <div className="space-y-1.5">
-                        <label className="mf-label block">语言优先级</label>
+                        <label className="mf-label block">{t('form.languageLabel')}</label>
                         <Select
                             multiple
                             value={languages}
                             onChange={(value) => setLanguages((value as string[]) || [])}
-                            placeholder="语言优先级"
+                            placeholder={t('form.languagePlaceholder')}
                         >
-                            <Select.Option value="zh">中文</Select.Option>
-                            <Select.Option value="en">英文</Select.Option>
-                            <Select.Option value="ja">日文</Select.Option>
+                            <Select.Option value="zh">{t('form.langZh')}</Select.Option>
+                            <Select.Option value="en">{t('form.langEn')}</Select.Option>
+                            <Select.Option value="ja">{t('form.langJa')}</Select.Option>
                         </Select>
                     </div>
                     <div className="flex items-end">
@@ -244,7 +246,7 @@ export default function MangaDexImportPage() {
                             disabled={!sourceUrl.trim() || !(branchId || defaultBranch?.id)}
                             onClick={() => discoverMutation.mutate()}
                         >
-                            发现章节
+                            {t('form.discover')}
                         </Button>
                     </div>
                 </div>
@@ -252,7 +254,7 @@ export default function MangaDexImportPage() {
 
             <section className="space-y-4">
                 <div className="flex items-center justify-between">
-                    <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">导入任务</h2>
+                    <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">{t('jobs.title')}</h2>
                     {jobsLoading && <Spin size="small" />}
                 </div>
 
@@ -266,13 +268,13 @@ export default function MangaDexImportPage() {
 
                 {!jobsLoading && (!jobsData?.items || jobsData.items.length === 0) && (
                     <div className="mf-empty">
-                        <div className="mf-empty-title">还没有导入任务</div>
-                        <div>这里会列出本作品的 MangaDex 导入任务，先输入作品链接并发现章节。</div>
+                        <div className="mf-empty-title">{t('jobs.emptyTitle')}</div>
+                        <div>{t('jobs.emptyDescription')}</div>
                     </div>
                 )}
 
                 {!jobsLoading && jobsData?.items && jobsData.items.length > 0 && (
-                    <div role="tablist" aria-label="导入任务" className="flex flex-wrap gap-1">
+                    <div role="tablist" aria-label={t('jobs.title')} className="flex flex-wrap gap-1">
                         {jobsData.items.map((job) => (
                             <button
                                 key={job.id}
@@ -308,7 +310,7 @@ export default function MangaDexImportPage() {
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
                                 <span>
-                                    已导入 <span className="mf-num">{progressDone}</span> / <span className="mf-num">{progressTotal}</span>
+                                    {t('progress.imported')} <span className="mf-num">{progressDone}</span> / <span className="mf-num">{progressTotal}</span>
                                 </span>
                                 <span className="mf-num">{progressPct}%</span>
                             </div>
@@ -318,22 +320,22 @@ export default function MangaDexImportPage() {
                         </div>
 
                         <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-[var(--text-secondary)]">
-                            <span>总数 <span className="mf-num text-[var(--text-primary)]">{Number(activeJob.progress?.total || 0)}</span></span>
-                            <span>待选 <span className="mf-num text-[var(--text-primary)]">{Number(activeJob.progress?.selected || 0)}</span></span>
-                            <span>已导入 <span className="mf-num text-[var(--text-primary)]">{Number(activeJob.progress?.imported || 0)}</span></span>
-                            <span>缺失 <span className="mf-num text-[var(--text-primary)]">{Number(activeJob.progress?.missing || 0)}</span></span>
-                            <span className="text-[var(--status-danger)]">失败 <span className="mf-num">{Number(activeJob.progress?.failed || 0)}</span></span>
+                            <span>{t('progress.total')} <span className="mf-num text-[var(--text-primary)]">{Number(activeJob.progress?.total || 0)}</span></span>
+                            <span>{t('progress.selected')} <span className="mf-num text-[var(--text-primary)]">{Number(activeJob.progress?.selected || 0)}</span></span>
+                            <span>{t('progress.imported')} <span className="mf-num text-[var(--text-primary)]">{Number(activeJob.progress?.imported || 0)}</span></span>
+                            <span>{t('progress.missing')} <span className="mf-num text-[var(--text-primary)]">{Number(activeJob.progress?.missing || 0)}</span></span>
+                            <span className="text-[var(--status-danger)]">{t('progress.failed')} <span className="mf-num">{Number(activeJob.progress?.failed || 0)}</span></span>
                         </div>
 
                         <div className="flex flex-wrap gap-4">
                             <Checkbox checked={autoUnderstand} onChange={(e) => setAutoUnderstand(Boolean(e.target.checked))}>
-                                导入后自动理解
+                                {t('options.autoUnderstand')}
                             </Checkbox>
                             <Checkbox checked={onlyMissing} onChange={(e) => setOnlyMissing(Boolean(e.target.checked))}>
-                                仅导入缺失章节
+                                {t('options.onlyMissing')}
                             </Checkbox>
                             <Checkbox checked={useDataSaver} onChange={(e) => setUseDataSaver(Boolean(e.target.checked))}>
-                                使用压缩图
+                                {t('options.dataSaver')}
                             </Checkbox>
                         </div>
 
@@ -345,7 +347,7 @@ export default function MangaDexImportPage() {
                                 disabled={!activeJob.id || activeJob.status === 'running'}
                                 onClick={() => startMutation.mutate()}
                             >
-                                开始导入
+                                {t('action.start')}
                             </Button>
                             <Button
                                 theme="light"
@@ -353,7 +355,7 @@ export default function MangaDexImportPage() {
                                 disabled={!['paused', 'failed', 'partial_succeeded'].includes(activeJob.status)}
                                 onClick={() => resumeMutation.mutate()}
                             >
-                                继续导入
+                                {t('action.resume')}
                             </Button>
                             <Button
                                 theme="light"
@@ -361,21 +363,21 @@ export default function MangaDexImportPage() {
                                 loading={pauseMutation.isPending}
                                 onClick={() => pauseMutation.mutate()}
                             >
-                                暂停
+                                {t('action.pause')}
                             </Button>
                             <Button
                                 theme="light"
                                 disabled={selectedIds.length === 0 || updateSelectionMutation.isPending}
                                 onClick={() => updateSelectionMutation.mutate({ item_ids: selectedIds, action: 'unselect' })}
                             >
-                                取消选中
+                                {t('action.unselect')}
                             </Button>
                             <Button
                                 theme="light"
                                 disabled={selectedIds.length === 0 || updateSelectionMutation.isPending}
                                 onClick={() => updateSelectionMutation.mutate({ item_ids: selectedIds, action: 'select' })}
                             >
-                                设为导入
+                                {t('action.select')}
                             </Button>
                         </div>
                     </div>
@@ -384,7 +386,7 @@ export default function MangaDexImportPage() {
 
             <section className="space-y-4">
                 <div className="flex items-center justify-between">
-                    <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">章节列表</h2>
+                    <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">{t('chapters.title')}</h2>
                     {itemsLoading && <Spin size="small" />}
                 </div>
 
@@ -397,8 +399,8 @@ export default function MangaDexImportPage() {
 
                 {!itemsLoading && rows.length === 0 && (
                     <div className="mf-empty">
-                        <div className="mf-empty-title">还没有章节</div>
-                        <div>这里会列出发现到的章节并供勾选，先发现章节，或切换到一个已有任务。</div>
+                        <div className="mf-empty-title">{t('chapters.emptyTitle')}</div>
+                        <div>{t('chapters.emptyDescription')}</div>
                     </div>
                 )}
 
@@ -415,7 +417,7 @@ export default function MangaDexImportPage() {
                                 width: 48,
                                 render: (_: unknown, record: ImportJobItem) => (
                                     <Checkbox
-                                        aria-label={`选择第 ${record.chapter_number} 章`}
+                                        aria-label={t('chapters.selectAria', { number: record.chapter_number })}
                                         checked={selectedIds.includes(record.id)}
                                         onChange={(e) => {
                                             if (e.target.checked) {
@@ -427,40 +429,40 @@ export default function MangaDexImportPage() {
                                     />
                                 ),
                             },
-                            { title: '章节', dataIndex: 'chapter_number', key: 'chapter_number', width: 100, render: (t: string) => <span className="mf-num">{t}</span> },
-                            { title: '标题', dataIndex: 'title', key: 'title', render: (text: string) => text || '-' },
-                            { title: '卷', dataIndex: 'volume', key: 'volume', width: 80, render: (text: string) => <span className="mf-num">{text || '-'}</span> },
-                            { title: '语言', dataIndex: 'translated_language', key: 'translated_language', width: 90 },
+                            { title: t('columns.chapter'), dataIndex: 'chapter_number', key: 'chapter_number', width: 100, render: (text: string) => <span className="mf-num">{text}</span> },
+                            { title: t('columns.title'), dataIndex: 'title', key: 'title', render: (text: string) => text || '-' },
+                            { title: t('columns.volume'), dataIndex: 'volume', key: 'volume', width: 80, render: (text: string) => <span className="mf-num">{text || '-'}</span> },
+                            { title: t('columns.language'), dataIndex: 'translated_language', key: 'translated_language', width: 90 },
                             {
-                                title: '汉化组',
+                                title: t('columns.group'),
                                 dataIndex: 'group_names',
                                 key: 'group_names',
-                                render: (names: string[] | null) => names?.join('，') || '-',
+                                render: (names: string[] | null) => names?.join(t('chapters.groupSeparator')) || '-',
                             },
-                            { title: '页数', dataIndex: 'page_count', key: 'page_count', width: 80, render: (value: number | null) => <span className="mf-num">{value ?? '-'}</span> },
+                            { title: t('columns.pages'), dataIndex: 'page_count', key: 'page_count', width: 80, render: (value: number | null) => <span className="mf-num">{value ?? '-'}</span> },
                             {
-                                title: '选择',
+                                title: t('columns.selection'),
                                 dataIndex: 'selection_status',
                                 key: 'selection_status',
                                 width: 100,
                                 render: (text: string) => <Tag color={text === 'selected' ? 'blue' : 'grey'}>{text}</Tag>,
                             },
                             {
-                                title: '状态',
+                                title: t('columns.status'),
                                 dataIndex: 'import_status',
                                 key: 'import_status',
                                 width: 110,
                                 render: (text: string) => <Tag color={IMPORT_STATUS_COLOR[text] || 'grey'}>{text}</Tag>,
                             },
                             {
-                                title: '操作',
+                                title: t('columns.actions'),
                                 key: 'actions',
                                 width: 140,
                                 render: (_: unknown, record: ImportJobItem) => (
                                     <div className="flex gap-2">
                                         {record.episode_id ? (
                                             <Button size="small" theme="light" onClick={() => navigate(`/projects/${projectId}/episodes/${record.episode_id}`)}>
-                                                查看
+                                                {t('chapters.actionView')}
                                             </Button>
                                         ) : (
                                             <Button
@@ -473,7 +475,7 @@ export default function MangaDexImportPage() {
                                                     })
                                                 }
                                             >
-                                                {record.selection_status === 'selected' ? '跳过' : '选中'}
+                                                {t(record.selection_status === 'selected' ? 'chapters.actionSkip' : 'chapters.actionSelect')}
                                             </Button>
                                         )}
                                     </div>

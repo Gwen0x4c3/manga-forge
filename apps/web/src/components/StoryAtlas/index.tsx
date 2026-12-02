@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Select } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import { memoryService } from '@/services/project'
 import { novelService } from '@/services/novel'
 import { IconRefresh } from '@/components/StudioIcons'
@@ -20,12 +21,12 @@ interface Props {
     novelCharacters?: boolean
 }
 
-const MODE_TITLES: Record<AtlasMode, string> = {
-    characters: '人物关系图谱',
-    pits: '伏笔时间线',
-    qa: '剧情考据',
-    branches: '平行世界线分支树',
-}
+const MODE_TITLE_KEYS = {
+    characters: 'mode.characters',
+    pits: 'mode.pits',
+    qa: 'mode.qa',
+    branches: 'mode.branches',
+} as const
 
 function Stat({ children }: { children: ReactNode }) {
     return (
@@ -40,6 +41,7 @@ function Hairline() {
 }
 
 export default function StoryAtlas({ projectId, defaultBranchId, mode, novelCharacters = false }: Props) {
+    const { t } = useTranslation(['storyAtlas', 'common'])
     const [branchId, setBranchId] = useState<string | undefined>(defaultBranchId)
     const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null)
 
@@ -79,7 +81,7 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
         return sources
     }, [projectId, series])
 
-    const title = MODE_TITLES[mode]
+    const title = t(MODE_TITLE_KEYS[mode])
 
     if (isLoading) {
         return (
@@ -118,12 +120,12 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
                 <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6">
                     {isError && (
                         <div role="alert" className="w-full max-w-[640px] rounded-lg px-4 py-3 flex items-center justify-between gap-4 bg-[var(--status-danger-soft)]">
-                            <span className="text-[14px]" style={{ color: 'var(--status-danger)' }}>故事数据加载失败，请稍后重试</span>
+                            <span className="text-[14px]" style={{ color: 'var(--status-danger)' }}>{t('error.loadFailed')}</span>
                         </div>
                     )}
                     <div className="mf-empty">
-                        <div className="mf-empty-title text-[14px]">无法加载故事数据</div>
-                        <Button theme="light" icon={<IconRefresh size={14} />} onClick={() => void refetch()}>刷新</Button>
+                        <div className="mf-empty-title text-[14px]">{t('error.cannotLoad')}</div>
+                        <Button theme="light" icon={<IconRefresh size={14} />} onClick={() => void refetch()}>{t('common:action.refresh')}</Button>
                     </div>
                 </div>
             </div>
@@ -149,23 +151,23 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
 
                     <div className="hidden min-[1680px]:flex items-center gap-3 min-w-0">
                         <Hairline />
-                        <Stat>{data.character_graph.nodes.length} 人物</Stat>
+                        <Stat>{t('stat.characters', { count: data.character_graph.nodes.length })}</Stat>
                         {novelCharacters ? (
                             <>
                                 {series && <>
                                     <Hairline />
-                                    <Link to={`/projects/${projectId}/novel?tab=source`} className="mf-link text-[13px]">{novelChapterCount} 章原著</Link>
+                                    <Link to={`/projects/${projectId}/novel?tab=source`} className="mf-link text-[13px]">{t('stat.sourceChapters', { count: novelChapterCount })}</Link>
                                     <Hairline />
-                                    <Link to={`/projects/${projectId}?view=pits`} className="mf-link text-[13px]">{novelClueCount} 条原著伏笔</Link>
+                                    <Link to={`/projects/${projectId}?view=pits`} className="mf-link text-[13px]">{t('stat.sourceClues', { count: novelClueCount })}</Link>
                                 </>}
                             </>
                         ) : (
                             <>
-                                <Stat>{data.character_graph.edges.length} 关系</Stat>
+                                <Stat>{t('stat.relations', { count: data.character_graph.edges.length })}</Stat>
                                 <Hairline />
-                                <Stat>{data.timeline.episodes.length} 章节</Stat>
+                                <Stat>{t('stat.episodes', { count: data.timeline.episodes.length })}</Stat>
                                 <Hairline />
-                                <Stat>伏笔 {openPits} 待填，{resolvedPits} 已填</Stat>
+                                <Stat>{t('stat.pits', { open: openPits, resolved: resolvedPits })}</Stat>
                             </>
                         )}
                     </div>
@@ -181,7 +183,7 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
                             {data.branch_tree.map((b) => (
                                 <Select.Option key={b.id} value={b.id}>
                                     {b.name}
-                                    {b.is_default ? ' (main)' : ''}
+                                    {b.is_default ? t('branch.mainSuffix') : ''}
                                 </Select.Option>
                             ))}
                         </Select>
@@ -195,15 +197,15 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
                             }}
                             disabled={isFetching || (novelCharacters && source.isFetching)}
                         >
-                            {isFetching ? '刷新中' : '刷新'}
+                            {isFetching ? t('action.refreshing') : t('common:action.refresh')}
                         </Button>
                     </div>
                 </div>
 
                 {novelCharacters && source.isError && (
                     <div role="alert" className="shrink-0 px-4 py-2 flex items-center justify-between gap-4 bg-[var(--status-danger-soft)]">
-                        <span className="text-[13px]" style={{ color: 'var(--status-danger)' }}>原著证据加载失败</span>
-                        <Button size="small" theme="light" onClick={() => void source.refetch()}>重试</Button>
+                        <span className="text-[13px]" style={{ color: 'var(--status-danger)' }}>{t('alert.sourceLoadFailed')}</span>
+                        <Button size="small" theme="light" onClick={() => void source.refetch()}>{t('common:action.retry')}</Button>
                     </div>
                 )}
 

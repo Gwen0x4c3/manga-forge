@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Select, Table, Tag, Tooltip } from '@douyinfe/semi-ui'
 import { usageService } from '@/services/project'
@@ -14,30 +15,35 @@ interface Props {
     episodeId?: string
 }
 
-const OP_LABELS: Record<string, string> = {
-    understand: '多模态剧情理解',
-    understand_novel_chapter: '小说章节理解',
-    novel_storyboard: '小说改编分镜',
-    novel_design: '小说资产定稿',
-    recognize_novel_illustration: '原著插图识别',
-    analyze_novel_style: '小说画风识别',
-    novel_lettering: '漫画成稿换字',
-    script: '分镜剧本生成',
-    script_retry: '分镜审校重写',
-    consistency_check: '连续性审校',
-    story_qa: '剧情侦探 QA',
-    render_plan: 'Render Agent 调度',
-    summarize_compress: '长程摘要压缩',
-    embedding: '向量嵌入',
-    image_generate: '分格作图',
-    image_inpaint: '局部重绘',
-    llm_chat: 'LLM 对话',
-}
+const OP_LABELS = {
+    understand: 'op.understand',
+    understand_novel_chapter: 'op.understand_novel_chapter',
+    novel_storyboard: 'op.novel_storyboard',
+    novel_design: 'op.novel_design',
+    recognize_novel_illustration: 'op.recognize_novel_illustration',
+    analyze_novel_style: 'op.analyze_novel_style',
+    novel_lettering: 'op.novel_lettering',
+    script: 'op.script',
+    script_retry: 'op.script_retry',
+    consistency_check: 'op.consistency_check',
+    story_qa: 'op.story_qa',
+    render_plan: 'op.render_plan',
+    summarize_compress: 'op.summarize_compress',
+    embedding: 'op.embedding',
+    image_generate: 'op.image_generate',
+    image_inpaint: 'op.image_inpaint',
+    llm_chat: 'op.llm_chat',
+} as const
 
-const KIND_LABELS: Record<string, { label: string; color: 'blue' | 'orange' | 'grey' }> = {
-    llm: { label: 'LLM', color: 'blue' },
-    image: { label: '作图', color: 'grey' },
-    embedding: { label: 'Embedding', color: 'grey' },
+const KIND_LABELS = {
+    llm: 'kind.llm',
+    image: 'kind.image',
+    embedding: 'kind.embedding',
+} as const
+const KIND_COLORS: Record<string, 'blue' | 'orange' | 'grey'> = {
+    llm: 'blue',
+    image: 'grey',
+    embedding: 'grey',
 }
 
 export function formatTokens(n: number): string {
@@ -58,6 +64,9 @@ export function formatDuration(ms: number): string {
 }
 
 export default function UsagePanel({ projectId, episodeId }: Props) {
+    const { t, i18n } = useTranslation('usage')
+    const kindLabel = (k: string) => (k in KIND_LABELS ? t(KIND_LABELS[k as keyof typeof KIND_LABELS]) : k)
+    const opLabel = (op: string) => (op in OP_LABELS ? t(OP_LABELS[op as keyof typeof OP_LABELS]) : op)
     const navigate = useNavigate()
     const [days, setDays] = useState<number | undefined>(undefined)
     const [kindFilter, setKindFilter] = useState<string | undefined>(undefined)
@@ -105,7 +114,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
 
     const modelColumns = [
         {
-            title: '模型',
+            title: t('col.model'),
             dataIndex: 'model',
             key: 'model',
             render: (m: string, r: UsageByModelItem) => (
@@ -116,12 +125,12 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             ),
         },
         {
-            title: '类型',
+            title: t('col.kind'),
             dataIndex: 'kind',
             key: 'kind',
             width: 96,
             render: (k: string) => {
-                const meta = KIND_LABELS[k] || { label: k, color: 'grey' as const }
+                const meta = { label: kindLabel(k), color: KIND_COLORS[k] || 'grey' as const }
                 return (
                     <Tag size="small" color={meta.color}>
                         {meta.label}
@@ -130,7 +139,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             },
         },
         {
-            title: '调用数',
+            title: t('col.calls'),
             dataIndex: 'calls',
             key: 'calls',
             width: 90,
@@ -138,35 +147,35 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                 <span className="mf-num whitespace-nowrap text-[13px] text-[var(--text-primary)]">
                     {c}
                     {r.failed_calls > 0 && (
-                        <span className="text-[var(--status-danger)] ml-1">({r.failed_calls} 失败)</span>
+                        <span className="text-[var(--status-danger)] ml-1">{t('col.callsFailed', { count: r.failed_calls })}</span>
                     )}
                 </span>
             ),
         },
         {
-            title: '输入 Token',
+            title: t('col.inputTokens'),
             dataIndex: 'input_tokens',
             key: 'input_tokens',
             width: 115,
             render: (v: number) => (
-                <Tooltip content={v.toLocaleString()}>
+                <Tooltip content={v.toLocaleString(i18n.language)}>
                     <span className="mf-num text-[13px] text-[var(--text-primary)]">{formatTokens(v)}</span>
                 </Tooltip>
             ),
         },
         {
-            title: '输出 Token',
+            title: t('col.outputTokens'),
             dataIndex: 'output_tokens',
             key: 'output_tokens',
             width: 115,
             render: (v: number) => (
-                <Tooltip content={v.toLocaleString()}>
+                <Tooltip content={v.toLocaleString(i18n.language)}>
                     <span className="mf-num text-[13px] text-[var(--text-primary)]">{formatTokens(v)}</span>
                 </Tooltip>
             ),
         },
         {
-            title: '缓存读 / 写',
+            title: t('col.cacheReadWrite'),
             key: 'cache',
             width: 155,
             render: (_: unknown, r: UsageByModelItem) =>
@@ -174,7 +183,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                     <NA />
                 ) : (
                     <Tooltip
-                        content={`读: ${r.cache_read_tokens.toLocaleString()} / 写: ${r.cache_write_tokens.toLocaleString()}`}
+                        content={t('tooltip.cacheReadWrite', { read: r.cache_read_tokens.toLocaleString(i18n.language), write: r.cache_write_tokens.toLocaleString(i18n.language) })}
                     >
                         <span className="mf-num text-[13px] text-[var(--text-secondary)]">
                             {formatTokens(r.cache_read_tokens)} / {formatTokens(r.cache_write_tokens)}
@@ -183,7 +192,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                 ),
         },
         {
-            title: '缓存率',
+            title: t('col.cacheRate'),
             dataIndex: 'cache_hit_rate',
             key: 'cache_hit_rate',
             width: 92,
@@ -200,16 +209,16 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                 ),
         },
         {
-            title: '出图数',
+            title: t('col.images'),
             dataIndex: 'image_count',
             key: 'image_count',
             width: 84,
             render: (n: number) => (
-                <span className="mf-num text-[13px] text-[var(--text-primary)]">{n > 0 ? `${n} 张` : '-'}</span>
+                <span className="mf-num text-[13px] text-[var(--text-primary)]">{n > 0 ? t('imagesCount', { count: n }) : '-'}</span>
             ),
         },
         {
-            title: '平均耗时',
+            title: t('col.avgDuration'),
             dataIndex: 'avg_duration_ms',
             key: 'avg_duration_ms',
             width: 100,
@@ -221,36 +230,36 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
 
     const recordColumns = [
         {
-            title: '时间',
+            title: t('col.time'),
             dataIndex: 'created_at',
             key: 'created_at',
             width: 148,
             render: (ts: string) => (
                 <span className="mf-num text-[12px] text-[var(--text-muted)]">
-                    {new Date(ts).toLocaleString()}
+                    {new Date(ts).toLocaleString(i18n.language)}
                 </span>
             ),
         },
         {
-            title: '类型 / 阶段',
+            title: t('col.kindOp'),
             key: 'op',
             width: 170,
             render: (_: unknown, r: UsageRecordItem) => {
-                const meta = KIND_LABELS[r.kind] || { label: r.kind, color: 'grey' as const }
+                const meta = { label: kindLabel(r.kind), color: KIND_COLORS[r.kind] || 'grey' as const }
                 return (
                     <div className="flex items-center gap-1.5 flex-wrap">
                         <Tag size="small" color={meta.color}>
                             {meta.label}
                         </Tag>
                         <span className="text-xs text-[var(--text-primary)]">
-                            {OP_LABELS[r.operation] || r.operation}
+                            {opLabel(r.operation)}
                         </span>
                     </div>
                 )
             },
         },
         {
-            title: '模型',
+            title: t('col.model'),
             dataIndex: 'model',
             key: 'model',
             width: 180,
@@ -266,7 +275,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
         ...(!projectId
             ? [
                   {
-                      title: '所属作品 / 章节',
+                      title: t('col.scope'),
                       key: 'scope',
                       width: 180,
                       render: (_: unknown, r: UsageRecordItem) =>
@@ -283,7 +292,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                                   className="min-h-8 text-left cursor-pointer truncate max-w-[170px] text-[12px] text-[var(--text-secondary)] hover:text-[var(--accent)]"
                               >
                                   {r.project_title || r.project_id.slice(0, 8)}
-                                  {r.episode_label ? <span className="ml-2">第{r.episode_label}话</span> : null}
+                                  <span>{r.episode_label ? t('episodeLabel', { label: r.episode_label }) : '-'}</span>
                               </button>
                           ) : (
                               <span className="text-xs text-[var(--text-muted)]">-</span>
@@ -292,14 +301,14 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
               ]
             : [
                   {
-                      title: '章节 / 分格',
+                      title: t('col.episode'),
                       key: 'ep',
                       width: 120,
                       render: (_: unknown, r: UsageRecordItem) => {
                           const pid = r.meta?.panel_id ? String(r.meta.panel_id) : ''
                           return (
                               <span className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-                                  <span>{r.episode_label ? `第${r.episode_label}话` : '-'}</span>
+                                  <span>{r.episode_label ? t('episodeLabel', { label: r.episode_label }) : '-'}</span>
                                   {pid && <span className="mf-num">{pid}</span>}
                               </span>
                           )
@@ -307,51 +316,51 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                   },
               ]),
         {
-            title: '输入',
+            title: t('col.input'),
             key: 'input',
             width: 90,
             render: (_: unknown, r: UsageRecordItem) =>
                 r.kind === 'image' ? <NA /> : (
-                    <Tooltip content={r.input_tokens.toLocaleString()}>
+                    <Tooltip content={r.input_tokens.toLocaleString(i18n.language)}>
                         <span className="mf-num text-[13px] text-[var(--text-primary)]">{formatTokens(r.input_tokens)}</span>
                     </Tooltip>
                 ),
         },
         {
-            title: '输出',
+            title: t('col.output'),
             key: 'output',
             width: 90,
             render: (_: unknown, r: UsageRecordItem) =>
                 r.kind === 'image' ? <NA /> : (
-                    <Tooltip content={r.output_tokens.toLocaleString()}>
+                    <Tooltip content={r.output_tokens.toLocaleString(i18n.language)}>
                         <span className="mf-num text-[13px] text-[var(--text-primary)]">{formatTokens(r.output_tokens)}</span>
                     </Tooltip>
                 ),
         },
         {
-            title: '缓存读',
+            title: t('col.cacheRead'),
             key: 'cache_read',
             width: 92,
             render: (_: unknown, r: UsageRecordItem) =>
                 r.kind === 'image' ? <NA /> : (
-                    <Tooltip content={r.cache_read_tokens.toLocaleString()}>
+                    <Tooltip content={r.cache_read_tokens.toLocaleString(i18n.language)}>
                         <span className="mf-num text-[13px] text-[var(--text-secondary)]">{formatTokens(r.cache_read_tokens)}</span>
                     </Tooltip>
                 ),
         },
         {
-            title: '缓存写',
+            title: t('col.cacheWrite'),
             key: 'cache_write',
             width: 92,
             render: (_: unknown, r: UsageRecordItem) =>
                 r.kind === 'image' ? <NA /> : (
-                    <Tooltip content={r.cache_write_tokens.toLocaleString()}>
+                    <Tooltip content={r.cache_write_tokens.toLocaleString(i18n.language)}>
                         <span className="mf-num text-[13px] text-[var(--text-secondary)]">{formatTokens(r.cache_write_tokens)}</span>
                     </Tooltip>
                 ),
         },
         {
-            title: '缓存率',
+            title: t('col.cacheRate'),
             key: 'hit_rate',
             width: 84,
             render: (_: unknown, r: UsageRecordItem) => {
@@ -365,7 +374,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             },
         },
         {
-            title: '思考',
+            title: t('col.reasoning'),
             key: 'reasoning',
             width: 84,
             render: (_: unknown, r: UsageRecordItem) => {
@@ -377,7 +386,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             },
         },
         {
-            title: '作图详情',
+            title: t('col.detail'),
             key: 'detail',
             render: (_: unknown, r: UsageRecordItem) => {
                 if (r.kind !== 'image') return <NA />
@@ -386,9 +395,9 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                 return (
                     <div className="space-y-0.5 text-[12px]">
                         <div className="flex flex-wrap items-center gap-x-3 text-[var(--text-primary)]">
-                            <span className="mf-num">{r.image_count} 张</span>
+                            <span className="mf-num">{t('imagesCount', { count: r.image_count })}</span>
                             <span className="mf-num">{r.image_size || '1024x1024'}</span>
-                            {refs > 0 && <span className="mf-num">{refs} 张参考图</span>}
+                            {refs > 0 && <span className="mf-num">{t('refImages', { count: refs })}</span>}
                         </div>
                         {preview && (
                             <div className="truncate max-w-md text-[var(--text-muted)]" title={preview}>
@@ -400,7 +409,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             },
         },
         {
-            title: '耗时',
+            title: t('col.duration'),
             dataIndex: 'duration_ms',
             key: 'duration_ms',
             width: 90,
@@ -409,7 +418,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             ),
         },
         {
-            title: '状态',
+            title: t('col.status'),
             dataIndex: 'status',
             key: 'status',
             width: 82,
@@ -419,7 +428,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         OK
                     </span>
                 ) : (
-                    <Tooltip content={r.error || '调用失败'}>
+                    <Tooltip content={r.error || t('tooltip.fail')}>
                         <span className="mf-num text-[12px] text-[var(--status-danger)] cursor-help">FAIL</span>
                     </Tooltip>
                 ),
@@ -440,12 +449,12 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         }}
                         style={{ width: 120 }}
                     >
-                        <Select.Option value={0}>全部时间</Select.Option>
-                        <Select.Option value={7}>最近 7 天</Select.Option>
-                        <Select.Option value={30}>最近 30 天</Select.Option>
+                        <Select.Option value={0}>{t('range.all')}</Select.Option>
+                        <Select.Option value={7}>{t('range.last7')}</Select.Option>
+                        <Select.Option value={30}>{t('range.last30')}</Select.Option>
                     </Select>
                     <span className="text-[12px] text-[var(--text-muted)]">
-                        累计耗时 <span className="mf-num">{formatDuration(totals?.total_duration_ms || 0)}</span>
+                        {t('totalDuration')} <span className="mf-num">{formatDuration(totals?.total_duration_ms || 0)}</span>
                     </span>
                 </div>
                 <Button
@@ -457,14 +466,14 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         refetchRecords()
                     }}
                 >
-                    刷新统计
+                    {t('refresh')}
                 </Button>
             </div>
 
             {summaryError && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--status-danger-soft)] px-3 py-2 text-[13px] text-[var(--status-danger)]">
-                    <span>用量统计加载失败，请稍后重试。</span>
-                    <Button size="small" theme="light" onClick={() => refetchSummary()}>重试</Button>
+                    <span>{t('loadFailedSummary')}</span>
+                    <Button size="small" theme="light" onClick={() => refetchSummary()}>{t('retry')}</Button>
                 </div>
             )}
 
@@ -482,20 +491,20 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             ) : totals ? (
                 <div className="grid grid-cols-2 gap-y-6 xl:grid-cols-4 xl:divide-x xl:divide-[var(--border)]">
                     <div className="space-y-1 pr-6">
-                        <div className="mf-label">总 Token</div>
-                        <Tooltip content={`精确总计 ${(totals?.total_tokens || 0).toLocaleString()} tokens`}>
+                        <div className="mf-label">{t('stats.totalTokens')}</div>
+                        <Tooltip content={t('stats.exactTotal', { count: (totals?.total_tokens || 0).toLocaleString(i18n.language) })}>
                             <div className="mf-num text-[20px] font-semibold text-[var(--text-primary)]">
                                 {formatTokens(totals?.total_tokens || 0)}
                             </div>
                         </Tooltip>
                         <div className="flex flex-wrap gap-x-3 text-[12px] text-[var(--text-secondary)]">
-                            <span>输入 <span className="mf-num">{formatTokens(totals?.input_tokens || 0)}</span></span>
-                            <span>输出 <span className="mf-num">{formatTokens(totals?.output_tokens || 0)}</span></span>
+                            <span>{t('stats.input')} <span className="mf-num">{formatTokens(totals?.input_tokens || 0)}</span></span>
+                            <span>{t('stats.output')} <span className="mf-num">{formatTokens(totals?.output_tokens || 0)}</span></span>
                         </div>
                     </div>
 
                     <div className="space-y-1 xl:px-6">
-                        <div className="mf-label">缓存命中率</div>
+                        <div className="mf-label">{t('stats.cacheHitRate')}</div>
                         <div className="flex items-baseline gap-2">
                             <span
                                 className="mf-num text-[20px] font-semibold"
@@ -505,7 +514,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                             >
                                 {(totals?.cache_hit_rate || 0).toFixed(1)}%
                             </span>
-                            <span className="text-[12px] text-[var(--text-muted)]">缓存读 / 输入</span>
+                            <span className="text-[12px] text-[var(--text-muted)]">{t('stats.cacheReadOverInput')}</span>
                         </div>
                         <div className="w-full h-1 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
                             <div
@@ -517,40 +526,40 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                             />
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-[12px] text-[var(--text-secondary)]">
-                            <span>缓存读 <span className="mf-num">{formatTokens(totals?.cache_read_tokens || 0)}</span></span>
-                            <span>缓存写 <span className="mf-num">{formatTokens(totals?.cache_write_tokens || 0)}</span></span>
+                            <span>{t('stats.cacheRead')} <span className="mf-num">{formatTokens(totals?.cache_read_tokens || 0)}</span></span>
+                            <span>{t('stats.cacheWrite')} <span className="mf-num">{formatTokens(totals?.cache_write_tokens || 0)}</span></span>
                         </div>
                     </div>
 
                     <div className="space-y-1 xl:px-6">
-                        <div className="mf-label">请求次数</div>
+                        <div className="mf-label">{t('stats.requests')}</div>
                         <div className="flex items-baseline gap-1.5">
                             <span className="mf-num text-[20px] font-semibold text-[var(--text-primary)]">
                                 {totals?.llm_calls || 0}
                             </span>
-                            <span className="text-[12px] text-[var(--text-muted)]">次对话与理解</span>
+                            <span className="text-[12px] text-[var(--text-muted)]">{t('stats.callsUnit')}</span>
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-[12px] text-[var(--text-secondary)]">
-                            <span>平均耗时 <span className="mf-num">{formatDuration(totals?.avg_llm_duration_ms || 0)}</span></span>
+                            <span>{t('stats.avgDuration')} <span className="mf-num">{formatDuration(totals?.avg_llm_duration_ms || 0)}</span></span>
                             {(totals?.embedding_calls || 0) > 0 && (
-                                <span>Embed <span className="mf-num">{totals?.embedding_calls}</span> 次</span>
+                                <span>{t('stats.embedCalls', { count: totals?.embedding_calls })}</span>
                             )}
                         </div>
                     </div>
 
                     <div className="space-y-1 xl:pl-6">
-                        <div className="mf-label">作图记录</div>
+                        <div className="mf-label">{t('stats.imageRecords')}</div>
                         <div className="flex items-baseline gap-1.5">
                             <span className="mf-num text-[20px] font-semibold text-[var(--text-primary)]">
                                 {totals?.total_images || 0}
                             </span>
-                            <span className="text-[12px] text-[var(--text-muted)]">张</span>
+                            <span className="text-[12px] text-[var(--text-muted)]">{t('stats.imagesUnit')}</span>
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-[12px] text-[var(--text-secondary)]">
-                            <span>调用 <span className="mf-num">{totals?.image_calls || 0}</span> 次</span>
-                            <span>平均 <span className="mf-num">{formatDuration(totals?.avg_image_duration_ms || 0)}</span></span>
+                            <span>{t('stats.imageCalls', { count: totals?.image_calls || 0 })}</span>
+                            <span>{t('stats.avg')} <span className="mf-num">{formatDuration(totals?.avg_image_duration_ms || 0)}</span></span>
                             {(totals?.failed_calls || 0) > 0 && (
-                                <span className="text-[var(--status-danger)]">(<span className="mf-num">{totals?.failed_calls}</span> 失败)</span>
+                                <span className="text-[var(--status-danger)]">{t('stats.failedCalls', { count: totals?.failed_calls })}</span>
                             )}
                         </div>
                     </div>
@@ -561,7 +570,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             {daily.length > 0 && (
                 <section className="space-y-2">
                     <h3 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                        每日 Token 与出图趋势 <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{daily.length} 天</span>
+                        {t('trend.title')} <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{t('trend.days', { count: daily.length })}</span>
                     </h3>
                     <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-panel)] p-4">
                         <div className="flex h-24 items-end gap-2 overflow-x-auto pb-1">
@@ -572,7 +581,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                                 return (
                                     <Tooltip
                                         key={d.date}
-                                        content={`${d.date}，总 Token ${formatTokens(d.total_tokens)}（缓存读 ${formatTokens(d.cache_read_tokens)}），LLM ${d.llm_calls} 次，出图 ${d.image_count} 张`}
+                                        content={t('trend.tooltip', { date: d.date, tokens: formatTokens(d.total_tokens), cacheRead: formatTokens(d.cache_read_tokens), count: d.llm_calls, images: d.image_count })}
                                     >
                                         <div className="flex flex-col items-center gap-1 min-w-[28px] flex-1 max-w-[48px] h-full justify-end">
                                             <div
@@ -600,8 +609,8 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                             })}
                         </div>
                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--text-secondary)]">
-                            <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--accent)' }} />总 Token</span>
-                            <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--status-ok)' }} />其中缓存读</span>
+                            <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--accent)' }} />{t('trend.legendTotal')}</span>
+                            <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--status-ok)' }} />{t('trend.legendCache')}</span>
                         </div>
                     </div>
                 </section>
@@ -610,13 +619,13 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             {/* Breakdown by Model */}
             <section className="space-y-2.5">
                 <h3 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                    按模型统计 <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{byModel.length}</span>
+                    {t('byModel.title')} <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{byModel.length}</span>
                 </h3>
                 <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-panel)] overflow-hidden">
                     {byModel.length === 0 ? (
                         <div className="mf-empty">
-                            <div className="mf-empty-title">暂无模型调用记录</div>
-                            <div>执行剧情理解、剧情侦探 QA、分镜生成或渲染作图后将自动记录。</div>
+                            <div className="mf-empty-title">{t('byModel.emptyTitle')}</div>
+                            <div>{t('byModel.emptyBody')}</div>
                         </div>
                     ) : (
                         <Table
@@ -634,7 +643,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h3 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                        调用与作图明细 <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{recordsData?.total || 0}</span>
+                        {t('records.title')} <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{recordsData?.total || 0}</span>
                     </h3>
                     <div className="flex flex-wrap items-center gap-2">
                         <Select
@@ -646,10 +655,10 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                             }}
                             style={{ width: 120 }}
                         >
-                            <Select.Option value="">全部类型</Select.Option>
-                            <Select.Option value="llm">仅 LLM</Select.Option>
-                            <Select.Option value="image">仅作图记录</Select.Option>
-                            <Select.Option value="embedding">仅 Embedding</Select.Option>
+                            <Select.Option value="">{t('records.allKinds')}</Select.Option>
+                            <Select.Option value="llm">{t('records.onlyLlm')}</Select.Option>
+                            <Select.Option value="image">{t('records.onlyImage')}</Select.Option>
+                            <Select.Option value="embedding">{t('records.onlyEmbedding')}</Select.Option>
                         </Select>
                         <Select
                             size="small"
@@ -660,7 +669,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                             }}
                             style={{ width: 180 }}
                         >
-                            <Select.Option value="">全部模型</Select.Option>
+                            <Select.Option value="">{t('records.allModels')}</Select.Option>
                             {modelOptions.map((m) => (
                                 <Select.Option key={m} value={m}>
                                     {m}
@@ -672,8 +681,8 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
 
                 {recordsError && (
                     <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--status-danger-soft)] px-3 py-2 text-[13px] text-[var(--status-danger)]">
-                        <span>调用明细加载失败，请稍后重试。</span>
-                        <Button size="small" theme="light" onClick={() => refetchRecords()}>重试</Button>
+                        <span>{t('records.loadFailed')}</span>
+                        <Button size="small" theme="light" onClick={() => refetchRecords()}>{t('retry')}</Button>
                     </div>
                 )}
 
@@ -684,7 +693,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         loading={recordsLoading}
                         columns={recordColumns}
                         dataSource={records}
-                        empty={<div className="mf-empty"><div className="mf-empty-title">暂无调用明细记录</div></div>}
+                        empty={<div className="mf-empty"><div className="mf-empty-title">{t('records.emptyTitle')}</div></div>}
                         pagination={{
                             currentPage: page,
                             pageSize,

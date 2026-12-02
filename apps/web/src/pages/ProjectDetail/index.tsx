@@ -1,8 +1,9 @@
-import { CONTINUE_PAGE_ART } from '@/utils/renderArt'
+import { continuePageArt } from '@/utils/renderArt'
 import { canStartNovelContinuation, formatEpisodeLabel } from '@/utils/episode'
 import { projectTypeLabel } from '@/utils/project'
 import { useState, useRef, useMemo, useEffect } from 'react'
 import type { ReactNode } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     Button,
@@ -65,48 +66,69 @@ function brief(text: string, limit: number) {
 }
 
 
-const STATUS_META: Record<string, { label: string; color: TagColor }> = {
-    imported: { label: '已导入，待理解', color: 'grey' },
-    understood: { label: '已理解剧情', color: 'grey' },
-    scripted: { label: '已生成分镜', color: 'grey' },
-    rendered: { label: '已生成原画', color: 'grey' },
-    published: { label: '已排版成稿', color: 'grey' },
-    draft: { label: '草稿', color: 'grey' },
-    generating: { label: '生成中', color: 'amber' },
+type StatusLabelKey =
+    | 'status.imported'
+    | 'status.understood'
+    | 'status.scripted'
+    | 'status.rendered'
+    | 'status.published'
+    | 'status.draft'
+    | 'status.generating'
+
+const STATUS_META: Record<string, { label: StatusLabelKey; color: TagColor }> = {
+    imported: { label: 'status.imported', color: 'grey' },
+    understood: { label: 'status.understood', color: 'grey' },
+    scripted: { label: 'status.scripted', color: 'grey' },
+    rendered: { label: 'status.rendered', color: 'grey' },
+    published: { label: 'status.published', color: 'grey' },
+    draft: { label: 'status.draft', color: 'grey' },
+    generating: { label: 'status.generating', color: 'amber' },
 }
 
-const PIT_STATUS_META: Record<string, { label: string; color: TagColor }> = {
-    open: { label: '待回收伏笔', color: 'blue' },
-    resolved: { label: '已回收', color: 'green' },
-    abandoned: { label: '已搁置', color: 'grey' },
+type PitStatusLabelKey = 'pitStatus.open' | 'pitStatus.resolved' | 'pitStatus.abandoned'
+
+const PIT_STATUS_META: Record<string, { label: PitStatusLabelKey; color: TagColor }> = {
+    open: { label: 'pitStatus.open', color: 'blue' },
+    resolved: { label: 'pitStatus.resolved', color: 'green' },
+    abandoned: { label: 'pitStatus.abandoned', color: 'grey' },
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-    regular: '正篇',
-    special: '番外',
-    extra: '加笔',
+type CategoryLabelKey = 'category.regular' | 'category.special' | 'category.extra'
+
+/** i18n keys for episode categories; values missing here are shown raw. */
+const CATEGORY_LABEL_KEYS: Record<string, CategoryLabelKey> = {
+    regular: 'category.regular',
+    special: 'category.special',
+    extra: 'category.extra',
 }
 
+/** Asset-type filter options; resolve labels with `t(opt.label)` at render time. */
 const ASSET_TYPE_OPTIONS = [
-    { value: 'character', label: '核心角色' },
-    { value: 'item', label: '关键物品/道具' },
-    { value: 'location', label: '重要场景/地点' },
-    { value: 'outfit', label: '服装造型' },
-    { value: 'style', label: '画风基准' },
-]
+    { value: 'character', label: 'assetType.character' },
+    { value: 'item', label: 'assetType.item' },
+    { value: 'location', label: 'assetType.location' },
+    { value: 'outfit', label: 'assetType.outfit' },
+    { value: 'style', label: 'assetType.style' },
+] as const
 
-const ASSET_TYPE_META: Record<string, string> = {
-    character: '角色',
-    item: '道具物品',
-    location: '关键场景',
-    outfit: '服装造型',
-    style: '画风基准',
+type AssetTypeKey = 'assetTypeShort.character' | 'assetTypeShort.item' | 'assetTypeShort.location' | 'assetTypeShort.outfit' | 'assetTypeShort.style'
+
+/** Short asset-type labels; values missing here are shown raw. */
+const ASSET_TYPE_KEYS: Record<string, AssetTypeKey> = {
+    character: 'assetTypeShort.character',
+    item: 'assetTypeShort.item',
+    location: 'assetTypeShort.location',
+    outfit: 'assetTypeShort.outfit',
+    style: 'assetTypeShort.style',
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-    novel: '小说改编',
-    generated: '自由续画',
-    import_mangadex: '原作 (MangaDex)',
+type SourceLabelKey = 'source.novel' | 'source.generated' | 'source.importMangadex'
+
+/** Episode-source labels; values missing here fall back to `source.manga`. */
+const SOURCE_LABEL_KEYS: Record<string, SourceLabelKey> = {
+    novel: 'source.novel',
+    generated: 'source.generated',
+    import_mangadex: 'source.importMangadex',
 }
 
 interface ImportFormValues {
@@ -249,6 +271,7 @@ function AssetGridSkeleton({ count = 8 }: { count?: number }) {
 }
 
 export default function ProjectDetail() {
+    const { t } = useTranslation(['projectDetail', 'common'])
     const { id: projectId } = useParams<{ id: string }>()
     const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
@@ -454,10 +477,10 @@ export default function ProjectDetail() {
     const epLabelById = useMemo(() => {
         const m: Record<string, string> = {}
         for (const ep of episodes) {
-            m[ep.id] = `第 ${ep.label || ep.number} 话`
+            m[ep.id] = t('common:episode.numbered', { number: ep.label || ep.number })
         }
         return m
-    }, [episodes])
+    }, [episodes, t])
 
     const uploadImageMutation = useMutation({
         mutationFn: ({ assetId, file, kind, primary }: { assetId: string; file: File; kind: string; primary: boolean }) =>
@@ -466,7 +489,7 @@ export default function ProjectDetail() {
             queryClient.invalidateQueries({ queryKey: ['asset-images', image.asset_id] })
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
             queryClient.invalidateQueries({ queryKey: ['story-graph', projectId] })
-            Toast.success(primary ? '已上传并设为主图' : '参考图已上传')
+            Toast.success(primary ? t('toast.setPrimary') : t('toast.referenceUploaded'))
         },
         onError: () => {},
     })
@@ -487,7 +510,7 @@ export default function ProjectDetail() {
             queryClient.invalidateQueries({ queryKey: ['asset-images', image.asset_id] })
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
             queryClient.invalidateQueries({ queryKey: ['story-graph', projectId] })
-            Toast.success('已设为主图，后续出图将优先使用')
+            Toast.success(t('toast.setPrimary'))
         },
         onError: () => {},
     })
@@ -516,7 +539,7 @@ export default function ProjectDetail() {
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
             setShowImport(false)
             setUploadFiles([])
-            Toast.success('章节已导入')
+            Toast.success(t('toast.episodeImported'))
         },
         onError: () => {},
     })
@@ -531,13 +554,13 @@ export default function ProjectDetail() {
             }),
         onSuccess: (res) => {
             if (res.total === 0) {
-                Toast.info('当前分支没有待理解的新章节')
+                Toast.info(t('toast.nothingToUnderstand'))
                 return
             }
             setBatchTaskNotice(
-                `正在按话数顺序理解全书（共 ${res.total} 话，并发 x${res.concurrency}），人物设定、主线脉络与伏笔将自动跨话传递...`,
+                t('notice.batchUnderstanding', { count: res.total, concurrency: res.concurrency }),
             )
-            Toast.success(`已提交 ${res.total} 话按序理解任务（单话并发 x${res.concurrency}）`)
+            Toast.success(t('toast.batchSubmitted', { count: res.total, concurrency: res.concurrency }))
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
             queryClient.invalidateQueries({ queryKey: ['understand-progress', projectId] })
         },
@@ -547,8 +570,8 @@ export default function ProjectDetail() {
     const singleUnderstandMutation = useMutation({
         mutationFn: (episodeId: string) => generationService.triggerUnderstand(episodeId, effectiveConcurrency),
         onSuccess: () => {
-            Toast.success(`已启动本话多模态理解（并发 x${effectiveConcurrency}）`)
-            setBatchTaskNotice('正在执行章节多模态剧情与人物识别...')
+            Toast.success(t('toast.singleStarted', { concurrency: effectiveConcurrency }))
+            setBatchTaskNotice(t('notice.singleUnderstanding'))
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
             queryClient.invalidateQueries({ queryKey: ['understand-progress', projectId] })
         },
@@ -558,7 +581,7 @@ export default function ProjectDetail() {
     const continueMutation = useMutation({
         mutationFn: () => {
             const baseEpisode = continuationBase
-            if (!baseEpisode || linkedBase) return Promise.reject(new Error('请选择作为续画起点的基础章节'))
+            if (!baseEpisode || linkedBase) return Promise.reject(new Error(t('error.chooseBaseEpisode')))
             return generationService.triggerContinue({
                 project_id: projectId!,
                 branch_id: baseEpisode.branch_id,
@@ -575,7 +598,7 @@ export default function ProjectDetail() {
         onSuccess: (data) => {
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
             setShowContinue(false)
-            Toast.success('全流程续画流水线已启动')
+            Toast.success(t('toast.continueStarted'))
             navigate(`/projects/${projectId}/episodes/${data.episode_id}/generate`)
         },
         onError: () => {},
@@ -592,7 +615,7 @@ export default function ProjectDetail() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['pits', projectId] })
             setShowCreatePit(false)
-            Toast.success('伏笔已记录')
+            Toast.success(t('toast.pitCreated'))
         },
         onError: () => {},
     })
@@ -604,7 +627,7 @@ export default function ProjectDetail() {
             queryClient.invalidateQueries({ queryKey: ['pits', projectId] })
             setShowResolvePit(false)
             setResolvingPit(null)
-            Toast.success('伏笔已标记为回收')
+            Toast.success(t('toast.pitResolved'))
         },
         onError: () => {},
     })
@@ -614,7 +637,7 @@ export default function ProjectDetail() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
             queryClient.invalidateQueries({ queryKey: ['pits', projectId] })
-            Toast.success('章节已删除')
+            Toast.success(t('toast.episodeDeleted'))
         },
         onError: () => {},
     })
@@ -624,7 +647,7 @@ export default function ProjectDetail() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['branches', projectId] })
             setShowCreateBranch(false)
-            Toast.success('分支已创建')
+            Toast.success(t('toast.branchCreated'))
         },
         onError: () => {},
     })
@@ -634,7 +657,7 @@ export default function ProjectDetail() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['branches', projectId] })
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
-            Toast.success('分支已删除')
+            Toast.success(t('toast.branchDeleted'))
         },
         onError: () => {},
     })
@@ -646,7 +669,7 @@ export default function ProjectDetail() {
             queryClient.invalidateQueries({ queryKey: ['branches', projectId] })
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
             setShowFork(false)
-            Toast.success('已从指定章节派生平行世界线分支')
+            Toast.success(t('toast.branchForked'))
         },
         onError: () => {},
     })
@@ -672,9 +695,9 @@ export default function ProjectDetail() {
             setDiffResult(null)
             setMergeItems([])
             if (data.errors.length > 0) {
-                Toast.warning(`已合并 ${data.merged_items.length} 项，警告：${data.errors.join(', ')}`)
+                Toast.warning(t('toast.mergeWithWarnings', { count: data.merged_items.length, warnings: data.errors.join(', ') }))
             } else {
-                Toast.success(`成功合并 ${data.merged_items.length} 项变更`)
+                Toast.success(t('toast.mergeSuccess', { count: data.merged_items.length }))
             }
         },
         onError: () => {},
@@ -699,7 +722,7 @@ export default function ProjectDetail() {
             setShowCreateAsset(false)
             setUploadImageKind('reference')
             setImageAsset(asset)
-            Toast.success('视觉资产已创建')
+            Toast.success(t('toast.assetCreated'))
         },
         onError: () => {},
     })
@@ -710,7 +733,7 @@ export default function ProjectDetail() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
             setEditingAsset(null)
-            Toast.success('资产信息已保存')
+            Toast.success(t('toast.assetSaved'))
         },
         onError: () => {},
     })
@@ -719,7 +742,7 @@ export default function ProjectDetail() {
         mutationFn: (assetId: string) => assetService.delete(assetId),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
-            Toast.success('资产已删除')
+            Toast.success(t('toast.assetDeleted'))
         },
         onError: () => {},
     })
@@ -740,7 +763,7 @@ export default function ProjectDetail() {
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
             setShowAssetMerge(false)
             setSelectedAssetIds([])
-            Toast.success('同名/相似资产已合并')
+            Toast.success(t('toast.assetsMerged'))
         },
         onError: () => {},
     })
@@ -749,7 +772,7 @@ export default function ProjectDetail() {
         mutationFn: (language: string) => projectService.update(projectId!, { language }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['project', projectId] })
-            Toast.success('记忆与输出偏好语言已更新')
+            Toast.success(t('toast.languageUpdated'))
         },
         onError: () => {},
     })
@@ -760,14 +783,14 @@ export default function ProjectDetail() {
             queryClient.invalidateQueries({ queryKey: ['assets', projectId] })
             queryClient.invalidateQueries({ queryKey: ['pits', projectId] })
             queryClient.invalidateQueries({ queryKey: ['story-graph', projectId] })
-            Toast.success(res.summary || '记忆库整理完成')
+            Toast.success(res.summary || t('toast.memoryConsolidated'))
         },
         onError: () => {},
     })
 
     if (projectLoading) return <PageSkeleton />
-    if (projectError) return <LoadError text="作品信息加载失败，请稍后刷新重试。" />
-    if (!project) return <EmptyState title="未找到该连载项目" />
+    if (projectError) return <LoadError text={t('error.projectLoad')} />
+    if (!project) return <EmptyState title={t('error.projectNotFound')} />
 
     const hasSourceMemory = project.workspace_kind === 'novel' || project.workspace_kind === 'mixed'
     if ((activeView === 'pits' || activeView === 'story') && hasSourceMemory
@@ -812,7 +835,7 @@ export default function ProjectDetail() {
 
     const episodeColumns = [
         {
-            title: '话数',
+            title: t('episodeCol.number'),
             dataIndex: 'label',
             key: 'label',
             width: 100,
@@ -823,7 +846,7 @@ export default function ProjectDetail() {
             ),
         },
         {
-            title: '章节标题',
+            title: t('episodeCol.title'),
             dataIndex: 'title',
             key: 'title',
             width: 240,
@@ -832,30 +855,31 @@ export default function ProjectDetail() {
                     className="text-[13px] font-medium text-[var(--text-primary)] hover:text-[var(--accent)] cursor-pointer transition-colors"
                     onClick={() => navigate(`/projects/${projectId}/episodes/${record.id}`)}
                 >
-                    {text || '（未命名章节）'}
+                    {text || t('episodeCol.untitled')}
                 </span>
             ),
         },
         {
-            title: '类型',
+            title: t('episodeCol.category'),
             dataIndex: 'category',
             key: 'category',
             width: 84,
-            render: (text: string) => (
-                <span className="text-[13px] text-[var(--text-secondary)]">{CATEGORY_LABELS[text] || text}</span>
-            ),
+            render: (text: string) => {
+                const key: CategoryLabelKey | undefined = CATEGORY_LABEL_KEYS[text]
+                return <span className="text-[13px] text-[var(--text-secondary)]">{key ? t(key) : text}</span>
+            },
         },
         {
-            title: '来源',
+            title: t('episodeCol.source'),
             dataIndex: 'source',
             key: 'source',
             width: 134,
             render: (text: string, record: Episode) => (
-                <span className="text-[13px] text-[var(--text-secondary)]">{record.continuation_plan_id || record.source_series_id ? '原著续画' : SOURCE_LABELS[text] || '漫画原作'}</span>
+                <span className="text-[13px] text-[var(--text-secondary)]">{record.continuation_plan_id || record.source_series_id ? t('source.linked') : t(SOURCE_LABEL_KEYS[text] || 'source.manga')}</span>
             ),
         },
         {
-            title: '当前状态',
+            title: t('episodeCol.status'),
             dataIndex: 'status',
             key: 'status',
             width: 150,
@@ -869,25 +893,25 @@ export default function ProjectDetail() {
                 if (isRunning) {
                     const pct = understandProgress?.episode_pct ?? 0
                     return (
-                        <Tooltip content={understandProgress?.phase_label || '正在执行多模态剧情理解...'}>
+                        <Tooltip content={understandProgress?.phase_label || t('episodeCol.understandingPhase')}>
                             <Tag color="violet">
                                 <span role="status" className="inline-flex items-center gap-1.5 mf-num">
                                     <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />
-                                    <span>理解中 {pct}%</span>
+                                    <span>{t('episodeCol.understanding', { pct })}</span>
                                 </span>
                             </Tag>
                         </Tooltip>
                     )
                 }
                 if (isQueued) {
-                    return <Tag color="amber">排队等待理解</Tag>
+                    return <Tag color="amber">{t('episodeCol.queued')}</Tag>
                 }
                 const m = STATUS_META[text]
-                return <Tag color={m?.color || ('default' as TagColor)}>{m?.label || text}</Tag>
+                return <Tag color={m?.color || ('default' as TagColor)}>{m ? t(m.label) : text}</Tag>
             },
         },
         {
-            title: '更新时间',
+            title: t('episodeCol.updatedAt'),
             dataIndex: 'updated_at',
             key: 'updated_at',
             width: 120,
@@ -896,7 +920,7 @@ export default function ProjectDetail() {
             ),
         },
         {
-            title: '操作',
+            title: t('episodeCol.actions'),
             key: 'actions',
             width: 330,
             render: (_: unknown, record: Episode) => {
@@ -913,7 +937,7 @@ export default function ProjectDetail() {
                             theme="light"
                             onClick={() => navigate(`/projects/${projectId}/episodes/${record.id}`)}
                         >
-                            阅读与解析
+                            {t('action.readAndAnalyze')}
                         </Button>
                         {record.status === 'imported' && (
                             <Button
@@ -925,7 +949,7 @@ export default function ProjectDetail() {
                                 disabled={isRunning || isQueued}
                                 onClick={() => singleUnderstandMutation.mutate(record.id)}
                             >
-                                {isRunning ? '理解中...' : isQueued ? '排队中' : '理解本话'}
+                                {isRunning ? t('episodeCol.understandingEllipsis') : isQueued ? t('episodeCol.queuedShort') : t('episodeCol.understandOne')}
                             </Button>
                         )}
                         {['generated', 'novel'].includes(record.source) && (
@@ -934,7 +958,7 @@ export default function ProjectDetail() {
                                 theme="light"
                                 onClick={() => navigate(`/projects/${projectId}/episodes/${record.id}/generate`)}
                             >
-                                分镜工坊
+                                {t('action.storyboardStudio')}
                             </Button>
                         )}
                         {(canStartNovelContinuation(record) || ['understood', 'published'].includes(record.status)) && (
@@ -944,7 +968,7 @@ export default function ProjectDetail() {
                                 icon={<IconForward />}
                                 onClick={() => openContinueModal(record.id)}
                             >
-                                续画
+                                {t('action.continue')}
                             </Button>
                         )}
                         <Button
@@ -952,11 +976,11 @@ export default function ProjectDetail() {
                             type="danger"
                             theme="borderless"
                             icon={<IconDelete />}
-                            aria-label="删除章节"
+                            aria-label={t('action.deleteEpisode')}
                             onClick={() => {
                                 Modal.confirm({
-                                    title: '确认删除该章节？',
-                                    content: `将删除“第 ${record.label} 话 ${record.title || ''}”，关联伏笔状态将自动安全回退。`,
+                                    title: t('confirm.deleteEpisodeTitle'),
+                                    content: t('confirm.deleteEpisodeContent', { number: record.label, title: record.title || '' }),
                                     onOk: () => deleteEpisodeMutation.mutate(record.id),
                                 })
                             }}
@@ -969,19 +993,19 @@ export default function ProjectDetail() {
 
     const pitColumns = [
         {
-            title: '优先级',
+            title: t('pitCol.priority'),
             dataIndex: 'priority',
             key: 'priority',
             width: 110,
             render: (prio: number) => (
                 <span className="text-[13px] text-[var(--text-primary)]">
-                    {prio >= 8 ? '主线核心' : prio >= 4 ? '重要支线' : '细节线索'}
+                    {t(prio >= 8 ? 'pitPriority.main' : prio >= 4 ? 'pitPriority.major' : 'pitPriority.detail')}
                     <span className="mf-num ml-1 text-[var(--text-muted)]">({prio})</span>
                 </span>
             ),
         },
         {
-            title: '伏笔与悬念详情',
+            title: t('pitCol.detail'),
             dataIndex: 'title',
             key: 'title',
             render: (_: string, record: Pit) => {
@@ -1009,39 +1033,39 @@ export default function ProjectDetail() {
             },
         },
         {
-            title: '状态',
+            title: t('pitCol.status'),
             dataIndex: 'status',
             key: 'status',
             width: 110,
             render: (text: string) => {
                 const m = PIT_STATUS_META[text]
-                return <Tag color={m?.color || ('default' as TagColor)}>{m?.label || text}</Tag>
+                return <Tag color={m?.color || ('default' as TagColor)}>{m ? t(m.label) : text}</Tag>
             },
         },
         {
-            title: '埋设 / 回收章节',
+            title: t('pitCol.episodes'),
             dataIndex: 'introduced_episode_id',
             key: 'introduced_episode_id',
             width: 160,
             render: (introId: string, record: Pit) => (
                 <div className="space-y-1 text-[12px]">
                     <div>
-                        <span className="text-[var(--text-muted)]">埋设：</span>
+                        <span className="text-[var(--text-muted)]">{t('pitCol.introduced')}</span>
                         <span
                             className="mf-link cursor-pointer"
                             onClick={() => navigate(`/projects/${projectId}/episodes/${introId}`)}
                         >
-                            {epLabelById[introId] || '查看章节'}
+                            {epLabelById[introId] || t('pitCol.viewEpisode')}
                         </span>
                     </div>
                     {record.resolved_episode_id && (
                         <div>
-                            <span className="text-[var(--text-muted)]">回收：</span>
+                            <span className="text-[var(--text-muted)]">{t('pitCol.resolved')}</span>
                             <span
                                 className="text-[var(--status-ok)] hover:underline cursor-pointer"
                                 onClick={() => navigate(`/projects/${projectId}/episodes/${record.resolved_episode_id}`)}
                             >
-                                {epLabelById[record.resolved_episode_id] || '查看章节'}
+                                {epLabelById[record.resolved_episode_id] || t('pitCol.viewEpisode')}
                             </span>
                         </div>
                     )}
@@ -1049,16 +1073,16 @@ export default function ProjectDetail() {
             ),
         },
         {
-            title: '回收触发条件',
+            title: t('pitCol.triggerHint'),
             dataIndex: 'trigger_hint',
             key: 'trigger_hint',
             width: 220,
             render: (text: string) => (
-                <span className="text-[12px] text-[var(--text-muted)]">{text || '暂无'}</span>
+                <span className="text-[12px] text-[var(--text-muted)]">{text || t('fallback.notYet')}</span>
             ),
         },
         {
-            title: '操作',
+            title: t('pitCol.actions'),
             key: 'actions',
             width: 110,
             render: (_: unknown, record: Pit) =>
@@ -1072,7 +1096,7 @@ export default function ProjectDetail() {
                             setShowResolvePit(true)
                         }}
                     >
-                        标记回收
+                        {t('action.markResolved')}
                     </Button>
                 ) : null,
         },
@@ -1080,51 +1104,51 @@ export default function ProjectDetail() {
 
     const branchColumns = [
         {
-            title: '分支名称',
+            title: t('branchCol.name'),
             dataIndex: 'name',
             key: 'name',
             render: (text: string, record: Branch) => (
                 <span className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
                     {text}
-                    {record.is_default && <Tag size="small">主世界线</Tag>}
+                    {record.is_default && <Tag size="small">{t('branchCol.main')}</Tag>}
                 </span>
             ),
         },
         {
-            title: '分支说明',
+            title: t('branchCol.description'),
             dataIndex: 'description',
             key: 'description',
-            render: (t: string) => <span className="text-[13px] text-[var(--text-secondary)]">{t || '暂无'}</span>,
+            render: (text: string) => <span className="text-[13px] text-[var(--text-secondary)]">{text || t('fallback.notYet')}</span>,
         },
         {
-            title: '章节数',
+            title: t('branchCol.episodeCount'),
             dataIndex: 'episode_count',
             key: 'episode_count',
             width: 90,
             render: (t: number) => <span className="mf-num text-[13px]">{t ?? 0}</span>,
         },
         {
-            title: '最新话数',
+            title: t('branchCol.latestEpisode'),
             dataIndex: 'latest_episode_number',
             key: 'latest_episode_number',
             width: 110,
-            render: (t: number | null) => (
-                <span className="mf-num text-[13px]">{t != null ? `第 ${Number(t)} 话` : '暂无'}</span>
+            render: (value: number | null) => (
+                <span className="mf-num text-[13px]">{value != null ? t('common:episode.numbered', { number: Number(value) }) : t('fallback.notYet')}</span>
             ),
         },
         {
-            title: '派生自',
+            title: t('branchCol.forkedFrom'),
             dataIndex: 'base_branch_id',
             key: 'base_branch_id',
             width: 130,
-            render: (t: string) => {
-                if (!t) return <span className="text-[13px] text-[var(--text-secondary)]">暂无</span>
-                const b = branches?.find((item) => item.id === t)
-                return <span className="text-[13px] text-[var(--text-secondary)]">{b ? b.name : t}</span>
+            render: (text: string) => {
+                if (!text) return <span className="text-[13px] text-[var(--text-secondary)]">{t('fallback.notYet')}</span>
+                const b = branches?.find((item) => item.id === text)
+                return <span className="text-[13px] text-[var(--text-secondary)]">{b ? b.name : text}</span>
             },
         },
         {
-            title: '操作',
+            title: t('branchCol.actions'),
             key: 'actions',
             width: 100,
             render: (_: unknown, record: Branch) =>
@@ -1134,12 +1158,12 @@ export default function ProjectDetail() {
                         type="danger"
                         theme="light"
                         icon={<IconDelete />}
-                        aria-label="删除分支"
+                        aria-label={t('action.deleteBranch')}
                         loading={deleteBranchMutation.isPending}
                         onClick={() => {
                             Modal.confirm({
-                                title: '删除平行分支',
-                                content: `确认删除分支 "${record.name}" 及其下属章节？`,
+                                title: t('confirm.deleteBranchTitle'),
+                                content: t('confirm.deleteBranchContent', { name: record.name }),
                                 onOk: () => deleteBranchMutation.mutate(record.id),
                             })
                         }}
@@ -1175,23 +1199,23 @@ export default function ProjectDetail() {
                         <div className="mf-toolbar shrink-0 justify-between">
                             <div className="flex items-center gap-2 min-w-0">
                                 <span className="text-[13px] text-[var(--text-muted)] truncate">
-                                    {hasSourceMemory ? '续作伏笔时间线' : '伏笔追踪时间线'}
+                                    {t(hasSourceMemory ? 'pitsToolbar.continuationTimeline' : 'pitsToolbar.timeline')}
                                 </span>
                                 <span className="mf-num shrink-0 text-[13px] text-[var(--text-muted)]">
-                                    {pitsData?.total || 0} 条{pitStatusFilter === 'open' ? '待回收' : ''}
+                                    {pitStatusFilter === 'open' ? t('pitsToolbar.openCount', { count: pitsData?.total || 0 }) : t('pitsToolbar.count', { count: pitsData?.total || 0 })}
                                 </span>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                                 {hasSourceMemory && (
                                     <Link to="?view=pits&mode=source" className="mf-link text-[13px]">
-                                        查看原著伏笔
+                                        {t('pitsToolbar.viewSourcePits')}
                                     </Link>
                                 )}
                                 <Button size="small" theme="light" onClick={() => setPitViewMode('table')}>
-                                    管理列表
+                                    {t('pitsToolbar.manageList')}
                                 </Button>
                                 <Button size="small" theme="solid" icon={<IconPlus />} onClick={() => setShowCreatePit(true)}>
-                                    手动埋设伏笔
+                                    {t('pitsToolbar.createPit')}
                                 </Button>
                             </div>
                         </div>
@@ -1215,13 +1239,13 @@ export default function ProjectDetail() {
                             <div className="min-w-0 flex-1 space-y-2">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <h1 className="mf-title m-0 text-[24px]">{project.title}</h1>
-                                    {storyBible?.art_style && <Tag>画风已锚定</Tag>}
+                                    {storyBible?.art_style && <Tag>{t('header.artStyleAnchored')}</Tag>}
                                     {projectTypeLabel(project).split(' / ').map((label) => (
                                         <Tag key={label}>{label}</Tag>
                                     ))}
                                 </div>
                                 <p className="m-0 max-w-[72ch] text-[14px] leading-relaxed text-[var(--text-secondary)]">
-                                    {project.description || '导入连载章节并执行多模态理解后，系统将自动提取人物/道具/场景设定、主线脉络与伏笔。'}
+                                    {project.description || t('header.descriptionPlaceholder')}
                                 </p>
                             </div>
                             <div className="flex shrink-0 flex-wrap items-center gap-2 xl:justify-end">
@@ -1230,25 +1254,25 @@ export default function ProjectDetail() {
                                         icon={<IconLink />}
                                         onClick={() => navigate(`/projects/${projectId}/imports/mangadex`)}
                                     >
-                                        MangaDex 抓取
+                                        {t('action.mangadexFetch')}
                                     </Button>
                                     <Button theme="light" icon={<IconPlus />} onClick={() => setShowImport(true)}>
-                                        导入章节
+                                        {t('action.importEpisodes')}
                                     </Button>
-                                    <Tooltip content="单话内多模态读图与裁剪并发度（话间始终严格串行；高并发 API 服务商建议调至 3x～6x）">
+                                    <Tooltip content={t('header.concurrencyTooltip')}>
                                         <Select
                                             size="default"
-                                            aria-label="单话理解并发度"
-                                            style={{ width: 142 }}
+                                            aria-label={t('header.concurrencyAria')}
+                                            style={{ minWidth: 142 }}
                                             value={effectiveConcurrency}
                                             onChange={(v) => setUnderstandConcurrency(Number(v) || 1)}
                                         >
-                                            <Select.Option value={1}>并发 1x (串行)</Select.Option>
-                                            <Select.Option value={2}>并发 2x</Select.Option>
-                                            <Select.Option value={3}>并发 3x</Select.Option>
-                                            <Select.Option value={4}>并发 4x</Select.Option>
-                                            <Select.Option value={6}>并发 6x</Select.Option>
-                                            <Select.Option value={8}>并发 8x</Select.Option>
+                                            <Select.Option value={1}>{t('concurrency.optionSerial', { value: 1 })}</Select.Option>
+                                            <Select.Option value={2}>{t('concurrency.option', { value: 2 })}</Select.Option>
+                                            <Select.Option value={3}>{t('concurrency.option', { value: 3 })}</Select.Option>
+                                            <Select.Option value={4}>{t('concurrency.option', { value: 4 })}</Select.Option>
+                                            <Select.Option value={6}>{t('concurrency.option', { value: 6 })}</Select.Option>
+                                            <Select.Option value={8}>{t('concurrency.option', { value: 8 })}</Select.Option>
                                         </Select>
                                     </Tooltip>
                                     <Button
@@ -1257,7 +1281,7 @@ export default function ProjectDetail() {
                                         loading={batchUnderstandMutation.isPending}
                                         onClick={() => batchUnderstandMutation.mutate(false)}
                                     >
-                                        一键理解全书{unanalyzedCount > 0 ? ` (${unanalyzedCount})` : ''}
+                                        {t('action.understandAll')}{unanalyzedCount > 0 ? ` (${unanalyzedCount})` : ''}
                                     </Button>
                                     <Button
                                         icon={<IconForward />}
@@ -1265,30 +1289,30 @@ export default function ProjectDetail() {
                                         disabled={episodes.length === 0}
                                         onClick={() => openContinueModal()}
                                     >
-                                        续画下一话
+                                        {t('action.continueNext')}
                                     </Button>
                                     <DeleteProjectButton project={project} onDeleted={() => navigate('/projects', { replace: true })} />
                                 </div>
                         </div>
                         <dl className="m-0 flex flex-wrap items-baseline gap-x-6 gap-y-1">
-                            <Stat label="连载" value={episodesData?.total || 0} unit="话" />
-                            <Stat label="已理解" value={understandProgress?.understood_count ?? understoodCount} />
-                            <Stat label="资产" value={assetsData?.total || 0} unit="项" />
-                            <Stat label="伏笔" value={pitsData?.total || 0} unit="条" />
+                            <Stat label={t('stat.episodes')} value={episodesData?.total || 0} unit={t('unit.episode')} />
+                            <Stat label={t('stat.understood')} value={understandProgress?.understood_count ?? understoodCount} />
+                            <Stat label={t('stat.assets')} value={assetsData?.total || 0} unit={t('unit.items')} />
+                            <Stat label={t('stat.pits')} value={pitsData?.total || 0} unit={t('unit.pits')} />
                             {mainPlot?.current_arc && (
                                 <div className="flex min-w-0 items-baseline gap-1.5">
-                                    <dt className="mf-label shrink-0">当前篇章</dt>
+                                    <dt className="mf-label shrink-0">{t('stat.currentArc')}</dt>
                                     <dd className="m-0 max-w-[48ch] truncate text-[13px] font-medium leading-[1.5] text-[var(--text-primary)]">
                                         {mainPlot.current_arc}
                                     </dd>
                                 </div>
                             )}
                             <div className="ml-auto flex items-center gap-2">
-                                <dt className="mf-label shrink-0">输出语言</dt>
+                                <dt className="mf-label shrink-0">{t('stat.outputLanguage')}</dt>
                                 <dd className="m-0">
                                     <Select
                                         size="small"
-                                        aria-label="记忆与输出偏好语言"
+                                        aria-label={t('header.languageAria')}
                                         value={project.language || 'zh'}
                                         loading={updateLanguageMutation.isPending}
                                         onChange={(val) => updateLanguageMutation.mutate(String(val))}
@@ -1311,27 +1335,27 @@ export default function ProjectDetail() {
                                 {understandProgress.active ? (
                                     <span role="status" className="flex shrink-0 items-center gap-2 font-medium text-[var(--text-primary)]">
                                         <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[var(--accent)]" />
-                                        正在按序理解剧情
+                                        {t('progress.understandingActive')}
                                     </span>
                                 ) : (
-                                    <span className="shrink-0 font-medium text-[var(--text-primary)]">全书理解进度</span>
+                                    <span className="shrink-0 font-medium text-[var(--text-primary)]">{t('progress.title')}</span>
                                 )}
                                 <span className="mf-num shrink-0 text-[var(--text-secondary)]">
                                     {understandProgress.batch_total
-                                        ? `批次 ${understandProgress.batch_completed ?? 0} / ${understandProgress.batch_total} 话`
-                                        : `${understandProgress.understood_count} / ${understandProgress.total_episodes} 话`}
+                                        ? t('progress.batch', { done: understandProgress.batch_completed ?? 0, count: understandProgress.batch_total })
+                                        : t('progress.total', { done: understandProgress.understood_count, count: understandProgress.total_episodes })}
                                 </span>
                                 {understandProgress.batch_total && (
                                     <span className="mf-num shrink-0 text-[var(--text-muted)]">
-                                        总库 {understandProgress.understood_count} / {understandProgress.total_episodes} 话
+                                        {t('progress.library', { done: understandProgress.understood_count, count: understandProgress.total_episodes })}
                                     </span>
                                 )}
                                 <span className="mf-num shrink-0 text-[var(--text-muted)]">
-                                    并发 x{understandProgress.concurrency}
+                                    {t('concurrency.label', { value: understandProgress.concurrency })}
                                 </span>
                                 <div
                                     role="progressbar"
-                                    aria-label="全书理解进度"
+                                    aria-label={t('progress.title')}
                                     aria-valuemin={0}
                                     aria-valuemax={100}
                                     aria-valuenow={Math.round(understandProgress.overall_pct)}
@@ -1357,7 +1381,7 @@ export default function ProjectDetail() {
 
                             {understandProgress.active && understandProgress.current_episode_label && (
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-3 text-[12px] text-[var(--text-secondary)]">
-                                    <span className="shrink-0">当前：第 {understandProgress.current_episode_label} 话</span>
+                                    <span className="shrink-0">{t('progress.current', { number: understandProgress.current_episode_label })}</span>
                                     {understandProgress.phase_label && <span className="shrink-0">{understandProgress.phase_label}</span>}
                                     <span className="mf-num shrink-0">({understandProgress.episode_pct}%)</span>
                                     {typeof understandProgress.elapsed_sec === 'number' && (
@@ -1366,7 +1390,7 @@ export default function ProjectDetail() {
                                         </span>
                                     )}
                                     <span className="flex min-w-[200px] flex-1 items-center gap-2">
-                                        <span className="shrink-0 text-[var(--text-muted)]">本话阶段进度</span>
+                                        <span className="shrink-0 text-[var(--text-muted)]">{t('progress.episodeStage')}</span>
                                         <span className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--bg-hover)]">
                                             <span
                                                 className="block h-full rounded-full bg-[var(--accent)]"
@@ -1394,15 +1418,15 @@ export default function ProjectDetail() {
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <RadioGroup
-                                        aria-label="章节来源"
+                                        aria-label={t('episodes.sourceAria')}
                                         type="button"
                                         value={sourceGroup}
                                         options={[
-                                            { label: '全部章节', value: '' },
-                                            { label: '漫画原作', value: 'import' },
-                                            { label: '小说改编', value: 'novel' },
-                                            { label: '自由续画', value: 'generated' },
-                                            { label: '原著续画', value: 'linked' },
+                                            { label: t('sourceFilter.all'), value: '' },
+                                            { label: t('source.manga'), value: 'import' },
+                                            { label: t('source.novel'), value: 'novel' },
+                                            { label: t('source.generated'), value: 'generated' },
+                                            { label: t('source.linked'), value: 'linked' },
                                         ]}
                                         onChange={(e) => {
                                             const next = new URLSearchParams(searchParams)
@@ -1414,7 +1438,7 @@ export default function ProjectDetail() {
                                     />
                                     <div className="flex items-center gap-2">
                                         <span className="mf-label" id="episode-branch-label">
-                                            世界线分支
+                                            {t('episodes.branchLabel')}
                                         </span>
                                         <Select
                                             size="small"
@@ -1429,24 +1453,24 @@ export default function ProjectDetail() {
                                             }}
                                             style={{ width: 180 }}
                                         >
-                                            <Select.Option value="">全部分支</Select.Option>
+                                            <Select.Option value="">{t('episodes.allBranches')}</Select.Option>
                                             {branches?.map((b) => (
                                                 <Select.Option key={b.id} value={b.id}>
-                                                    {b.name} {b.is_default ? '(默认)' : ''}
+                                                    {b.name} {b.is_default ? t('episodes.defaultSuffix') : ''}
                                                 </Select.Option>
                                             ))}
                                         </Select>
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <Link to={`/projects/${projectId}/continuations`} className="mf-link text-[13px]">原著续画方案</Link>
+                                    <Link to={`/projects/${projectId}/continuations`} className="mf-link text-[13px]">{t('episodes.continuationPlans')}</Link>
                                     {understoodCount > 0 && (
                                         <Button
                                             theme="light"
                                             loading={consolidateMemoryMutation.isPending}
                                             onClick={() => consolidateMemoryMutation.mutate()}
                                         >
-                                            一键整理记忆库
+                                            {t('action.consolidateMemory')}
                                         </Button>
                                     )}
                                     {episodes.length > 0 && (
@@ -1455,35 +1479,35 @@ export default function ProjectDetail() {
                                             icon={<IconRefresh />}
                                             onClick={() => {
                                                 Modal.confirm({
-                                                    title: '重新按序理解全部章节？',
-                                                    content: '将从第 1 话起按顺序重新分析本分支所有章节，刷新人物档案、主线与伏笔。',
+                                                    title: t('confirm.rerunTitle'),
+                                                    content: t('confirm.rerunContent'),
                                                     onOk: () => batchUnderstandMutation.mutate(true),
                                                 })
                                             }}
                                         >
-                                            全分支重跑理解
+                                            {t('action.rerunUnderstand')}
                                         </Button>
                                     )}
                                 </div>
                             </div>
 
-                            {directoryError && <LoadError text="章节目录加载失败，请稍后刷新重试。" />}
+                            {directoryError && <LoadError text={t('error.episodesLoad')} />}
                             {directoryLoading ? (
                                 <TableSkeleton />
                             ) : directoryEmpty && !sourceGroup ? (
                                 <div className="border-y border-[var(--border)]">
-                                    <EmptyState title="还没有章节">
-                                        <div>导入漫画章节或从 MangaDex 抓取后，这里会按话数列出目录。</div>
+                                    <EmptyState title={t('episodes.emptyTitle')}>
+                                        <div>{t('episodes.emptyBody')}</div>
                                         <div className="flex gap-2 pt-2">
                                             <Button theme="light" icon={<IconPlus />} onClick={() => setShowImport(true)}>
-                                                导入章节
+                                                {t('action.importEpisodes')}
                                             </Button>
                                             <Button
                                                 theme="light"
                                                 icon={<IconLink />}
                                                 onClick={() => navigate(`/projects/${projectId}/imports/mangadex`)}
                                             >
-                                                MangaDex 抓取
+                                                {t('action.mangadexFetch')}
                                             </Button>
                                         </div>
                                     </EmptyState>
@@ -1492,7 +1516,7 @@ export default function ProjectDetail() {
                                 <Table
                                     columns={episodeColumns}
                                     dataSource={directory?.items ?? []}
-                                    empty="当前筛选下没有章节"
+                                    empty={t('episodes.filteredEmpty')}
                                     scroll={{ x: 1150 }}
                                     rowKey="id"
                                     pagination={{
@@ -1515,9 +1539,9 @@ export default function ProjectDetail() {
                         <section className="max-w-[880px] space-y-6">
                             {hasSourceMemory && (
                                 <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <h2 className="mf-title m-0 text-[20px]">续作设定与剧情记忆</h2>
+                                    <h2 className="mf-title m-0 text-[20px]">{t('story.continuationTitle')}</h2>
                                     <Link to="?view=story&mode=source" className="mf-link text-[14px]">
-                                        查看原著事实与设定
+                                        {t('story.viewSourceFacts')}
                                     </Link>
                                 </div>
                             )}
@@ -1525,34 +1549,34 @@ export default function ProjectDetail() {
                             <div className="space-y-3">
                                 <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div className="space-y-1">
-                                        <h2 className="mf-title m-0 text-[20px]">主线核心脉络与篇章追踪</h2>
+                                        <h2 className="mf-title m-0 text-[20px]">{t('story.mainPlotTitle')}</h2>
                                         <p className="m-0 text-[12px] text-[var(--text-muted)]">
-                                            由多模态理解引擎随章节推进自动提炼，续画分镜时作为最高优先级叙事纲领注入
+                                            {t('story.mainPlotHint')}
                                         </p>
                                     </div>
                                     {storyBible?.last_updated_episode && (
                                         <span className="mf-label shrink-0">
-                                            同步至第 <span className="mf-num">{storyBible.last_updated_episode}</span> 话
+                                            <Trans ns="projectDetail" i18nKey="story.syncedTo" values={{ number: storyBible.last_updated_episode }} components={{ number: <span className="mf-num" /> }} />
                                         </span>
                                     )}
                                 </div>
 
                                 {!mainPlot?.core_conflict && !mainPlot?.current_arc ? (
-                                    <EmptyState title="尚未提炼主线脉络">
-                                        <div>请先导入章节并执行「一键理解全书」。</div>
+                                    <EmptyState title={t('story.mainPlotEmpty')}>
+                                        <div>{t('story.mainPlotEmptyBody')}</div>
                                     </EmptyState>
                                 ) : (
                                     <dl className="m-0 divide-y divide-[var(--border)]">
-                                        <FactRow term="全书核心矛盾">{mainPlot?.core_conflict || '暂无'}</FactRow>
-                                        <FactRow term="当前所在篇章">{mainPlot?.current_arc || '暂无'}</FactRow>
-                                        <FactRow term="主角当前目标">{mainPlot?.protagonist_goal || '暂无'}</FactRow>
-                                        <FactRow term="下一话衔接钩子">{mainPlot?.next_hook || mainPlot?.arc_progress || '暂无'}</FactRow>
+                                        <FactRow term={t('story.coreConflict')}>{mainPlot?.core_conflict || t('fallback.notYet')}</FactRow>
+                                        <FactRow term={t('story.currentArc')}>{mainPlot?.current_arc || t('fallback.notYet')}</FactRow>
+                                        <FactRow term={t('story.protagonistGoal')}>{mainPlot?.protagonist_goal || t('fallback.notYet')}</FactRow>
+                                        <FactRow term={t('story.nextHook')}>{mainPlot?.next_hook || mainPlot?.arc_progress || t('fallback.notYet')}</FactRow>
                                     </dl>
                                 )}
 
                                 {storyBible?.art_style && (
                                     <dl className="m-0 border-t border-[var(--border)] pt-3">
-                                        <FactRow term="原作画风特征锚点">{storyBible.art_style}</FactRow>
+                                        <FactRow term={t('story.artStyleAnchor')}>{storyBible.art_style}</FactRow>
                                     </dl>
                                 )}
                             </div>
@@ -1560,7 +1584,7 @@ export default function ProjectDetail() {
                             {coreRules.length > 0 && (
                                 <dl className="m-0">
                                     <dt className="mf-label border-b border-[var(--border)] pb-2">
-                                        奠基核心设定法则 <span className="mf-num">({coreRules.length})</span>
+                                        {t('story.coreRules')} <span className="mf-num">({coreRules.length})</span>
                                     </dt>
                                     <dd className="m-0">
                                         <ul className="m-0 list-none p-0 divide-y divide-[var(--border-subtle)]">
@@ -1577,7 +1601,7 @@ export default function ProjectDetail() {
                             {discoveredRules.length > 0 && (
                                 <dl className="m-0">
                                     <dt className="mf-label border-b border-[var(--border)] pb-2">
-                                        自动提炼的世界观与设定法则 <span className="mf-num">({discoveredRules.length})</span>
+                                        {t('story.discoveredRules')} <span className="mf-num">({discoveredRules.length})</span>
                                     </dt>
                                     <dd className="m-0">
                                         <ul className="m-0 list-disc space-y-2 p-0 pl-5 pt-2.5">
@@ -1594,13 +1618,13 @@ export default function ProjectDetail() {
                             {arcSummaries.length > 0 && (
                                 <dl className="m-0">
                                     <dt className="mf-label border-b border-[var(--border)] pb-2">
-                                        层级篇章压缩摘要 <span className="mf-num">({arcSummaries.length})</span>
+                                        {t('story.arcSummaries')} <span className="mf-num">({arcSummaries.length})</span>
                                     </dt>
                                     <dd className="m-0 divide-y divide-[var(--border-subtle)]">
                                         {arcSummaries.map((arc, idx) => (
                                             <div key={arc.key || idx} className="space-y-1 py-2.5">
                                                 <div className="mf-num text-[13px] font-semibold text-[var(--text-primary)]">
-                                                    第 {arc.start_episode} 至 {arc.end_episode} 话
+                                                    {t('story.arcRange', { start: arc.start_episode, end: arc.end_episode })}
                                                 </div>
                                                 <div className="text-[14px] leading-[1.7] text-[var(--text-secondary)]">{arc.summary}</div>
                                             </div>
@@ -1614,10 +1638,10 @@ export default function ProjectDetail() {
                                 <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div className="space-y-0.5">
                                         <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                                            长程滚动剧情记忆 (Long Summary)
+                                            {t('story.longSummaryTitle')}
                                         </h3>
                                         <p className="m-0 text-[12px] text-[var(--text-muted)]">
-                                            按话数去重累积，超出预算时自动保真压缩关键状态与伏笔
+                                            {t('story.longSummaryHint')}
                                         </p>
                                     </div>
                                     {!editingSummary ? (
@@ -1630,7 +1654,7 @@ export default function ProjectDetail() {
                                                 setEditingSummary(true)
                                             }}
                                         >
-                                            修订摘要
+                                            {t('story.reviseSummary')}
                                         </Button>
                                     ) : (
                                         <div className="flex gap-2">
@@ -1642,7 +1666,7 @@ export default function ProjectDetail() {
                                                     setLongSummaryDraft(project.long_summary || '')
                                                 }}
                                             >
-                                                取消
+                                                {t('common:action.cancel')}
                                             </Button>
                                             <Button
                                                 size="small"
@@ -1653,12 +1677,12 @@ export default function ProjectDetail() {
                                                         .then(() => {
                                                             setEditingSummary(false)
                                                             queryClient.invalidateQueries({ queryKey: ['project', projectId] })
-                                                            Toast.success('长程摘要已保存')
+                                                            Toast.success(t('toast.longSummarySaved'))
                                                         })
                                                         .catch(() => {})
                                                 }}
                                             >
-                                                保存
+                                                {t('common:action.save')}
                                             </Button>
                                         </div>
                                     )}
@@ -1667,7 +1691,7 @@ export default function ProjectDetail() {
                                     <TextArea value={longSummaryDraft} onChange={setLongSummaryDraft} rows={8} />
                                 ) : (
                                     <p className="m-0 whitespace-pre-wrap text-[14px] leading-[1.7] text-[var(--text-secondary)]">
-                                        {project.long_summary || '暂无长程摘要，执行章节理解后自动生成。'}
+                                        {project.long_summary || t('story.longSummaryEmpty')}
                                     </p>
                                 )}
                             </div>
@@ -1676,10 +1700,10 @@ export default function ProjectDetail() {
                             <div className="grid grid-cols-1 gap-6 border-t border-[var(--border)] pt-4 lg:grid-cols-2">
                                 <div className="space-y-2">
                                     <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                                        作者硬设定 (Canon Rules JSON)
+                                        {t('story.canonTitle')}
                                     </h3>
                                     <p className="m-0 text-[12px] text-[var(--text-muted)]">
-                                        人工录入不可违背的世界法则、战力体系或人物铁律（自动保留 story_bible）
+                                        {t('story.canonHint')}
                                     </p>
                                     <TextArea
                                         value={canonText}
@@ -1693,7 +1717,7 @@ export default function ProjectDetail() {
                                             }
                                         }}
                                         rows={7}
-                                        placeholder='{"魔法规则": "咏唱需要星之匣共鸣", "禁忌": "不可在白天开启阁楼暗门"}'
+                                        placeholder={t('story.canonPlaceholder')}
                                     />
                                     <div className="flex items-center gap-2">
                                         <Button
@@ -1707,32 +1731,32 @@ export default function ProjectDetail() {
                                                     .then(() => {
                                                         setCanonDraft(null)
                                                         queryClient.invalidateQueries({ queryKey: ['project', projectId] })
-                                                        Toast.success('硬设定已更新')
+                                                        Toast.success(t('toast.canonSaved'))
                                                     })
                                                     .catch(() => {})
                                             }}
                                         >
-                                            保存硬设定
+                                            {t('story.saveCanon')}
                                         </Button>
                                         {!canonValid && (
-                                            <span className="text-[12px] text-[var(--status-danger)]">JSON 格式有误</span>
+                                            <span className="text-[12px] text-[var(--status-danger)]">{t('story.canonInvalid')}</span>
                                         )}
                                     </div>
                                 </div>
 
                                 <div className="space-y-2">
                                     <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                                        跨章节剧情记忆检索 (RAG / 分词召回)
+                                        {t('story.ragTitle')}
                                     </h3>
                                     <p className="m-0 text-[12px] text-[var(--text-muted)]">
-                                        输入人物、道具或事件关键词，测试跨话历史记忆召回效果
+                                        {t('story.ragHint')}
                                     </p>
                                     <div className="flex gap-2">
                                         <Input
                                             value={ragQuery}
                                             onChange={setRagQuery}
-                                            aria-label="检索跨章节剧情记忆"
-                                            placeholder="例如：星之匣 / 炎龙 / 冰精灵…"
+                                            aria-label={t('story.ragAria')}
+                                            placeholder={t('story.ragPlaceholder')}
                                         />
                                         <Button
                                             theme="light"
@@ -1745,7 +1769,7 @@ export default function ProjectDetail() {
                                                     .catch(() => {})
                                             }}
                                         >
-                                            检索
+                                            {t('story.ragSearch')}
                                         </Button>
                                     </div>
                                     <div className="max-h-56 space-y-2 overflow-y-auto pt-1">
@@ -1757,7 +1781,7 @@ export default function ProjectDetail() {
                                                 <div className="flex items-center gap-2 text-[12px]">
                                                     {r.payload?.episode_number != null && (
                                                         <span className="mf-num font-semibold text-[var(--accent)]">
-                                                            第 {String(r.payload.episode_number)} 话
+                                                            {t('common:episode.numbered', { number: String(r.payload.episode_number) })}
                                                         </span>
                                                     )}
                                                     <span className="text-[var(--text-muted)]">
@@ -1785,7 +1809,7 @@ export default function ProjectDetail() {
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Select
                                         size="small"
-                                        aria-label="资产类型"
+                                        aria-label={t('assets.typeAria')}
                                         value={assetTypeFilter || ''}
                                         onChange={(v) => {
                                             setAssetTypeFilter(v ? String(v) : undefined)
@@ -1793,22 +1817,22 @@ export default function ProjectDetail() {
                                         }}
                                         style={{ width: 160 }}
                                     >
-                                        <Select.Option value="">全部资产类型</Select.Option>
+                                        <Select.Option value="">{t('assets.allTypes')}</Select.Option>
                                         {ASSET_TYPE_OPTIONS.map((opt) => (
                                             <Select.Option key={opt.value} value={opt.value}>
-                                                {opt.label}
+                                                {t(opt.label)}
                                             </Select.Option>
                                         ))}
                                     </Select>
                                     <RadioGroup
                                         type="button"
                                         buttonSize="small"
-                                        aria-label="资产视图"
+                                        aria-label={t('assets.viewAria')}
                                         value={assetViewMode}
                                         onChange={(e) => setAssetViewMode(e.target.value as 'gallery' | 'table')}
                                         options={[
-                                            { label: '图鉴', value: 'gallery' },
-                                            { label: '列表', value: 'table' },
+                                            { label: t('assets.galleryView'), value: 'gallery' },
+                                            { label: t('assets.listView'), value: 'table' },
                                         ]}
                                     />
                                 </div>
@@ -1820,7 +1844,7 @@ export default function ProjectDetail() {
                                             icon={<IconCopy />}
                                             onClick={() => setShowAssetMerge(true)}
                                         >
-                                            合并选中 ({selectedAssetIds.length})
+                                            {t('assets.mergeSelected', { count: selectedAssetIds.length })}
                                         </Button>
                                     )}
                                     <Button
@@ -1830,20 +1854,20 @@ export default function ProjectDetail() {
                                         loading={clusterMutation.isPending}
                                         onClick={() => clusterMutation.mutate()}
                                     >
-                                        相似聚类去重
+                                        {t('assets.cluster')}
                                     </Button>
                                     <Button size="small" theme="solid" icon={<IconPlus />} onClick={() => setShowCreateAsset(true)}>
-                                        新增资产
+                                        {t('assets.create')}
                                     </Button>
                                 </div>
                             </div>
 
-                            {assetsError && <LoadError text="创作资产加载失败，请稍后刷新重试。" />}
+                            {assetsError && <LoadError text={t('error.assetsLoad')} />}
                             {assetsLoading ? (
                                 <AssetGridSkeleton />
                             ) : assets.length === 0 ? (
-                                <EmptyState title="暂无资产记录">
-                                    <div>理解漫画章节后会自动识别角色、关键道具与场景，并截取参考图；也可以手动新增。</div>
+                                <EmptyState title={t('assets.emptyTitle')}>
+                                    <div>{t('assets.emptyBody')}</div>
                                     <Button
                                         size="small"
                                         theme="light"
@@ -1851,13 +1875,14 @@ export default function ProjectDetail() {
                                         className="mt-2"
                                         onClick={() => setShowCreateAsset(true)}
                                     >
-                                        新增资产
+                                        {t('assets.create')}
                                     </Button>
                                 </EmptyState>
                             ) : assetViewMode === 'gallery' ? (
                                 <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
                                     {assets.map((asset) => {
-                                        const typeLabel = ASSET_TYPE_META[asset.type] || asset.type
+                                        const typeKey: AssetTypeKey | undefined = ASSET_TYPE_KEYS[asset.type]
+                                        const typeLabel = typeKey ? t(typeKey) : asset.type
                                         const epCount = Object.keys(asset.episode_ids || {}).length
                                         const vtags = asset.tags?.visual_tags || []
                                         const aliases = asset.tags?.aliases || []
@@ -1874,7 +1899,7 @@ export default function ProjectDetail() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setImageAsset(asset)}
-                                                    aria-label={`查看 ${asset.name} 的参考图`}
+                                                    aria-label={t('assets.viewReferencesAria', { name: asset.name })}
                                                     className="block w-full aspect-[3/4] cursor-pointer overflow-hidden bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)]"
                                                 >
                                                     {asset.preview_image_path ? (
@@ -1902,7 +1927,7 @@ export default function ProjectDetail() {
                                                         </h3>
                                                         <Checkbox
                                                             checked={checked}
-                                                            aria-label={`选择 ${asset.name}`}
+                                                            aria-label={t('assets.selectAria', { name: asset.name })}
                                                             onChange={(e) => {
                                                                 if (e.target.checked) {
                                                                     setSelectedAssetIds([...selectedAssetIds, asset.id])
@@ -1914,29 +1939,29 @@ export default function ProjectDetail() {
                                                     </div>
                                                     <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[12px] text-[var(--text-muted)]">
                                                         <span>{typeLabel}</span>
-                                                        {epCount > 0 && <span className="mf-num">{epCount} 话</span>}
+                                                        {epCount > 0 && <span className="mf-num">{t('unit.episodeCount', { count: epCount })}</span>}
                                                         {asset.tags?.role && <span>{asset.tags.role}</span>}
                                                         {aliases.length > 0 && (
-                                                            <span className="truncate">别名：{aliases.join(' / ')}</span>
+                                                            <span className="truncate">{t('assets.aliasesLabel')}{aliases.join(' / ')}</span>
                                                         )}
                                                     </div>
                                                     <p className="m-0 text-[13px] leading-[1.6] text-[var(--text-secondary)]" title={asset.description || undefined}>
-                                                        {asset.description ? brief(asset.description, 30) : '暂无外貌或设定描述'}
+                                                        {asset.description ? brief(asset.description, 30) : t('assets.noDescription')}
                                                     </p>
                                                     {asset.tags?.speech_style && (
                                                         <p className="m-0 text-[12px] leading-[1.5] text-[var(--text-secondary)]">
-                                                            <span className="font-medium text-[var(--text-primary)]">语气：</span>
+                                                            <span className="font-medium text-[var(--text-primary)]">{t('assets.speechStyle')}</span>
                                                             {asset.tags.speech_style}
                                                         </p>
                                                     )}
                                                     {vtags.length > 0 && (
                                                         <div className="flex flex-wrap gap-1">
-                                                            {vtags.slice(0, 4).map((t, idx) => (
+                                                            {vtags.slice(0, 4).map((tag, idx) => (
                                                                 <span
                                                                     key={idx}
                                                                     className="rounded border border-[var(--border)] px-2 py-1.5 text-[12px] leading-[1.4] text-[var(--text-muted)]"
                                                                 >
-                                                                    {String(t)}
+                                                                    {String(tag)}
                                                                 </span>
                                                             ))}
                                                         </div>
@@ -1945,10 +1970,10 @@ export default function ProjectDetail() {
                                                 <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] px-3 py-2">
                                                     <div className="flex items-center gap-1">
                                                         <Button size="small" theme="light" onClick={() => setImageAsset(asset)}>
-                                                            参考图 ({asset.image_count || 0})
+                                                            {t('assets.references', { count: asset.image_count || 0 })}
                                                         </Button>
                                                         <Button size="small" theme="light" onClick={() => setEditingAsset(asset)}>
-                                                            编辑
+                                                            {t('common:action.edit')}
                                                         </Button>
                                                     </div>
                                                     <div className="flex items-center gap-1">
@@ -1956,7 +1981,7 @@ export default function ProjectDetail() {
                                                             size="small"
                                                             theme="borderless"
                                                             icon={<IconSearch />}
-                                                            aria-label="查看相似资产"
+                                                            aria-label={t('assets.findSimilarAria')}
                                                             onClick={() => {
                                                                 assetService
                                                                     .findSimilar(asset.id)
@@ -1972,10 +1997,10 @@ export default function ProjectDetail() {
                                                             type="danger"
                                                             theme="borderless"
                                                             icon={<IconDelete />}
-                                                            aria-label={`删除 ${asset.name}`}
+                                                            aria-label={t('assets.deleteAria', { name: asset.name })}
                                                             onClick={() => {
                                                                 Modal.confirm({
-                                                                    title: `确认删除资产 "${asset.name}"？`,
+                                                                    title: t('confirm.deleteAssetTitle', { name: asset.name }),
                                                                     onOk: () => deleteAssetMutation.mutate(asset.id),
                                                                 })
                                                             }}
@@ -1993,40 +2018,41 @@ export default function ProjectDetail() {
                                     pagination={false}
                                     columns={[
                                         {
-                                            title: '名称',
+                                            title: t('field.name'),
                                             dataIndex: 'name',
                                             key: 'name',
                                             width: 150,
-                                            render: (t: string) => <span className="font-medium text-[var(--text-primary)]">{t}</span>,
+                                            render: (text: string) => <span className="font-medium text-[var(--text-primary)]">{text}</span>,
                                         },
                                         {
-                                            title: '类型',
+                                            title: t('field.type'),
                                             dataIndex: 'type',
                                             key: 'type',
                                             width: 110,
-                                            render: (t: string) => (
-                                                <span className="text-[var(--text-secondary)]">{ASSET_TYPE_META[t] || t}</span>
-                                            ),
+                                            render: (type: string) => {
+                                                const key: AssetTypeKey | undefined = ASSET_TYPE_KEYS[type]
+                                                return <span className="text-[var(--text-secondary)]">{key ? t(key) : type}</span>
+                                            },
                                         },
-                                        { title: '外貌与设定描述', dataIndex: 'description', key: 'description' },
+                                        { title: t('assets.colDescription'), dataIndex: 'description', key: 'description' },
                                         {
-                                            title: '参考图',
+                                            title: t('assets.colReferences'),
                                             dataIndex: 'image_count',
                                             key: 'image_count',
                                             width: 90,
-                                            render: (c: number) => <span className="mf-num">{c || 0} 张</span>,
+                                            render: (c: number) => <span className="mf-num">{t('assets.imageCount', { count: c || 0 })}</span>,
                                         },
                                         {
-                                            title: '操作',
+                                            title: t('assets.colActions'),
                                             key: 'actions',
                                             width: 180,
                                             render: (_: unknown, record: Asset) => (
                                                 <div className="flex gap-1">
                                                     <Button size="small" theme="light" onClick={() => setImageAsset(record)}>
-                                                        参考图
+                                                        {t('assets.referencesShort')}
                                                     </Button>
                                                     <Button size="small" theme="light" onClick={() => setEditingAsset(record)}>
-                                                        编辑
+                                                        {t('common:action.edit')}
                                                     </Button>
                                                 </div>
                                             ),
@@ -2043,7 +2069,7 @@ export default function ProjectDetail() {
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex items-center gap-2">
                                     <span className="mf-label" id="pit-status-label">
-                                        伏笔状态
+                                        {t('pitsTable.statusLabel')}
                                     </span>
                                     <Select
                                         size="small"
@@ -2055,28 +2081,28 @@ export default function ProjectDetail() {
                                         }}
                                         style={{ width: 150 }}
                                     >
-                                        <Select.Option value="">全部伏笔</Select.Option>
-                                        <Select.Option value="open">待回收伏笔</Select.Option>
-                                        <Select.Option value="resolved">已回收伏笔</Select.Option>
-                                        <Select.Option value="abandoned">已搁置</Select.Option>
+                                        <Select.Option value="">{t('pitsTable.all')}</Select.Option>
+                                        <Select.Option value="open">{t('pitStatus.open')}</Select.Option>
+                                        <Select.Option value="resolved">{t('pitsTable.resolved')}</Select.Option>
+                                        <Select.Option value="abandoned">{t('pitStatus.abandoned')}</Select.Option>
                                     </Select>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                     {hasSourceMemory && (
                                         <Link to="?view=pits&mode=source" className="mf-link text-[13px]">
-                                            查看原著伏笔
+                                            {t('pitsToolbar.viewSourcePits')}
                                         </Link>
                                     )}
                                     <Button size="small" theme="light" onClick={() => setPitViewMode('timeline')}>
-                                        返回时间线轨道视图
+                                        {t('pitsToolbar.backToTimeline')}
                                     </Button>
                                     <Button size="small" theme="solid" icon={<IconPlus />} onClick={() => setShowCreatePit(true)}>
-                                        手动埋设新伏笔
+                                        {t('pitsToolbar.createPitNew')}
                                     </Button>
                                 </div>
                             </div>
 
-                            {pitsError && <LoadError text="伏笔加载失败，请稍后刷新重试。" />}
+                            {pitsError && <LoadError text={t('error.pitsLoad')} />}
                             {pitsLoading ? (
                                 <TableSkeleton rows={4} />
                             ) : (
@@ -2108,11 +2134,11 @@ export default function ProjectDetail() {
 
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <p className="m-0 max-w-[60ch] text-[13px] text-[var(--text-muted)]">
-                                    从选定章节派生分支续画 IF 剧情。成稿写回可能更新项目共享的故事圣经、资产和伏笔。
+                                    {t('branches.hint')}
                                 </p>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Button size="small" theme="light" icon={<IconCopy />} onClick={() => setShowFork(true)}>
-                                        派生分支 (Fork)
+                                        {t('branches.fork')}
                                     </Button>
                                     <Button
                                         size="small"
@@ -2123,7 +2149,7 @@ export default function ProjectDetail() {
                                             setShowDiff(true)
                                         }}
                                     >
-                                        对比差异
+                                        {t('branches.diff')}
                                     </Button>
                                     <Button
                                         size="small"
@@ -2133,15 +2159,15 @@ export default function ProjectDetail() {
                                             setShowMerge(true)
                                         }}
                                     >
-                                        合并成果
+                                        {t('branches.merge')}
                                     </Button>
                                     <Button size="small" theme="solid" icon={<IconPlus />} onClick={() => setShowCreateBranch(true)}>
-                                        新建空分支
+                                        {t('branches.createEmpty')}
                                     </Button>
                                 </div>
                             </div>
 
-                            {branchesError && <LoadError text="分支加载失败，请稍后刷新重试。" />}
+                            {branchesError && <LoadError text={t('error.branchesLoad')} />}
                             <Table
                                 columns={branchColumns}
                                 dataSource={branches || []}
@@ -2162,7 +2188,7 @@ export default function ProjectDetail() {
 
             {/* MODAL: IMPORT EPISODE */}
             <Modal
-                title="导入漫画章节 (图片或 ZIP)"
+                title={t('importModal.title')}
                 visible={showImport}
                 onCancel={() => {
                     setShowImport(false)
@@ -2189,7 +2215,7 @@ export default function ProjectDetail() {
                         auto_understand: true,
                     }}
                 >
-                    <Form.Select field="branch_id" label="所属分支" style={{ width: '100%' }}>
+                    <Form.Select field="branch_id" label={t('importModal.branch')} style={{ width: '100%' }}>
                         {branches?.map((b) => (
                             <Select.Option key={b.id} value={b.id}>
                                 {b.name}
@@ -2199,25 +2225,25 @@ export default function ProjectDetail() {
                     <div className="grid grid-cols-2 gap-3">
                         <Form.InputNumber
                             field="number"
-                            label="排序序号"
+                            label={t('importModal.order')}
                             min={0.01}
                             step={1}
                             style={{ width: '100%' }}
                             rules={[{ required: true }]}
                         />
-                        <Form.Input field="label" label="展示话数 (如 12, 12.5, 番外1)" />
+                        <Form.Input field="label" label={t('importModal.displayLabel')} />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
-                        <Form.Select field="category" label="章节分类" style={{ width: '100%' }} initValue="regular">
-                            <Select.Option value="regular">正篇</Select.Option>
-                            <Select.Option value="special">番外</Select.Option>
-                            <Select.Option value="extra">加笔</Select.Option>
+                        <Form.Select field="category" label={t('importModal.category')} style={{ width: '100%' }} initValue="regular">
+                            <Select.Option value="regular">{t('category.regular')}</Select.Option>
+                            <Select.Option value="special">{t('category.special')}</Select.Option>
+                            <Select.Option value="extra">{t('category.extra')}</Select.Option>
                         </Form.Select>
-                        <Form.Input field="title" label="章节标题（可选）" />
+                        <Form.Input field="title" label={t('importModal.titleField')} />
                     </div>
-                    <Form.Checkbox field="auto_understand" label="导入后立即执行多模态剧情理解（若一次导入多话，建议取消勾选后用「一键按序理解全书」）" />
+                    <Form.Checkbox field="auto_understand" label={t('importModal.autoUnderstand')} />
                     <div className="mb-4">
-                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">漫画页面图片或单话 ZIP 压缩包</label>
+                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">{t('importModal.filesLabel')}</label>
                         <input
                             type="file"
                             multiple
@@ -2226,13 +2252,13 @@ export default function ProjectDetail() {
                             className="block w-full text-sm text-[var(--text-secondary)] file:mr-4 file:py-1.5 file:px-3 file:rounded-[4px] file:border file:border-[var(--border)] file:text-xs file:font-medium file:bg-[var(--bg-elevated)] file:text-[var(--text-primary)] hover:file:border-[var(--accent)]"
                         />
                         {uploadFiles.length > 0 && (
-                            <div className="mt-1.5 text-[12px] text-[var(--accent)]">已选择 {uploadFiles.length} 个文件（将按文件名自然序排列页码）</div>
+                            <div className="mt-1.5 text-[12px] text-[var(--accent)]">{t('importModal.filesSelected', { count: uploadFiles.length })}</div>
                         )}
                     </div>
                     <div className="flex justify-end gap-2">
-                        <Button onClick={() => setShowImport(false)}>取消</Button>
+                        <Button onClick={() => setShowImport(false)}>{t('common:action.cancel')}</Button>
                         <Button htmlType="submit" theme="solid" loading={importMutation.isPending}>
-                            开始导入
+                            {t('importModal.submit')}
                         </Button>
                     </div>
                 </Form>
@@ -2240,7 +2266,7 @@ export default function ProjectDetail() {
 
             {/* MODAL: CONTINUE GENERATION */}
             <Modal
-                title="续画下一话"
+                title={t('action.continueNext')}
                 visible={showContinue}
                 onCancel={() => setShowContinue(false)}
                 footer={null}
@@ -2248,16 +2274,16 @@ export default function ProjectDetail() {
             >
                 <div className="space-y-4">
                     <div>
-                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">接续自哪一话（严格截断未来剧透）</label>
+                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">{t('continueModal.baseLabel')}</label>
                         <Select
                             value={continueForm.base_episode_id}
                             onChange={(v) => setContinueForm({ ...continueForm, base_episode_id: String(v || '') })}
                             style={{ width: '100%' }}
-                            placeholder="选择基础章节"
+                            placeholder={t('continueModal.basePlaceholder')}
                         >
                             {continuationEpisodes.map((e: Episode) => (
                                 <Select.Option key={e.id} value={e.id}>
-                                    第 {e.label} 话：{e.title || STATUS_META[e.status]?.label || e.status}
+                                    {t('episodeOption', { number: e.label, title: e.title || (STATUS_META[e.status] ? t(STATUS_META[e.status].label) : e.status) })}
                                 </Select.Option>
                             ))}
                         </Select>
@@ -2267,29 +2293,29 @@ export default function ProjectDetail() {
                         onClick={() => {
                             setShowContinue(false)
                             navigate(`/projects/${projectId}/episodes/${continueForm.base_episode_id}?continue=novel`)
-                        }}>按原著续画</Button>
+                        }}>{t('continueModal.bySource')}</Button>
                     {!linkedBase && <>
                     <div className="space-y-1 border-t border-[var(--border)] pt-3">
-                        <h3 className="m-0 text-[14px] font-semibold">自由续画</h3>
-                        <p className="m-0 text-[13px] text-[var(--text-secondary)]">根据上话结尾、角色状态和未解伏笔编写并审校分镜。{CONTINUE_PAGE_ART}</p>
+                        <h3 className="m-0 text-[14px] font-semibold">{t('source.generated')}</h3>
+                        <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('continueModal.freeHint')}{continuePageArt()}</p>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <div>
-                            <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">本话叙事基调</label>
+                            <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">{t('continueModal.tone')}</label>
                             <Select
                                 value={continueForm.tone}
                                 onChange={(v) => setContinueForm({ ...continueForm, tone: String(v || 'main') })}
                                 style={{ width: '100%' }}
                             >
-                                <Select.Option value="main">主线推进 (Main Plot)</Select.Option>
-                                <Select.Option value="pit_resolve">伏笔回收揭秘 (Resolve Pit)</Select.Option>
-                                <Select.Option value="climax">高潮决战 / 转折 (Climax)</Select.Option>
-                                <Select.Option value="daily">日常互动 / 羁绊升温 (Daily)</Select.Option>
-                                <Select.Option value="filler">支线过渡章 (Side Story)</Select.Option>
+                                <Select.Option value="main">{t('tone.main')}</Select.Option>
+                                <Select.Option value="pit_resolve">{t('tone.pitResolve')}</Select.Option>
+                                <Select.Option value="climax">{t('tone.climax')}</Select.Option>
+                                <Select.Option value="daily">{t('tone.daily')}</Select.Option>
+                                <Select.Option value="filler">{t('tone.filler')}</Select.Option>
                             </Select>
                         </div>
                         <div>
-                            <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">上下文预算策略</label>
+                            <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">{t('continueModal.contextProfile')}</label>
                             <Select
                                 value={continueForm.context_profile}
                                 onChange={(v) =>
@@ -2300,53 +2326,53 @@ export default function ProjectDetail() {
                                 }
                                 style={{ width: '100%' }}
                             >
-                                <Select.Option value="quality">效果优先 200K+ (64K 预算)</Select.Option>
-                                <Select.Option value="balanced">均衡模式 128K (28K 预算)</Select.Option>
-                                <Select.Option value="cost">成本优先 32K (10K 预算)</Select.Option>
+                                <Select.Option value="quality">{t('contextProfile.quality')}</Select.Option>
+                                <Select.Option value="balanced">{t('contextProfile.balanced')}</Select.Option>
+                                <Select.Option value="cost">{t('contextProfile.cost')}</Select.Option>
                             </Select>
                         </div>
                     </div>
                     <div>
-                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">自定义新话标题（可选）</label>
+                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">{t('continueModal.customTitle')}</label>
                         <Input
                             value={continueForm.title}
                             onChange={(v) => setContinueForm({ ...continueForm, title: v })}
-                            placeholder="留空则由编剧模型自动拟定"
+                            placeholder={t('continueModal.customTitlePlaceholder')}
                         />
                     </div>
                     <div>
-                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">导演剧情指令（可选）</label>
+                        <label className="mb-1 block text-[13px] font-medium text-[var(--text-primary)]">{t('continueModal.instructions')}</label>
                         <TextArea
                             value={continueForm.custom_instructions}
                             onChange={(v) => setContinueForm({ ...continueForm, custom_instructions: v })}
-                            placeholder="例如：本话让小樱和阿明解读爷爷留下的发光信件，揭示星之匣真正的来历，结尾引出新的神秘人物…"
+                            placeholder={t('continueModal.instructionsPlaceholder')}
                             rows={3}
                         />
                     </div>
                     <div className="grid grid-cols-3 gap-3">
                         <div>
-                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">生图引擎</label>
+                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">{t('continueModal.imageBackend')}</label>
                             <Select
                                 value={continueForm.image_backend}
                                 onChange={(v) => setContinueForm({ ...continueForm, image_backend: v ? String(v) : undefined })}
                                 style={{ width: '100%' }}
-                                placeholder="默认配置"
+                                placeholder={t('continueModal.defaultBackend')}
                             >
-                                <Select.Option value="antigravity">Antigravity (原生生图)</Select.Option>
-                                <Select.Option value="codex_imagegen">Codex ImageGen（本机）</Select.Option>
+                                <Select.Option value="antigravity">{t('imageBackend.antigravity')}</Select.Option>
+                                <Select.Option value="codex_imagegen">{t('imageBackend.codex')}</Select.Option>
                                 <Select.Option value="openai">OpenAI (GPT-Image)</Select.Option>
                                 <Select.Option value="gemini">Gemini (Nano Banana)</Select.Option>
                                 <Select.Option value="custom">Custom HTTP</Select.Option>
-                                <Select.Option value="mock">Mock 预览模式</Select.Option>
+                                <Select.Option value="mock">{t('imageBackend.mock')}</Select.Option>
                             </Select>
                         </div>
                         <div>
-                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">生图模型</label>
+                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">{t('continueModal.imageModel')}</label>
                             <Select
                                 value={continueForm.image_model}
                                 onChange={(v) => setContinueForm({ ...continueForm, image_model: v ? String(v) : undefined })}
                                 style={{ width: '100%' }}
-                                placeholder="默认模型"
+                                placeholder={t('continueModal.defaultModel')}
                             >
                                 <Select.Option value="gpt-image-2">gpt-image-2</Select.Option>
                                 <Select.Option value="gemini-3.1-flash-image">gemini-3.1-flash-image (NB2)</Select.Option>
@@ -2354,26 +2380,26 @@ export default function ProjectDetail() {
                             </Select>
                         </div>
                         <div>
-                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">整页画幅</label>
+                            <label className="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">{t('continueModal.imageSize')}</label>
                             <Select
                                 value={continueForm.image_size}
                                 onChange={(v) => setContinueForm({ ...continueForm, image_size: String(v || '1024x1024') })}
                                 style={{ width: '100%' }}
                             >
-                                <Select.Option value="1024x1024">自动 (竖版漫画页)</Select.Option>
-                                <Select.Option value="1024x1536">1024x1536 (竖构图)</Select.Option>
+                                <Select.Option value="1024x1024">{t('imageSize.auto')}</Select.Option>
+                                <Select.Option value="1024x1536">{t('imageSize.portrait')}</Select.Option>
                             </Select>
                         </div>
                     </div>
                     <div className="flex justify-end gap-2 pt-2">
-                        <Button onClick={() => setShowContinue(false)}>取消</Button>
+                        <Button onClick={() => setShowContinue(false)}>{t('common:action.cancel')}</Button>
                         <Button
                             theme="solid"
                             loading={continueMutation.isPending}
                             disabled={!continueForm.base_episode_id}
                             onClick={() => continueMutation.mutate()}
                         >
-                            启动自由续画
+                            {t('continueModal.start')}
                         </Button>
                     </div>
                     </>}
@@ -2381,7 +2407,7 @@ export default function ProjectDetail() {
             </Modal>
 
             {/* MODAL: CREATE PIT */}
-            <Modal title="手动埋设伏笔" visible={showCreatePit} onCancel={() => setShowCreatePit(false)} footer={null}>
+            <Modal title={t('pitsToolbar.createPit')} visible={showCreatePit} onCancel={() => setShowCreatePit(false)} footer={null}>
                 <Form
                     onSubmit={(values: Record<string, unknown>) => {
                         createPitMutation.mutate({
@@ -2394,21 +2420,21 @@ export default function ProjectDetail() {
                     }}
                     initValues={{ priority: 8, introduced_episode_id: episodes[episodes.length - 1]?.id }}
                 >
-                    <Form.Input field="title" label="伏笔简述标题" rules={[{ required: true }]} />
-                    <Form.TextArea field="description" label="详细悬念说明" rows={3} />
-                    <Form.InputNumber field="priority" label="重要度 (0-10，≥8 为核心主线)" min={0} max={10} />
-                    <Form.Select field="introduced_episode_id" label="埋设章节" style={{ width: '100%' }} rules={[{ required: true }]}>
+                    <Form.Input field="title" label={t('pitModal.titleField')} rules={[{ required: true }]} />
+                    <Form.TextArea field="description" label={t('pitModal.descriptionField')} rows={3} />
+                    <Form.InputNumber field="priority" label={t('pitModal.priorityField')} min={0} max={10} />
+                    <Form.Select field="introduced_episode_id" label={t('pitModal.introducedField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                         {episodes.map((e: Episode) => (
                             <Select.Option key={e.id} value={e.id}>
-                                第 {e.label} 话：{e.title || e.status}
+                                {t('episodeOption', { number: e.label, title: e.title || e.status })}
                             </Select.Option>
                         ))}
                     </Form.Select>
-                    <Form.Input field="trigger_hint" label="回收触发时机提示（可选）" />
+                    <Form.Input field="trigger_hint" label={t('pitModal.triggerHintField')} />
                     <div className="flex justify-end gap-2 mt-4">
-                        <Button onClick={() => setShowCreatePit(false)}>取消</Button>
+                        <Button onClick={() => setShowCreatePit(false)}>{t('common:action.cancel')}</Button>
                         <Button htmlType="submit" theme="solid" loading={createPitMutation.isPending}>
-                            保存伏笔
+                            {t('pitModal.submit')}
                         </Button>
                     </div>
                 </Form>
@@ -2416,7 +2442,7 @@ export default function ProjectDetail() {
 
             {/* MODAL: RESOLVE PIT */}
             <Modal
-                title="标记伏笔回收"
+                title={t('resolveModal.title')}
                 visible={showResolvePit}
                 onCancel={() => {
                     setShowResolvePit(false)
@@ -2438,17 +2464,17 @@ export default function ProjectDetail() {
                             <div className="mb-1 font-semibold text-[var(--text-primary)]">{resolvingPit.title}</div>
                             <div>{resolvingPit.description}</div>
                         </div>
-                        <Form.Select field="resolved_episode_id" label="在哪一话完成回收" style={{ width: '100%' }} rules={[{ required: true }]}>
+                        <Form.Select field="resolved_episode_id" label={t('resolveModal.episodeField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                             {episodes.map((e: Episode) => (
                                 <Select.Option key={e.id} value={e.id}>
-                                    第 {e.label} 话：{e.title || e.status}
+                                    {t('episodeOption', { number: e.label, title: e.title || e.status })}
                                 </Select.Option>
                             ))}
                         </Form.Select>
                         <div className="flex justify-end gap-2 mt-4">
-                            <Button onClick={() => setShowResolvePit(false)}>取消</Button>
+                            <Button onClick={() => setShowResolvePit(false)}>{t('common:action.cancel')}</Button>
                             <Button htmlType="submit" theme="solid" loading={resolvePitMutation.isPending}>
-                                确认已回收
+                                {t('resolveModal.submit')}
                             </Button>
                         </div>
                     </Form>
@@ -2457,7 +2483,7 @@ export default function ProjectDetail() {
 
             {/* MODAL: ASSET IMAGES */}
             <Modal
-                title={`视觉参考锚点：${imageAsset?.name || ''}`}
+                title={t('imagesModal.title', { name: imageAsset?.name || '' })}
                 visible={!!imageAsset}
                 onCancel={() => setImageAsset(null)}
                 footer={null}
@@ -2465,10 +2491,10 @@ export default function ProjectDetail() {
             >
                 <div className="flex flex-wrap items-center gap-3 mb-4">
                     <Select value={uploadImageKind} onChange={(v) => setUploadImageKind(String(v))} style={{ width: 170 }}>
-                        <Select.Option value="reference">标准设定图</Select.Option>
-                        <Select.Option value="turnaround">多视角三视图</Select.Option>
-                        <Select.Option value="thumbnail">漫画原画截框</Select.Option>
-                        <Select.Option value="lora_dataset">训练集素材</Select.Option>
+                        <Select.Option value="reference">{t('imageKind.reference')}</Select.Option>
+                        <Select.Option value="turnaround">{t('imageKind.turnaround')}</Select.Option>
+                        <Select.Option value="thumbnail">{t('imageKind.thumbnail')}</Select.Option>
+                        <Select.Option value="lora_dataset">{t('imageKind.loraDataset')}</Select.Option>
                     </Select>
                     <input
                         ref={fileInputRef}
@@ -2496,7 +2522,7 @@ export default function ProjectDetail() {
                             fileInputRef.current?.click()
                         }}
                     >
-                        上传参考图
+                        {t('imagesModal.upload')}
                     </Button>
                     <Button
                         loading={uploadImageMutation.isPending}
@@ -2505,9 +2531,9 @@ export default function ProjectDetail() {
                             fileInputRef.current?.click()
                         }}
                     >
-                        上传并设为主图
+                        {t('imagesModal.uploadPrimary')}
                     </Button>
-                    <span className="text-[12px] text-[var(--text-muted)]">更换主图会保留旧参考图，之后出图优先使用新主图。</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">{t('imagesModal.replaceHint')}</span>
                 </div>
 
                 {assetImagesLoading ? (
@@ -2520,8 +2546,8 @@ export default function ProjectDetail() {
                         ))}
                     </div>
                 ) : (assetImagesData?.items || []).length === 0 ? (
-                    <EmptyState title="暂无参考图">
-                        <div>可上传角色立绘或漫画截图。</div>
+                    <EmptyState title={t('imagesModal.emptyTitle')}>
+                        <div>{t('imagesModal.emptyBody')}</div>
                     </EmptyState>
                 ) : (
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
@@ -2548,14 +2574,14 @@ export default function ProjectDetail() {
                                         <div className="flex min-w-0 items-center gap-1.5">
                                             <Tag size="small" style={isPrimary || isAutomaticPrimary ? { backgroundColor: 'var(--accent-subtle)', color: 'var(--accent)' } : undefined}>
                                                 {isPrimary
-                                                    ? '主图'
+                                                    ? t('imageBadge.primary')
                                                     : isAutomaticPrimary
-                                                      ? '自动主图'
+                                                      ? t('imageBadge.autoPrimary')
                                                       : img.kind === 'reference'
-                                                        ? '设定图'
+                                                        ? t('imageBadge.reference')
                                                         : img.kind === 'turnaround'
-                                                          ? '三视图'
-                                                          : '候选图'}
+                                                          ? t('imageBadge.turnaround')
+                                                          : t('imageBadge.candidate')}
                                             </Tag>
                                             {typeof score === 'number' && score > 0 && (
                                                 <span className="mf-num whitespace-nowrap text-[12px] text-[var(--text-muted)]">
@@ -2571,7 +2597,7 @@ export default function ProjectDetail() {
                                                     loading={setPrimaryImageMutation.isPending}
                                                     onClick={() => setPrimaryImageMutation.mutate(img.id)}
                                                 >
-                                                    设为主图
+                                                    {t('imagesModal.setPrimary')}
                                                 </Button>
                                             )}
                                             <Button
@@ -2579,7 +2605,7 @@ export default function ProjectDetail() {
                                                 type="danger"
                                                 theme="borderless"
                                                 icon={<IconDelete />}
-                                                aria-label="删除参考图"
+                                                aria-label={t('imagesModal.deleteAria')}
                                                 loading={deleteImageMutation.isPending}
                                                 onClick={() => deleteImageMutation.mutate(img.id)}
                                             />
@@ -2596,7 +2622,7 @@ export default function ProjectDetail() {
                                                     target="_blank"
                                                     title={sourceUrl}
                                                 >
-                                                    查看来源
+                                                    {t('imagesModal.viewSource')}
                                                 </a>
                                             )}
                                         </div>
@@ -2609,7 +2635,7 @@ export default function ProjectDetail() {
             </Modal>
 
             {/* MODAL: CREATE / EDIT / MERGE / SIMILAR / CLUSTER ASSETS */}
-            <Modal title="手动新增视觉资产" visible={showCreateAsset} onCancel={() => setShowCreateAsset(false)} footer={null}>
+            <Modal title={t('createAssetModal.title')} visible={showCreateAsset} onCancel={() => setShowCreateAsset(false)} footer={null}>
                 <Form
                     onSubmit={(values: Record<string, unknown>) => {
                         createAssetMutation.mutate({
@@ -2621,26 +2647,26 @@ export default function ProjectDetail() {
                     }}
                     initValues={{ type: 'character' }}
                 >
-                    <Form.Select field="type" label="资产类型" style={{ width: '100%' }} rules={[{ required: true }]}>
+                    <Form.Select field="type" label={t('createAssetModal.typeField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                         {ASSET_TYPE_OPTIONS.map((opt) => (
                             <Select.Option key={opt.value} value={opt.value}>
-                                {opt.label}
+                                {t(opt.label)}
                             </Select.Option>
                         ))}
                     </Form.Select>
-                    <Form.Input field="name" label="名称" rules={[{ required: true }]} />
-                    <Form.TextArea field="description" label="外貌 / 材质 / 场景视觉细节描述" rows={4} />
-                    <Form.Input field="visual_tags" label="英文视觉 Prompt 标签（逗号分隔，可选）" placeholder="pink twin-tails, blue sailor uniform, star-shaped key" />
+                    <Form.Input field="name" label={t('field.name')} rules={[{ required: true }]} />
+                    <Form.TextArea field="description" label={t('createAssetModal.descriptionField')} rows={4} />
+                    <Form.Input field="visual_tags" label={t('createAssetModal.tagsField')} placeholder="pink twin-tails, blue sailor uniform, star-shaped key" />
                     <div className="flex justify-end gap-2 mt-4">
-                        <Button onClick={() => setShowCreateAsset(false)}>取消</Button>
+                        <Button onClick={() => setShowCreateAsset(false)}>{t('common:action.cancel')}</Button>
                         <Button htmlType="submit" theme="solid" loading={createAssetMutation.isPending}>
-                            创建资产
+                            {t('createAssetModal.submit')}
                         </Button>
                     </div>
                 </Form>
             </Modal>
 
-            <Modal title="编辑资产设定" visible={!!editingAsset} onCancel={() => setEditingAsset(null)} footer={null}>
+            <Modal title={t('editAssetModal.title')} visible={!!editingAsset} onCancel={() => setEditingAsset(null)} footer={null}>
                 {editingAsset && (
                     <Form
                         onSubmit={(values: Record<string, unknown>) => {
@@ -2668,16 +2694,16 @@ export default function ProjectDetail() {
                             speech_style: editingAsset.tags?.speech_style || '',
                         }}
                     >
-                        <Form.Input field="name" label="名称" rules={[{ required: true }]} />
-                        <Form.TextArea field="description" label="视觉与背景描述" rows={4} />
-                        <Form.Input field="visual_tags" label="英文视觉标签（逗号分隔）" />
+                        <Form.Input field="name" label={t('field.name')} rules={[{ required: true }]} />
+                        <Form.TextArea field="description" label={t('editAssetModal.descriptionField')} rows={4} />
+                        <Form.Input field="visual_tags" label={t('editAssetModal.tagsField')} />
                         {editingAsset.type === 'character' && (
-                            <Form.Input field="speech_style" label="角色说话语气 / 口癖特征" />
+                            <Form.Input field="speech_style" label={t('editAssetModal.speechStyleField')} />
                         )}
                         <div className="flex justify-end gap-2 mt-4">
-                            <Button onClick={() => setEditingAsset(null)}>取消</Button>
+                            <Button onClick={() => setEditingAsset(null)}>{t('common:action.cancel')}</Button>
                             <Button htmlType="submit" theme="solid" loading={updateAssetMutation.isPending}>
-                                保存修改
+                                {t('editAssetModal.submit')}
                             </Button>
                         </div>
                     </Form>
@@ -2685,7 +2711,7 @@ export default function ProjectDetail() {
             </Modal>
 
             <Modal
-                title={`合并选中的 ${selectedAssetIds.length} 项资产`}
+                title={t('mergeAssetModal.title', { count: selectedAssetIds.length })}
                 visible={showAssetMerge}
                 onCancel={() => setShowAssetMerge(false)}
                 footer={null}
@@ -2699,20 +2725,20 @@ export default function ProjectDetail() {
                         })
                     }}
                 >
-                    <Form.Input field="target_name" label="合并后的标准名称" rules={[{ required: true }]} />
-                    <Form.TextArea field="target_description" label="合并后描述（留空则自动拼接保留全部细节）" rows={3} />
+                    <Form.Input field="target_name" label={t('mergeAssetModal.nameField')} rules={[{ required: true }]} />
+                    <Form.TextArea field="target_description" label={t('mergeAssetModal.descriptionField')} rows={3} />
                     <div className="flex justify-end gap-2 mt-4">
-                        <Button onClick={() => setShowAssetMerge(false)}>取消</Button>
+                        <Button onClick={() => setShowAssetMerge(false)}>{t('common:action.cancel')}</Button>
                         <Button htmlType="submit" theme="solid" loading={assetMergeMutation.isPending}>
-                            执行合并
+                            {t('mergeAssetModal.submit')}
                         </Button>
                     </div>
                 </Form>
             </Modal>
 
-            <Modal title="相似资产检索结果" visible={showSimilar} onCancel={() => setShowSimilar(false)} footer={null}>
+            <Modal title={t('similarModal.title')} visible={showSimilar} onCancel={() => setShowSimilar(false)} footer={null}>
                 {similarAssets.length === 0 ? (
-                    <EmptyState title="未找到其他相似资产" />
+                    <EmptyState title={t('similarModal.empty')} />
                 ) : (
                     <Table
                         dataSource={similarAssets}
@@ -2720,10 +2746,10 @@ export default function ProjectDetail() {
                         pagination={false}
                         size="small"
                         columns={[
-                            { title: '名称', dataIndex: 'name', key: 'name' },
-                            { title: '类型', dataIndex: 'asset_type', key: 'asset_type', width: 90 },
+                            { title: t('field.name'), dataIndex: 'name', key: 'name' },
+                            { title: t('field.type'), dataIndex: 'asset_type', key: 'asset_type', width: 90 },
                             {
-                                title: '相似度',
+                                title: t('similarModal.similarity'),
                                 dataIndex: 'similarity',
                                 key: 'similarity',
                                 width: 100,
@@ -2735,7 +2761,7 @@ export default function ProjectDetail() {
             </Modal>
 
             <Modal
-                title="资产相似聚类结果"
+                title={t('clusterModal.title')}
                 visible={showClusterResult}
                 onCancel={() => setShowClusterResult(false)}
                 footer={null}
@@ -2746,13 +2772,13 @@ export default function ProjectDetail() {
                         <Descriptions
                             row
                             data={[
-                                { key: '总资产数', value: String(clusterData.total_assets) },
-                                { key: '潜在重复簇', value: String(clusterData.clusters.length) },
-                                { key: '独立资产', value: String(clusterData.unclustered) },
+                                { key: t('clusterModal.totalAssets'), value: String(clusterData.total_assets) },
+                                { key: t('clusterModal.duplicateClusters'), value: String(clusterData.clusters.length) },
+                                { key: t('clusterModal.standaloneAssets'), value: String(clusterData.unclustered) },
                             ]}
                         />
                         {clusterData.clusters.length === 0 ? (
-                            <EmptyState title="当前资产命名清晰，未发现重复簇" />
+                            <EmptyState title={t('clusterModal.empty')} />
                         ) : (
                             clusterData.clusters.map((group, idx) => (
                                 <div key={idx} className="space-y-2 rounded-lg border border-[var(--border)] p-3">
@@ -2767,7 +2793,7 @@ export default function ProjectDetail() {
                                                 setShowAssetMerge(true)
                                             }}
                                         >
-                                            一键合并此簇
+                                            {t('clusterModal.mergeCluster')}
                                         </Button>
                                     </div>
                                     <div className="flex flex-wrap gap-1.5">
@@ -2785,7 +2811,7 @@ export default function ProjectDetail() {
             </Modal>
 
             {/* BRANCH MODALS: CREATE / FORK / DIFF / MERGE */}
-            <Modal title="新建平行分支" visible={showCreateBranch} onCancel={() => setShowCreateBranch(false)} footer={null}>
+            <Modal title={t('createBranchModal.title')} visible={showCreateBranch} onCancel={() => setShowCreateBranch(false)} footer={null}>
                 <Form
                     onSubmit={(values: Record<string, unknown>) => {
                         createBranchMutation.mutate({
@@ -2794,18 +2820,18 @@ export default function ProjectDetail() {
                         })
                     }}
                 >
-                    <Form.Input field="name" label="分支名称" rules={[{ required: true }]} />
-                    <Form.TextArea field="description" label="分支剧情走向备注（可选）" />
+                    <Form.Input field="name" label={t('branchCol.name')} rules={[{ required: true }]} />
+                    <Form.TextArea field="description" label={t('createBranchModal.descriptionField')} />
                     <div className="flex justify-end gap-2 mt-4">
-                        <Button onClick={() => setShowCreateBranch(false)}>取消</Button>
+                        <Button onClick={() => setShowCreateBranch(false)}>{t('common:action.cancel')}</Button>
                         <Button htmlType="submit" theme="solid" loading={createBranchMutation.isPending}>
-                            创建分支
+                            {t('createBranchModal.submit')}
                         </Button>
                     </div>
                 </Form>
             </Modal>
 
-            <Modal title="从指定章节派生 IF 世界线 (Fork)" visible={showFork} onCancel={() => setShowFork(false)} footer={null}>
+            <Modal title={t('forkModal.title')} visible={showFork} onCancel={() => setShowFork(false)} footer={null}>
                 <Form
                     onSubmit={(values: Record<string, unknown>) => {
                         forkMutation.mutate({
@@ -2815,26 +2841,26 @@ export default function ProjectDetail() {
                         })
                     }}
                 >
-                    <Form.Select field="episode_id" label="分叉起点章节（继承该话及之前的章节记忆与页面）" style={{ width: '100%' }} rules={[{ required: true }]}>
+                    <Form.Select field="episode_id" label={t('forkModal.episodeField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                         {episodes.map((e: Episode) => (
                             <Select.Option key={e.id} value={e.id}>
-                                第 {e.label} 话：{e.title || e.status}
+                                {t('episodeOption', { number: e.label, title: e.title || e.status })}
                             </Select.Option>
                         ))}
                     </Form.Select>
-                    <Form.Input field="branch_name" label="新世界线名称" placeholder="例如：if-route-keep-box-sealed" rules={[{ required: true }]} />
-                    <Form.TextArea field="description" label="IF 线构想说明（可选）" />
+                    <Form.Input field="branch_name" label={t('forkModal.nameField')} placeholder={t('forkModal.namePlaceholder')} rules={[{ required: true }]} />
+                    <Form.TextArea field="description" label={t('forkModal.descriptionField')} />
                     <div className="flex justify-end gap-2 mt-4">
-                        <Button onClick={() => setShowFork(false)}>取消</Button>
+                        <Button onClick={() => setShowFork(false)}>{t('common:action.cancel')}</Button>
                         <Button htmlType="submit" theme="solid" loading={forkMutation.isPending}>
-                            确认派生分支
+                            {t('forkModal.submit')}
                         </Button>
                     </div>
                 </Form>
             </Modal>
 
             <Modal
-                title="对比分支差异 (Diff)"
+                title={t('diffModal.title')}
                 visible={showDiff}
                 onCancel={() => {
                     setShowDiff(false)
@@ -2852,14 +2878,14 @@ export default function ProjectDetail() {
                     }}
                 >
                     <div className="grid grid-cols-2 gap-4">
-                        <Form.Select field="source_branch_id" label="源分支 (Source)" style={{ width: '100%' }} rules={[{ required: true }]}>
+                        <Form.Select field="source_branch_id" label={t('diffModal.sourceField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                             {branches?.map((b) => (
                                 <Select.Option key={b.id} value={b.id}>
                                     {b.name}
                                 </Select.Option>
                             ))}
                         </Form.Select>
-                        <Form.Select field="target_branch_id" label="目标分支 (Target)" style={{ width: '100%' }} rules={[{ required: true }]}>
+                        <Form.Select field="target_branch_id" label={t('diffModal.targetField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                             {branches?.map((b) => (
                                 <Select.Option key={b.id} value={b.id}>
                                     {b.name}
@@ -2869,7 +2895,7 @@ export default function ProjectDetail() {
                     </div>
                     <div className="flex justify-end gap-2 mt-3">
                         <Button htmlType="submit" theme="solid" loading={diffMutation.isPending}>
-                            对比差异
+                            {t('branches.diff')}
                         </Button>
                     </div>
                 </Form>
@@ -2881,11 +2907,11 @@ export default function ProjectDetail() {
                             dataSource={diffResult.episodes}
                             rowKey={(r?: { number: number }) => String(r?.number ?? '')}
                             columns={[
-                                { title: '话数', dataIndex: 'label', key: 'label', width: 80 },
-                                { title: '源分支标题', dataIndex: 'title_source', key: 'title_source', render: (t: string | null) => t || '无' },
-                                { title: '目标分支标题', dataIndex: 'title_target', key: 'title_target', render: (t: string | null) => t || '无' },
-                                { title: '源状态', dataIndex: 'source_status', key: 'source_status', width: 100, render: (t: string | null) => t || '无' },
-                                { title: '目标状态', dataIndex: 'target_status', key: 'target_status', width: 100, render: (t: string | null) => t || '无' },
+                                { title: t('diffModal.numberCol'), dataIndex: 'label', key: 'label', width: 80 },
+                                { title: t('diffModal.sourceTitle'), dataIndex: 'title_source', key: 'title_source', render: (text: string | null) => text || t('fallback.none') },
+                                { title: t('diffModal.targetTitle'), dataIndex: 'title_target', key: 'title_target', render: (text: string | null) => text || t('fallback.none') },
+                                { title: t('diffModal.sourceStatus'), dataIndex: 'source_status', key: 'source_status', width: 100, render: (text: string | null) => text || t('fallback.none') },
+                                { title: t('diffModal.targetStatus'), dataIndex: 'target_status', key: 'target_status', width: 100, render: (text: string | null) => text || t('fallback.none') },
                             ]}
                         />
                     </div>
@@ -2893,7 +2919,7 @@ export default function ProjectDetail() {
             </Modal>
 
             <Modal
-                title="合并分支成果 (Merge)"
+                title={t('mergeModal.title')}
                 visible={showMerge}
                 onCancel={() => {
                     setShowMerge(false)
@@ -2910,14 +2936,14 @@ export default function ProjectDetail() {
                         }}
                     >
                         <div className="grid grid-cols-2 gap-4">
-                            <Form.Select field="source_branch_id" label="从哪个分支合并 (Source)" style={{ width: '100%' }} rules={[{ required: true }]}>
+                            <Form.Select field="source_branch_id" label={t('mergeModal.sourceField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                                 {branches?.map((b) => (
                                     <Select.Option key={b.id} value={b.id}>
                                         {b.name}
                                     </Select.Option>
                                 ))}
                             </Form.Select>
-                            <Form.Select field="target_branch_id" label="合并入目标分支 (Target)" style={{ width: '100%' }} rules={[{ required: true }]}>
+                            <Form.Select field="target_branch_id" label={t('mergeModal.targetField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                                 {branches?.map((b) => (
                                     <Select.Option key={b.id} value={b.id}>
                                         {b.name}
@@ -2926,16 +2952,16 @@ export default function ProjectDetail() {
                             </Form.Select>
                         </div>
                         <div className="flex justify-end gap-2 mt-4">
-                            <Button onClick={() => setShowMerge(false)}>取消</Button>
+                            <Button onClick={() => setShowMerge(false)}>{t('common:action.cancel')}</Button>
                             <Button htmlType="submit" theme="solid" loading={diffMutation.isPending}>
-                                分析可合并条目
+                                {t('mergeModal.analyze')}
                             </Button>
                         </div>
                     </Form>
                 ) : (
                     <div className="space-y-4">
                         {mergeItems.length === 0 ? (
-                            <EmptyState title="源分支没有目标分支缺失的新增章节、资产或伏笔" />
+                            <EmptyState title={t('mergeModal.empty')} />
                         ) : (
                             <Table
                                 size="small"
@@ -2943,10 +2969,10 @@ export default function ProjectDetail() {
                                 dataSource={mergeItems}
                                 rowKey={(r?: MergeItem) => `${r?.item_type}-${r?.source_id}`}
                                 columns={[
-                                    { title: '类型', dataIndex: 'item_type', key: 'item_type', width: 100 },
-                                    { title: '条目 ID', dataIndex: 'source_id', key: 'source_id' },
+                                    { title: t('field.type'), dataIndex: 'item_type', key: 'item_type', width: 100 },
+                                    { title: t('mergeModal.idCol'), dataIndex: 'source_id', key: 'source_id' },
                                     {
-                                        title: '决策',
+                                        title: t('mergeModal.decisionCol'),
                                         dataIndex: 'action',
                                         key: 'action',
                                         width: 180,
@@ -2955,8 +2981,8 @@ export default function ProjectDetail() {
                                                 type="button"
                                                 value={action}
                                                 options={[
-                                                    { label: '采纳', value: 'adopt' },
-                                                    { label: '跳过', value: 'skip' },
+                                                    { label: t('mergeModal.adopt'), value: 'adopt' },
+                                                    { label: t('mergeModal.skip'), value: 'skip' },
                                                 ]}
                                                 onChange={(e) => {
                                                     const next = [...mergeItems]
@@ -2970,7 +2996,7 @@ export default function ProjectDetail() {
                             />
                         )}
                         <div className="flex justify-end gap-2">
-                            <Button onClick={() => setShowMerge(false)}>取消</Button>
+                            <Button onClick={() => setShowMerge(false)}>{t('common:action.cancel')}</Button>
                             <Button
                                 theme="solid"
                                 disabled={mergeItems.length === 0}
@@ -2983,7 +3009,7 @@ export default function ProjectDetail() {
                                     })
                                 }
                             >
-                                确认合并 ({mergeItems.filter((i) => i.action === 'adopt').length} 项)
+                                {t('mergeModal.confirm', { count: mergeItems.filter((i) => i.action === 'adopt').length })}
                             </Button>
                         </div>
                     </div>

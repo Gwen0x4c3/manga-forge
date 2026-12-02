@@ -1,0 +1,73 @@
+{
+  "title": "Projects",
+  "countLabel_one": "project",
+  "countLabel_other": "projects",
+  "search": {
+    "placeholder": "Search by title…"
+  },
+  "filter": {
+    "ariaLabel": "Project type",
+    "all": "All projects"
+  },
+  "create": {
+    "manga": "New manga",
+    "novel": "New novel adaptation",
+    "modalTitleManga": "New manga project",
+    "modalTitleNovel": "New novel adaptation project",
+    "typeAriaLabel": "New project type",
+    "titleLabel": "Title",
+    "titlePlaceholder": "e.g. The Star Box Tale / Frieren: Beyond Journey's End",
+    "titleRequired": "Enter a title",
+    "sourceLanguageLabel": "Source language",
+    "scriptLanguageLabel": "Dialogue & script language",
+    "sourceZh": "简体中文",
+    "sourceJa": "日本語",
+    "sourceEn": "English",
+    "scriptZh": "简体中文 (Chinese comics / scanlations)",
+    "scriptJa": "日本語 (original Japanese manga)",
+    "scriptEn": "English (American comics / English editions)",
+    "descriptionLabel": "World or synopsis (optional)",
+    "descriptionPlaceholder": "Briefly describe the setting or genre. The system will also extract the main plot and settings from the comic pages later…",
+    "submit": "Create and open workspace"
+  },
+  "mangadex": {
+    "importButton": "MangaDex import",
+    "title": "Create a project from MangaDex in one step",
+    "urlLabel": "MangaDex title page URL",
+    "curlLabel": "Browser request cURL (optional, paste it if you get a 401)",
+    "curlPlaceholder": "Optional: paste the curl of any MangaDex request to send its authorization headers automatically",
+    "submit": "Parse title and discover chapters"
+  },
+  "empty": {
+    "title": "No matching projects",
+    "description": "All projects are listed here. Adjust the filters or create a new one.",
+    "mangadexImport": "Import from MangaDex"
+  },
+  "language": {
+    "zh": "Chinese release (ZH)",
+    "ja": "Original Japanese manga (JA)",
+    "en": "English release (EN)"
+  },
+  "item": {
+    "currentArc": "Current arc: {{arc}}",
+    "noSummary": "No chapters imported or analyzed yet",
+    "openAria": "Open “{{title}}”",
+    "episodeTotal_one": "{{count}} chapter",
+    "episodeTotal_other": "{{count}} chapters",
+    "episodeParsed_one": "Parsed {{done}} / {{count}} chapter",
+    "episodeParsed_other": "Parsed {{done}} / {{count}} chapters"
+  },
+  "delete": {
+    "ariaLabel": "Delete project",
+    "title": "Delete “{{title}}”?",
+    "confirm": "Delete project",
+    "body": "This permanently deletes every branch, manga chapter, character asset and story memory of this project.",
+    "bodyWithNovel": "This permanently deletes every branch, manga chapter, character asset and story memory of this project. The novel source text, chapter analyses and adaptation plans are deleted as well.",
+    "bodyKept": "Images, videos and exported files in object storage, as well as usage records, are kept."
+  },
+  "toast": {
+    "created": "Project created",
+    "mangadexCreated": "Project created from MangaDex and chapters discovered",
+    "deleted": "Project deleted"
+  }
+}

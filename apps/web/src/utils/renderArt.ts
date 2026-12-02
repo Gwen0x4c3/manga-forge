@@ -1,13 +1,20 @@
 import type { GeneratedImage, Storyboard } from '@/services/project'
+import i18n from '@/i18n'
 
-export const PAGE_ART_LETTERING = '对白和气泡由本地排版添加。'
-export const CONTINUE_PAGE_ART = `分镜确定后，生图模型按版式一次画出整页，每页提交一次漫画原画请求。${PAGE_ART_LETTERING}`
+/** Why the art model leaves speech balloons alone; appended to every page-art explanation. */
+export function pageArtLettering() {
+    return i18n.t('common:renderArt.lettering')
+}
+
+export function continuePageArt() {
+    return i18n.t('common:renderArt.continuePage', { lettering: pageArtLettering() })
+}
 
 export function describePageArt(board?: Storyboard | null) {
     const pages = board?.pages?.filter((page) => page.panels?.length) ?? []
-    if (!pages.length) return `生图模型按版式一次画出整页，每页提交一次漫画原画请求。${PAGE_ART_LETTERING}`
+    if (!pages.length) return continuePageArt()
     const panelCount = pages.reduce((count, page) => count + page.panels.length, 0)
-    return `共 ${pages.length} 页、${panelCount} 格。每页按指定版式一次画出整页，计划 ${pages.length} 次漫画原画请求，复用已有原画时会减少。${PAGE_ART_LETTERING}`
+    return i18n.t('common:renderArt.describePage', { pages: pages.length, panels: panelCount, lettering: pageArtLettering() })
 }
 
 export function getSourcePageArt(image: GeneratedImage) {
@@ -17,6 +24,9 @@ export function getSourcePageArt(image: GeneratedImage) {
     const pageNumber = image.meta?.page_number
     return {
         path,
-        label: typeof pageNumber === 'number' ? `第 ${pageNumber} 页原画` : '整页原画',
+        label: typeof pageNumber === 'number'
+            ? i18n.t('common:renderArt.sourcePage', { number: pageNumber })
+            : i18n.t('common:renderArt.sourcePageWhole'),
     }
 }
+

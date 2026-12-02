@@ -23,6 +23,16 @@ The English and Chinese project website share a template in `site/`. Build a
 local preview with `python3 site/build.py /tmp/mangaforge-site` and serve that
 directory with `python3 -m http.server --directory /tmp/mangaforge-site`.
 
+## UI strings
+
+The web app (`apps/web`) uses [i18next](https://www.i18next.com/) with typed keys. UI text lives in
+`apps/web/src/locales/{zh-CN,en-US}/<namespace>.json`: one namespace per page or feature, plus
+`common` for shared actions and enum labels. In a component call `useTranslation('<namespace>')`
+and use `t()`; in plain modules import `i18n` from `@/i18n` and call `i18n.t()` inside functions,
+never at module scope. `npm --prefix apps/web run build` fails on a key missing from `zh-CN`, and
+every `zh-CN` key needs an `en-US` counterpart.
+
+
 ## Releasing
 
 1. Choose the next version. Move the notes from `Unreleased` to a dated section,

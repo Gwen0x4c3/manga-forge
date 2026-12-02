@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Input, InputNumber, Modal, TextArea, Toast } from '@douyinfe/semi-ui'
 import { novelService } from '@/services/novel'
 import { Field } from '@/pages/NovelStudio/fields'
@@ -11,6 +12,7 @@ export default function UploadNovelVolume({ projectId, visible, onClose, onUploa
     onUploaded?: () => void
     createSeries?: boolean
 }) {
+    const { t } = useTranslation(['novel', 'common'])
     const queryClient = useQueryClient()
     const [title, setTitle] = useState('')
     const [number, setNumber] = useState<number>()
@@ -39,7 +41,7 @@ export default function UploadNovelVolume({ projectId, visible, onClose, onUploa
             queryClient.invalidateQueries({ queryKey: ['project', projectId] })
             queryClient.invalidateQueries({ queryKey: ['projects'] })
             queryClient.invalidateQueries({ queryKey: ['projects-nav'] })
-            Toast.success('已导入小说卷')
+            Toast.success(t('uploadVolume.imported'))
             reset()
             onClose()
             onUploaded?.()
@@ -48,26 +50,26 @@ export default function UploadNovelVolume({ projectId, visible, onClose, onUploa
 
     return (
         <Modal
-            title="导入小说卷"
+            title={t('uploadVolume.title')}
             visible={visible}
             onCancel={() => {
                 if (!upload.isPending) onClose()
             }}
             onOk={() => upload.mutate()}
             confirmLoading={upload.isPending}
-            okButtonProps={{ disabled: !file && !text.trim(), 'aria-label': '导入并识别章节' }}
-            cancelText="取消"
-            okText="导入并识别章节"
+            okButtonProps={{ disabled: !file && !text.trim(), 'aria-label': t('uploadVolume.ok') }}
+            cancelText={t('common:action.cancel')}
+            okText={t('uploadVolume.ok')}
             width={620}
         >
             <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
-                    <Field label="卷名（可选）"><Input value={title} maxLength={255} onChange={setTitle} /></Field>
-                    <Field label="卷号（可选）">
+                    <Field label={t('uploadVolume.titleField')}><Input value={title} maxLength={255} onChange={setTitle} /></Field>
+                    <Field label={t('uploadVolume.number')}>
                         <InputNumber min={1} precision={0} value={number ?? ''} onChange={(value) => setNumber(value ? Number(value) : undefined)} style={{ width: '100%' }} />
                     </Field>
                 </div>
-                <Field label="上传 TXT、Markdown 或 EPUB">
+                <Field label={t('uploadVolume.file')}>
                     <input
                         key={fileInputVersion}
                         type="file"
@@ -76,13 +78,13 @@ export default function UploadNovelVolume({ projectId, visible, onClose, onUploa
                         onChange={(event) => setFile(event.target.files?.[0])}
                     />
                 </Field>
-                <Field label="或粘贴小说原文">
+                <Field label={t('uploadVolume.paste')}>
                     <TextArea
                         value={text}
                         onChange={setText}
                         disabled={Boolean(file)}
                         rows={9}
-                        placeholder={'第一章 雨夜\n\n把每个章节标题放在单独一行。'}
+                        placeholder={t('uploadVolume.placeholder')}
                     />
                 </Field>
             </div>

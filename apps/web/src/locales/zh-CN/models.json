@@ -1,0 +1,143 @@
+{
+  "roles": {
+    "main_llm": {
+      "title": "主推理与分镜编剧",
+      "subtitle": "负责分镜剧本生成、连续性审校、剧情侦探 QA 与 Render Agent 调度"
+    },
+    "vision_llm": {
+      "title": "多模态漫画识图理解",
+      "subtitle": "负责读取漫画原稿、逐页 OCR 与人物/伏笔提取（留空自动复用主模型）"
+    },
+    "image_gen": {
+      "title": "原画渲染与作图引擎",
+      "subtitle": "用于绘制漫画分镜原画。漫画转视频直接使用章节中已有的画面。"
+    },
+    "embedding": {
+      "title": "向量检索嵌入（可选）",
+      "subtitle": "用于跨章节语义向量召回；留空时自动优雅降级为内置多路 CJK 分词检索"
+    },
+    "bindLabels": {
+      "main_llm": "主推理 / 编剧模型",
+      "vision_llm": "漫画识图模型",
+      "image_gen": "作图引擎",
+      "embedding": "向量嵌入"
+    }
+  },
+  "categories": {
+    "aggregator": "全网聚合路由",
+    "global": "国际主流模型",
+    "china": "国内主流模型 & Coding Plan",
+    "image": "图像与视频工作流",
+    "custom": "自定义 OpenAI 兼容网关"
+  },
+  "toast": {
+    "nameRequired": "请填写服务商显示名称",
+    "updated": "服务商配置已更新（实时生效）",
+    "created": "服务商已接入并实时生效",
+    "saveFailed": "保存失败",
+    "removed": "服务商已移除",
+    "roleSwitched": "{{role}} 已实时切换至 {{model}}",
+    "probeFailed": "连接探测请求失败",
+    "quickOk": "{{name}}: {{message}} ({{latency}}ms)",
+    "quickFail": "{{name}}: {{message}}",
+    "quickFailed": "测试连接失败"
+  },
+  "header": {
+    "title": "模型与服务商管理",
+    "subtitle": "在此配置服务商与 Flow 扩展，再按角色分配推理、识图、作图与向量模型。",
+    "refresh": "刷新状态",
+    "addCustom": "添加自定义服务商",
+    "loadFailed": "服务商列表加载失败，请稍后重试。",
+    "retry": "重试"
+  },
+  "flow": {
+    "title": "漫画转视频（Google Flow）",
+    "subtitle": "在 Flow 网页中选择 Google 账号，在章节里选择连接和视频模型。",
+    "add": "添加 Flow 连接",
+    "account": "{{name}}：{{status}}"
+  },
+  "routing": {
+    "title": "按任务角色路由模型",
+    "hint": "支持混搭：例如 DeepSeek 写分镜 + GLM/Gemini 漫画识图 + Nano Banana / GPT-Image 作图",
+    "sourceWeb": "Web 生效",
+    "sourceEnv": ".env 回退",
+    "current": "当前生效：",
+    "notEnabled": "未启用",
+    "placeholderAuto": "自动回退 (.env / 继承主模型)",
+    "inheritMain": "自动继承主模型",
+    "useEnvDefault": "使用 .env 默认配置",
+    "modelPlaceholder": "输入模型 ID",
+    "apply": "应用",
+    "concurrencyTitle": "单话视觉理解并发数",
+    "concurrencyHint": "话间始终严格串行；若使用高并发 API 服务商（如 Gemini / OpenRouter / OpenAI），调大并发可成倍提速",
+    "concurrency": {
+      "c1": "1x，严格串行（零盲区）",
+      "c2": "2x，轻度并发",
+      "c3": "3x，中等并发",
+      "c4": "4x，高速并发",
+      "c6": "6x，极速并发",
+      "c8": "8x，最大并发"
+    }
+  },
+  "providers": {
+    "title": "已接入的服务商",
+    "emptyTitle": "目前使用环境配置",
+    "emptyBody": "这里会列出已接入的服务商，选择下方服务商或本地连接器即可接入。",
+    "colName": "名称",
+    "colRoles": "角色",
+    "colModels": "模型",
+    "colKey": "密钥",
+    "colStatus": "状态",
+    "colActions": "操作",
+    "flowVideo": "漫画转视频",
+    "defaultEndpoint": "(默认端点)",
+    "browserLogin": "浏览器登录",
+    "chatgptLogin": "ChatGPT 登录",
+    "noAuth": "无鉴权",
+    "legacyDisabled": "旧中转已停用",
+    "ok": "连接正常",
+    "untested": "未测试",
+    "test": "测试连接",
+    "configure": "配置连接",
+    "edit": "编辑",
+    "removeTitle": "确认移除服务商「{{name}}」？",
+    "removeContent": "移除后绑定了该服务商的角色将自动回退到 .env 配置。",
+    "remove": "移除服务商"
+  },
+  "presets": {
+    "title": "快捷预设",
+    "vision": "识图",
+    "image": "作图",
+    "connected": "已接入",
+    "add": "接入"
+  },
+  "modal": {
+    "flowTitle": "Google Flow 视频连接",
+    "editTitle": "编辑服务商：{{name}}",
+    "addTitle": "接入服务商：{{name}}",
+    "customFallback": "自定义",
+    "testFlow": "测试 Flow 连接",
+    "checkCodex": "检查 Codex 登录",
+    "test": "测试连接并拉取模型",
+    "cancel": "取消",
+    "save": "保存修改",
+    "saveEnable": "保存并启用",
+    "getKey": "获取 Key",
+    "displayName": "显示名称",
+    "displayNamePlaceholder": "例如：智谱 Coding Plan",
+    "defaultModelId": "默认模型 ID（可手填任意最新模型）",
+    "modelPlaceholder": "例如：glm-5.4 / gpt-4.1 / claude-sonnet-4-5",
+    "agyLabel": "agy 命令路径或桥接目录（可选，留空默认使用本机 agy）",
+    "flowLabel": "Google Flow 网页",
+    "baseUrlLabel": "API Base URL",
+    "agyPlaceholder": "留空默认 agy，或填 /usr/local/bin/agy 或桥接目录路径",
+    "baseUrlPlaceholder": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "apiKey": "API Key",
+    "apiKeySaved": "（已保存 {{masked}}，留空保持不变）",
+    "pickHint": "点击快速填入推荐或已拉取的模型 ID：",
+    "bindTitle": "保存后立即绑定至角色：",
+    "connectOk": "连接成功：",
+    "connectFail": "连接失败：",
+    "latency": "（{{ms}} ms）"
+  }
+}

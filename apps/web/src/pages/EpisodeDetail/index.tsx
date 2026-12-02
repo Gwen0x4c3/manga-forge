@@ -1,7 +1,10 @@
 import EpisodeSourceTag from '@/components/EpisodeSourceTag'
 import FinishedPageThumbnails from './FinishedPageThumbnails'
-import { CONTINUE_PAGE_ART, describePageArt, getSourcePageArt } from '@/utils/renderArt'
+import { continuePageArt, describePageArt, getSourcePageArt } from '@/utils/renderArt'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import i18n from '@/i18n'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     Spin,
@@ -40,45 +43,50 @@ import {
     IconDownload,
 } from "@/components/StudioIcons"
 
-const STATUS_META: Record<string, { label: string; color: TagColor }> = {
-    imported: { label: '已导入，待理解', color: 'grey' },
-    understood: { label: '已理解剧情', color: 'grey' },
-    scripted: { label: '已生成分镜', color: 'grey' },
-    rendered: { label: '已生成原画', color: 'grey' },
-    published: { label: '已排版成稿', color: 'grey' },
-    draft: { label: '草稿', color: 'grey' },
-    generating: { label: '生成中', color: 'amber' },
-}
+const STATUS_META = {
+    imported: { key: 'status.imported', color: 'grey' },
+    understood: { key: 'status.understood', color: 'grey' },
+    scripted: { key: 'status.scripted', color: 'grey' },
+    rendered: { key: 'status.rendered', color: 'grey' },
+    published: { key: 'status.published', color: 'grey' },
+    draft: { key: 'status.draft', color: 'grey' },
+    generating: { key: 'status.generating', color: 'amber' },
+} as const
 
-const RUN_STAGE_LABELS: Record<string, string> = {
-    novel_adapt: '小说改编',
-    google_flow: 'Google Flow 漫画视频',
-    understand: '多模态剧情理解',
-    script: '分镜剧本创作与审校',
-    render: '角色一致原画渲染',
-    layout: '漫画分格与气泡排版',
-    writeback: '成稿记忆闭环回写',
-    continue: '全流程自动续画',
-}
+const RUN_STAGE_LABELS = {
+    novel_adapt: 'stage.novel_adapt',
+    google_flow: 'stage.google_flow',
+    understand: 'stage.understand',
+    script: 'stage.script',
+    render: 'stage.render',
+    layout: 'stage.layout',
+    writeback: 'stage.writeback',
+    continue: 'stage.continue',
+} as const
 
-const RUN_STATUS_LABELS: Record<string, string> = {
-    queued: '排队中',
-    running: '执行中',
-    succeeded: '已完成',
-    failed: '失败',
-}
+const RUN_STATUS_LABELS = {
+    queued: 'runStatus.queued',
+    running: 'runStatus.running',
+    succeeded: 'runStatus.succeeded',
+    failed: 'runStatus.failed',
+} as const
 
-function runStageLabel(run: GenerationRun) {
-    return isSampleRender(run) ? `第 ${run.params?.sample_page_number} 页试绘` : RUN_STAGE_LABELS[run.stage] || run.stage
+function runStageLabel(t: TFunction<'episode'>, run: GenerationRun) {
+    const key = run.stage as keyof typeof RUN_STAGE_LABELS
+    return isSampleRender(run)
+        ? t('stage.sample', { number: run.params?.sample_page_number })
+        : key in RUN_STAGE_LABELS
+          ? t(RUN_STAGE_LABELS[key])
+          : run.stage
 }
 
 function formatRunError(error?: string | null): string {
     if (!error) return ''
     if (error.includes('OPENAI_API_KEY') || error.includes('LLM 未配置')) {
-        return '大模型未配置：请在 `.env` 中配置有效的 `OPENAI_API_KEY` 后重启服务。'
+        return i18n.t('episode:failure.llmMissing')
     }
     if (error.includes('OPENAI_BASE_URL')) {
-        return '大模型网关地址配置有误：请检查 `.env` 中的 `OPENAI_BASE_URL`。'
+        return i18n.t('episode:failure.llmBaseUrl')
     }
     return error
 }
@@ -126,18 +134,22 @@ const DL = 'm-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 [&>dt]:mb-0 [&>dt]:tex
 
 // Canvas that fills the tab and scrolls inside itself
 /** Human labels for the storyboard layout keys */
-const LAYOUT_LABELS: Record<string, string> = {
-    splash: '整页特写',
-    '2_cinematic': '双格宽银幕',
-    '2_vertical': '上下双格对切',
-    '3_panels': '上一下二的三格',
-    '3_reaction_strip': '大格加反应条的三格',
-    '3_vertical': '三段纵向叙事',
-    '2x2': '标准四格',
-    '4_manga_dynamic': '动态不对称四格',
-    '5_panels': '五格蒙太奇',
-    '6_panels': '三排双格',
-    '7_panels': '三排七格',
+const LAYOUT_LABELS = {
+    splash: 'layout.splash',
+    '2_cinematic': 'layout.2_cinematic',
+    '2_vertical': 'layout.2_vertical',
+    '3_panels': 'layout.3_panels',
+    '3_reaction_strip': 'layout.3_reaction_strip',
+    '3_vertical': 'layout.3_vertical',
+    '2x2': 'layout.2x2',
+    '4_manga_dynamic': 'layout.4_manga_dynamic',
+    '5_panels': 'layout.5_panels',
+    '6_panels': 'layout.6_panels',
+    '7_panels': 'layout.7_panels',
+} as const
+
+function layoutLabel(t: TFunction<'episode'>, key: string) {
+    return key in LAYOUT_LABELS ? t(LAYOUT_LABELS[key as keyof typeof LAYOUT_LABELS]) : key
 }
 
 function Canvas({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -151,17 +163,18 @@ function Column({ children, className = '' }: { children: ReactNode; className?:
 
 // Spread navigation for the reader bar
 function SpreadNav({ index, total, onPrev, onNext }: { index: number; total: number; onPrev: () => void; onNext: () => void }) {
+    const { t } = useTranslation('episode')
     return (
         <div className="flex items-center gap-3 text-[13px] text-[var(--text-secondary)]">
             <Button size="small" theme="light" icon={<IconArrowLeft />} disabled={index >= total - 1} onClick={onNext}>
-                下一页 (左翻)
+                {t('spreadNav.next')}
             </Button>
             <span className="mf-num font-medium text-[var(--text-primary)]">
-                RTL 跨页 {index + 1} / {Math.max(1, total)}
+                {t('spreadNav.position', { index: index + 1, total: Math.max(1, total) })}
             </span>
-            <span className="text-[12px] text-[var(--text-muted)]">(支持 ← / → 键翻页)</span>
+            <span className="text-[12px] text-[var(--text-muted)]">{t('spreadNav.keysHint')}</span>
             <Button size="small" theme="light" disabled={index <= 0} onClick={onPrev}>
-                上一页 (右翻)
+                {t('spreadNav.prev')}
                 <IconArrowRight />
             </Button>
         </div>
@@ -169,6 +182,7 @@ function SpreadNav({ index, total, onPrev, onNext }: { index: number; total: num
 }
 
 export default function EpisodeDetail() {
+    const { t, i18n } = useTranslation(['episode', 'common'])
     const { projectId, episodeId } = useParams<{ projectId: string; episodeId: string }>()
     const navigate = useNavigate()
     const queryClient = useQueryClient()
@@ -265,7 +279,7 @@ export default function EpisodeDetail() {
     const understandMutation = useMutation({
         mutationFn: () => generationService.triggerUnderstand(episodeId!),
         onSuccess: () => {
-            Toast.success('多模态剧情理解任务已启动')
+            Toast.success(t('toast.understandStarted'))
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
         onError: () => {},
@@ -274,7 +288,7 @@ export default function EpisodeDetail() {
     const renderMutation = useMutation({
         mutationFn: () => generationService.triggerRender({ episode_id: episodeId! }),
         onSuccess: () => {
-            Toast.success('整页绘制任务已启动')
+            Toast.success(t('toast.renderStarted'))
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
         onError: () => {},
@@ -283,7 +297,7 @@ export default function EpisodeDetail() {
     const layoutMutation = useMutation({
         mutationFn: () => generationService.triggerLayout({ episode_id: episodeId! }),
         onSuccess: () => {
-            Toast.success('漫画页面排版任务已启动')
+            Toast.success(t('toast.layoutStarted'))
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
         onError: () => {},
@@ -301,7 +315,7 @@ export default function EpisodeDetail() {
         onSuccess: (data) => {
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
             setShowContinue(false)
-            Toast.success('下一话全流程续画已启动')
+            Toast.success(t('toast.continueStarted'))
             navigate(`/projects/${projectId}/episodes/${data.episode_id}/generate`)
         },
         onError: () => {},
@@ -367,7 +381,7 @@ export default function EpisodeDetail() {
     if (!episode) {
         return (
             <div className="flex-1 min-h-0 flex items-center justify-center">
-                <EmptyNote>未找到该章节</EmptyNote>
+                <EmptyNote>{t('notFound')}</EmptyNote>
             </div>
         )
     }
@@ -414,7 +428,10 @@ export default function EpisodeDetail() {
         const source = getSourcePageArt(image)
         if (source) rawPages.set(source.path, source.label)
     }
-    const statusInfo = STATUS_META[episode.status] || { label: episode.status, color: 'grey' as TagColor }
+    const statusMeta = episode.status as keyof typeof STATUS_META
+    const statusInfo = episode.status in STATUS_META
+        ? { label: t(STATUS_META[statusMeta].key), color: STATUS_META[statusMeta].color }
+        : { label: episode.status, color: 'grey' as TagColor }
 
     // One solid primary per screen: the video tab carries its own (生成本话视频)
     const videoTabOwnsPrimary = currentTab === 'flow'
@@ -442,10 +459,10 @@ export default function EpisodeDetail() {
                 setSpreadIndex(0)
             }}
             options={[
-                { label: '沉浸条漫连读', value: 'scroll' },
-                { label: '右开双页单行本 (RTL)', value: 'spread' },
-                { label: '双栏网格预览', value: 'grid' },
-                { label: '缩略图总览', value: 'thumbnails' },
+                { label: t('reader.layoutScroll'), value: 'scroll' },
+                { label: t('reader.spread'), value: 'spread' },
+                { label: t('reader.layoutGrid'), value: 'grid' },
+                { label: t('reader.thumbnails'), value: 'thumbnails' },
             ]}
         />
     ) : currentTab === 'pages' && pages && pages.length > 0 ? (
@@ -457,9 +474,9 @@ export default function EpisodeDetail() {
                 setSpreadIndex(0)
             }}
             options={[
-                { label: '沉浸连读模式', value: 'scroll' },
-                { label: '右开双页单行本 (RTL)', value: 'spread' },
-                { label: '缩略网格模式', value: 'grid' },
+                { label: t('reader.pagesScroll'), value: 'scroll' },
+                { label: t('reader.spread'), value: 'spread' },
+                { label: t('reader.pagesGrid'), value: 'grid' },
             ]}
         />
     ) : null
@@ -471,18 +488,18 @@ export default function EpisodeDetail() {
             render={
                 <Dropdown.Menu>
                     <Dropdown.Item onClick={() => window.open(`/api/v1/generation/episodes/${episodeId}/export?format=pdf`, '_blank')}>
-                        下载 PDF
+                        {t('export.pdf')}
                     </Dropdown.Item>
                     <Dropdown.Item onClick={() => window.open(`/api/v1/generation/episodes/${episodeId}/export?format=cbz`, '_blank') }>
-                        导出 CBZ
+                        {t('export.cbz')}
                     </Dropdown.Item>
                     <Dropdown.Item onClick={() => window.open(`/api/v1/generation/episodes/${episodeId}/export?format=webtoon`, '_blank') }>
-                        导出长条漫
+                        {t('export.webtoon')}
                     </Dropdown.Item>
                 </Dropdown.Menu>
             }
         >
-            <Button size="small" theme="light" icon={<IconDownload />}>导出</Button>
+            <Button size="small" theme="light" icon={<IconDownload />}>{t('export.button')}</Button>
         </Dropdown>
     ) : null
 
@@ -492,7 +509,7 @@ export default function EpisodeDetail() {
         && (currentTab === 'pages' || currentTab === 'layout')
     const readerEndAction = (
         <div className="flex w-full justify-center pt-4 pb-6">
-            <Button theme="solid" icon={<IconForward />} onClick={() => setShowNovelContinue(true)}>按原著续画</Button>
+            <Button theme="solid" icon={<IconForward />} onClick={() => setShowNovelContinue(true)}>{t('continueFromNovel')}</Button>
         </div>
     )
     const readerBar = readerControls ? (
@@ -507,11 +524,11 @@ export default function EpisodeDetail() {
                         onNext={() => setSpreadIndex((s) => Math.min(totalSpreads - 1, s + 1))}
                     />
                     {canContinueAtReaderEnd && safeSpreadIndex === totalSpreads - 1 && (
-                        <Button theme="solid" size="small" onClick={() => setShowNovelContinue(true)}>按原著续画</Button>
+                        <Button theme="solid" size="small" onClick={() => setShowNovelContinue(true)}>{t('continueFromNovel')}</Button>
                     )}
                 </div>
             ) : (
-                <span className="mf-num whitespace-nowrap text-[12px] text-[var(--text-muted)]">{activeSpreadPageCount} 页</span>
+                <span className="mf-num whitespace-nowrap text-[12px] text-[var(--text-muted)]">{t('pageCount', { count: activeSpreadPageCount })}</span>
             )}
         </div>
     ) : null
@@ -527,7 +544,7 @@ export default function EpisodeDetail() {
                         icon={<IconArrowLeft />}
                         onClick={() => navigate(`/projects/${projectId}`)}
                     >
-                        返回项目工作台
+                        {t('backToWorkspace')}
                     </Button>
                     <h1 className="mf-title text-[20px] m-0 flex items-center gap-3 min-w-0 overflow-hidden whitespace-nowrap">
                         <span>{formatEpisodeLabel(episode.label, episode.number)}</span>
@@ -538,11 +555,11 @@ export default function EpisodeDetail() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 ml-auto">
-                    <Button size="small" theme="borderless" onClick={() => setActiveTab('flow')}>漫画转视频</Button>
+                    <Button size="small" theme="borderless" onClick={() => setActiveTab('flow')}>{t('toVideo')}</Button>
                     {episode.source === 'novel' && (
-                        <Button size="small" theme="borderless" onClick={() => navigate(novelPlanUrl)}>{linked ? '原著续画方案' : '小说改编方案'}</Button>
+                        <Button size="small" theme="borderless" onClick={() => navigate(novelPlanUrl)}>{t(linked ? 'novelPlan.linked' : 'novelPlan.unlinked')}</Button>
                     )}
-                    {linked && sourceSeriesId && <Link to={originalUrl} className="mf-link text-[13px]">查看本话原著</Link>}
+                    {linked && sourceSeriesId && <Link to={originalUrl} className="mf-link text-[13px]">{t('viewOriginal')}</Link>}
 
                     {(pages && pages.length > 0 || storyboardMemory || (generatedImages?.items || []).length > 0) && (
                         <span aria-hidden="true" className="h-5 w-px bg-[var(--border)]" />
@@ -557,7 +574,7 @@ export default function EpisodeDetail() {
                             disabled={activeStages.has('understand')}
                             onClick={() => understandMutation.mutate()}
                         >
-                            {activeStages.has('understand') ? '正在理解本话...' : summaryMemory ? '重新理解本话' : '执行多模态理解'}
+                            {activeStages.has('understand') ? t('understand.running') : summaryMemory ? t('understand.rerun') : t('understand.start')}
                         </Button>
                     )}
                     {storyboardMemory && (
@@ -573,14 +590,14 @@ export default function EpisodeDetail() {
                                     return
                                 }
                                 Modal.confirm({
-                                    title: '确认整页绘制',
+                                    title: t('render.confirmTitle'),
                                     content: describePageArt(storyboardMemory.content as unknown as Storyboard),
-                                    okText: '开始绘制',
+                                    okText: t('render.okText'),
                                     onOk: () => renderMutation.mutateAsync(),
                                 })
                             }}
                         >
-                            {activeStages.has('render') ? '整页绘制中…' : episode.source === 'novel' && typeof novelPlanId === 'string' && !studioImages.length ? '预览并确认绘制' : '整页绘制'}
+                            {activeStages.has('render') ? t('render.running') : episode.source === 'novel' && typeof novelPlanId === 'string' && !studioImages.length ? t('render.previewConfirm') : t('render.start')}
                         </Button>
                     )}
 
@@ -593,7 +610,7 @@ export default function EpisodeDetail() {
                             disabled={activeStages.has('layout')}
                             onClick={() => layoutMutation.mutate()}
                         >
-                            {activeStages.has('layout') ? '排版中…' : '排字出稿'}
+                            {activeStages.has('layout') ? t('layoutAction.running') : t('layoutAction.start')}
                         </Button>
                     )}
 
@@ -607,7 +624,7 @@ export default function EpisodeDetail() {
                                     window.open(`/api/v1/generation/episodes/${episodeId}/export?format=pdf`, '_blank')
                                 }
                             >
-                                导出 PDF
+                                {t('export.pdfButton')}
                             </Button>
                         </>
                     )}
@@ -619,7 +636,7 @@ export default function EpisodeDetail() {
                         theme={editorIsPrimary ? 'solid' : 'light'}
                         onClick={() => navigate(`/projects/${projectId}/episodes/${episodeId}/generate`)}
                     >
-                        进入漫画编辑器
+                        {t('openEditor')}
                     </Button>
                     {canContinueFromNovel && !canContinueAtReaderEnd && (
                         <Button
@@ -628,11 +645,11 @@ export default function EpisodeDetail() {
                             icon={<IconForward />}
                             onClick={() => setShowNovelContinue(true)}
                         >
-                            按原著续画
+                            {t('continueFromNovel')}
                         </Button>
                     )}
                     {canContinue && (
-                        <Button size="small" theme={continueIsPrimary && !canContinueFromNovel ? 'solid' : 'light'} onClick={() => setShowContinue(true)}>自由续画</Button>
+                        <Button size="small" theme={continueIsPrimary && !canContinueFromNovel ? 'solid' : 'light'} onClick={() => setShowContinue(true)}>{t('freeContinue')}</Button>
                     )}
                 </div>
             </header>
@@ -648,15 +665,15 @@ export default function EpisodeDetail() {
                         <div className="flex items-center gap-2">
                             <Spin size="small" />
                             <span className="font-medium">
-                                正在执行：{activeRuns.map(runStageLabel).join(' / ')}
+                                {t('progress.running', { stages: activeRuns.map((run) => runStageLabel(t, run)).join(' / ') })}
                             </span>
                         </div>
                         {understandRun && (
-                            <span className="mf-num text-[var(--text-secondary)]">并发 x{uConc}</span>
+                            <span className="mf-num text-[var(--text-secondary)]">{t('progress.concurrency', { count: uConc })}</span>
                         )}
                         {understandRun && (
                             <span className="flex items-center gap-2 text-[var(--text-secondary)]">
-                                <span>{uProg.label || '多模态理解进行中...'}</span>
+                                <span>{uProg.label || t('progress.understanding')}</span>
                                 <strong className="mf-num font-semibold text-[var(--accent)]">{uPct}%</strong>
                             </span>
                         )}
@@ -678,7 +695,7 @@ export default function EpisodeDetail() {
             {latestRun?.status === 'failed' && activeRuns.length === 0 && !(latestRun.stage === 'google_flow' && currentTab === 'flow') && (
                 <div className="flex-shrink-0 bg-[var(--status-danger-soft)] px-4 py-2 text-[13px]">
                     <div className="font-semibold text-[var(--status-danger)]">
-                        最近一次任务失败：{runStageLabel(latestRun)}
+                        {t('failure.latest', { stage: runStageLabel(t, latestRun) })}
                     </div>
                     <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{formatRunError(latestRun.error)}</div>
                 </div>
@@ -704,7 +721,7 @@ export default function EpisodeDetail() {
             >
                 {/* FINAL COMPOSED PAGES */}
                 {hasComposedPages && (
-                    <TabPane tab={`成稿阅读 (${layoutResult?.pages?.length || 0} 页)`} itemKey="layout">
+                    <TabPane tab={t('tabs.layout', { count: layoutResult?.pages?.length || 0 })} itemKey="layout">
                         <div className="flex h-full min-h-0 flex-col">
                         {readerBar}
                         {layoutLoading ? (
@@ -720,7 +737,7 @@ export default function EpisodeDetail() {
                                     <div key={page.page_number} className="w-full max-w-3xl mf-paper-sheet rounded">
                                         <Image
                                             src={storageFileUrl(page.image_path)}
-                                            alt={`第 ${page.page_number} 页`}
+                                            alt={t('page.alt', { number: page.page_number })}
                                             loading="lazy"
                                             width="100%"
                                             className="w-full mf-manga-img"
@@ -747,18 +764,18 @@ export default function EpisodeDetail() {
                                                     {leftP ? (
                                                         <img
                                                             src={storageFileUrl(leftP.image_path)}
-                                                            alt={`第 ${leftP.page_number} 页`}
+                                                            alt={t('page.alt', { number: leftP.page_number })}
                                                             className="w-full max-h-[calc(100vh-220px)] object-contain block"
                                                         />
                                                     ) : (
-                                                        <span className="text-[12px] text-[var(--text-muted)] py-24">本话完</span>
+                                                        <span className="text-[12px] text-[var(--text-muted)] py-24">{t('page.end')}</span>
                                                     )}
                                                 </div>
                                                 <div className="mf-paper-sheet rounded overflow-hidden flex flex-col items-center justify-center p-1">
                                                     {rightP && (
                                                         <img
                                                             src={storageFileUrl(rightP.image_path)}
-                                                            alt={`第 ${rightP.page_number} 页`}
+                                                            alt={t('page.alt', { number: rightP.page_number })}
                                                             className="w-full max-h-[calc(100vh-220px)] object-contain block"
                                                         />
                                                     )}
@@ -774,13 +791,13 @@ export default function EpisodeDetail() {
                                     {(layoutResult?.pages || []).map((page) => (
                                         <div key={page.page_number} className="bg-[var(--bg-panel)] border border-[var(--border)] rounded-lg p-3 space-y-2">
                                             <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-                                                <span className="mf-num font-medium text-[var(--text-primary)]">第 {page.page_number} 页</span>
+                                                <span className="mf-num font-medium text-[var(--text-primary)]">{t('page.alt', { number: page.page_number })}</span>
                                                 <Tag size="small">{page.layout}</Tag>
                                             </div>
                                             <div className="mf-paper-sheet rounded overflow-hidden">
                                                 <Image
                                                     src={storageFileUrl(page.image_path)}
-                                                    alt={`Page ${page.page_number}`}
+                                                    alt={t('page.alt', { number: page.page_number })}
                                                     width="100%"
                                                     className="w-full mf-manga-img"
                                                     imgStyle={{ width: '100%', height: 'auto', display: 'block' }}
@@ -797,14 +814,14 @@ export default function EpisodeDetail() {
                 )}
 
                 {/* ORIGINAL IMPORTED PAGES */}
-                <TabPane tab={`原作画面 (${pages?.length || 0})`} itemKey="pages">
+                <TabPane tab={t('tabs.pages', { count: pages?.length || 0 })} itemKey="pages">
                     <div className="flex h-full min-h-0 flex-col">
                     {readerBar}
                     {pagesLoading ? (
                         <Canvas className="flex justify-center"><SkeletonPages count={3} /></Canvas>
                     ) : !pages || pages.length === 0 ? (
                         <EmptyNote>
-                            {episode.source === 'generated' ? '本话为 AI 续画章节，请查看「分镜脚本」「绘制原画」或「成稿阅读」标签页' : episode.source === 'novel' ? `${linked ? '原著续画' : '小说改编'}内容可在分镜脚本、绘制原画和成稿阅读中查看。` : '暂未上传漫画页面'}
+                            {episode.source === 'generated' ? t('pagesEmpty.generated') : episode.source === 'novel' ? t(linked ? 'pagesEmpty.novelLinked' : 'pagesEmpty.novelUnlinked') : t('pagesEmpty.default')}
                         </EmptyNote>
                     ) : (
                         <Canvas className="flex flex-col items-center gap-5">
@@ -815,21 +832,21 @@ export default function EpisodeDetail() {
                                             <div className="mf-paper-sheet rounded overflow-hidden">
                                                 <Image
                                                     src={storageFileUrl(page.image_path)}
-                                                    alt={`第 ${page.page_index + 1} 页`}
+                                                    alt={t('page.alt', { number: page.page_index + 1 })}
                                                     width="100%"
                                                     className="w-full mf-manga-img"
                                                     imgStyle={{ width: '100%', height: 'auto', display: 'block' }}
                                                 />
                                             </div>
                                             <div className="flex items-center justify-between text-[12px] text-[var(--text-secondary)]">
-                                                <span className="mf-num">第 {page.page_index + 1} 页</span>
+                                                <span className="mf-num">{t('page.alt', { number: page.page_index + 1 })}</span>
                                                 <Button
                                                     size="small"
                                                     theme="borderless"
                                                     icon={<IconImage />}
                                                     onClick={() => setCropPage(page)}
                                                 >
-                                                    框选裁图入资产库
+                                                    {t('page.crop')}
                                                 </Button>
                                             </div>
                                         </div>
@@ -855,24 +872,24 @@ export default function EpisodeDetail() {
                                                             <>
                                                                 <img
                                                                     src={storageFileUrl(pg.image_path)}
-                                                                    alt={`第 ${pg.page_index + 1} 页`}
+                                                                    alt={t('page.alt', { number: pg.page_index + 1 })}
                                                                     className="w-full max-h-[calc(100vh-220px)] object-contain block"
                                                                 />
                                                                 <div className="flex items-center justify-between px-3 py-1 text-[12px] text-[var(--text-secondary)]">
-                                                                    <span className="mf-num">第 {pg.page_index + 1} 页</span>
+                                                                    <span className="mf-num">{t('page.alt', { number: pg.page_index + 1 })}</span>
                                                                     <Button
                                                                         size="small"
                                                                         theme="borderless"
                                                                         icon={<IconImage />}
                                                                         onClick={() => setCropPage(pg)}
                                                                     >
-                                                                        框选裁图
+                                                                        {t('page.cropShort')}
                                                                     </Button>
                                                                 </div>
                                                             </>
                                                         ) : (
                                                             <div className="flex-1 flex items-center justify-center text-[12px] text-[var(--text-muted)] py-24">
-                                                                空白页
+                                                                {t('page.blank')}
                                                             </div>
                                                         )}
                                                     </div>
@@ -888,19 +905,19 @@ export default function EpisodeDetail() {
                                             <div className="w-full aspect-[3/4] overflow-hidden flex items-center justify-center mf-paper-sheet rounded p-1">
                                                 <Image
                                                     src={storageFileUrl(page.image_path)}
-                                                    alt={`Page ${page.page_index + 1}`}
+                                                    alt={t('page.alt', { number: page.page_index + 1 })}
                                                     className="mf-manga-thumb"
                                                     imgStyle={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }}
                                                 />
                                             </div>
                                             <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)] px-1">
-                                                <span className="mf-num">第 {page.page_index + 1} 页</span>
+                                                <span className="mf-num">{t('page.alt', { number: page.page_index + 1 })}</span>
                                                 <Button
                                                     size="small"
                                                     theme="borderless"
                                                     onClick={() => setCropPage(page)}
                                                 >
-                                                    裁图
+                                                    {t('page.cropTiny')}
                                                 </Button>
                                             </div>
                                         </div>
@@ -908,7 +925,7 @@ export default function EpisodeDetail() {
                                 </div>
                             )}
                             <p className="m-0 text-[12px] text-[var(--text-secondary)]">
-                                提示：点击任意页下方的「框选裁图入库」可直接从原作截取角色/道具参考图
+                                {t('page.hint')}
                             </p>
                             {canContinueAtReaderEnd && readerMode !== 'spread' && readerEndAction}
                         </Canvas>
@@ -917,19 +934,19 @@ export default function EpisodeDetail() {
                 </TabPane>
 
                 {/* EPISODE INTELLIGENCE: SUMMARY + MAIN PLOT + ENDING BRIDGE + EVENTS + STATE CHANGES */}
-                <TabPane tab="漫画转视频" itemKey="flow">
+                <TabPane tab={t('toVideo')} itemKey="flow">
                     {currentTab === 'flow' && <EpisodeFlowVideo key={episode.id} episodeId={episode.id} />}
                 </TabPane>
-                <TabPane tab="剧情与主线解析" itemKey="summary">
+                <TabPane tab={t('tabs.summary')} itemKey="summary">
                     <Column>
                         {memoriesLoading ? (
                             <SkeletonLines count={6} />
                         ) : !summaryMemory ? (
-                            <EmptyNote>尚未生成剧情解析。请点击右上角「执行多模态理解」。</EmptyNote>
+                            <EmptyNote>{t('summary.empty')}</EmptyNote>
                         ) : (
                             <div className="space-y-6">
                                 <section className="mf-well p-4 space-y-2">
-                                    <SectionHead>本话梗概</SectionHead>
+                                    <SectionHead>{t('summary.synopsis')}</SectionHead>
                                     <p className="m-0 text-[14px] text-[var(--text-primary)] leading-[1.7]">
                                         {String(understanding.summary || '')}
                                     </p>
@@ -938,23 +955,23 @@ export default function EpisodeDetail() {
                                 {(mainPlot.core_conflict || mainPlot.arc_progress || Boolean(endingState.cliffhanger)) && (
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                         <section className="space-y-3 border-b border-[var(--border)] pb-6 md:pb-0 md:border-b-0">
-                                            <SectionHead>本话主线推进</SectionHead>
+                                            <SectionHead>{t('summary.mainPlot')}</SectionHead>
                                             <dl className={DL}>
                                                 {mainPlot.current_arc && (
                                                     <>
-                                                        <dt>所属篇章</dt>
+                                                        <dt>{t('summary.arc')}</dt>
                                                         <dd>{mainPlot.current_arc}</dd>
                                                     </>
                                                 )}
                                                 {mainPlot.arc_progress && (
                                                     <>
-                                                        <dt>关键进展</dt>
+                                                        <dt>{t('summary.arcProgress')}</dt>
                                                         <dd className="leading-[1.7]">{mainPlot.arc_progress}</dd>
                                                     </>
                                                 )}
                                                 {mainPlot.next_hook && (
                                                     <>
-                                                        <dt>下话钩子</dt>
+                                                        <dt>{t('summary.nextHook')}</dt>
                                                         <dd className="leading-[1.7] text-[var(--accent)]">{mainPlot.next_hook}</dd>
                                                     </>
                                                 )}
@@ -962,23 +979,23 @@ export default function EpisodeDetail() {
                                         </section>
 
                                         <section className="space-y-3">
-                                            <SectionHead>结尾现场桥接 (Ending Bridge)</SectionHead>
+                                            <SectionHead>{t('summary.endingBridge')}</SectionHead>
                                             <dl className={DL}>
                                                 {Boolean(endingState.location) && (
                                                     <>
-                                                        <dt>落幕地点</dt>
+                                                        <dt>{t('summary.location')}</dt>
                                                         <dd>{String(endingState.location)}</dd>
                                                     </>
                                                 )}
                                                 {Array.isArray(endingState.active_characters) && endingState.active_characters.length > 0 && (
                                                     <>
-                                                        <dt>在场人物</dt>
-                                                        <dd>{(endingState.active_characters as string[]).join('、')}</dd>
+                                                        <dt>{t('summary.activeCharacters')}</dt>
+                                                        <dd>{(endingState.active_characters as string[]).join(t('summary.listSeparator'))}</dd>
                                                     </>
                                                 )}
                                                 {Boolean(endingState.cliffhanger) && (
                                                     <>
-                                                        <dt>定格悬念</dt>
+                                                        <dt>{t('summary.cliffhanger')}</dt>
                                                         <dd className="leading-[1.7]">{String(endingState.cliffhanger)}</dd>
                                                     </>
                                                 )}
@@ -989,7 +1006,7 @@ export default function EpisodeDetail() {
 
                                 {understandingEvents.length > 0 && (
                                     <section className="space-y-3">
-                                        <SectionHead>关键剧情时间线 ({understandingEvents.length})</SectionHead>
+                                        <SectionHead>{t('summary.timeline', { count: understandingEvents.length })}</SectionHead>
                                         <ul className="m-0 p-0 list-none divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
                                             {understandingEvents.map((event, i) => (
                                                 <li key={i} className="py-3 space-y-1.5">
@@ -1005,7 +1022,7 @@ export default function EpisodeDetail() {
                                                         ) : null}
                                                         {Boolean(event.location) && (
                                                             <Tag size="small" color="green">
-                                                                场景：{String(event.location)}
+                                                                {t('summary.scene', { location: String(event.location) })}
                                                             </Tag>
                                                         )}
                                                         {Array.isArray(event.characters_involved) &&
@@ -1024,7 +1041,7 @@ export default function EpisodeDetail() {
 
                                 {understandingChanges.length > 0 && (
                                     <section className="space-y-3">
-                                        <SectionHead>人物与物品状态变更 ({understandingChanges.length})</SectionHead>
+                                        <SectionHead>{t('summary.stateChanges', { count: understandingChanges.length })}</SectionHead>
                                         <ul className="m-0 p-0 list-none grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-0 divide-y divide-[var(--border-subtle)]">
                                             {understandingChanges.map((change, i) => (
                                                 <li key={i} className="py-3 space-y-1.5">
@@ -1035,13 +1052,13 @@ export default function EpisodeDetail() {
                                                         <Tag size="small">{String(change.attribute || '')}</Tag>
                                                     </div>
                                                     <dl className={DL}>
-                                                        <dt>变更前</dt>
-                                                        <dd className="text-[var(--text-secondary)]">{String(change.before || '初始')}</dd>
-                                                        <dt>变更后</dt>
+                                                        <dt>{t('summary.before')}</dt>
+                                                        <dd className="text-[var(--text-secondary)]">{String(change.before || t('summary.initial'))}</dd>
+                                                        <dt>{t('summary.after')}</dt>
                                                         <dd className="font-semibold">{String(change.after || '')}</dd>
                                                         {Boolean(change.reason) && (
                                                             <>
-                                                                <dt>原因</dt>
+                                                                <dt>{t('summary.reason')}</dt>
                                                                 <dd className="text-[var(--text-secondary)]">{String(change.reason)}</dd>
                                                             </>
                                                         )}
@@ -1054,7 +1071,7 @@ export default function EpisodeDetail() {
 
                                 {worldRules.length > 0 && (
                                     <section className="space-y-2">
-                                        <SectionHead>本话揭示的世界观细节</SectionHead>
+                                        <SectionHead>{t('summary.worldRules')}</SectionHead>
                                         <ul className="m-0 p-0 pl-4 list-disc space-y-1.5 text-[13px] text-[var(--text-secondary)] leading-[1.7]">
                                             {worldRules.map((r, i) => (
                                                 <li key={i}>{r}</li>
@@ -1068,15 +1085,15 @@ export default function EpisodeDetail() {
                 </TabPane>
 
                 {/* CHARACTERS & ITEMS RECOGNIZED */}
-                <TabPane tab={`登场人物与资产 (${understandingCharacters.length + newAssetsDiscovered.length})`} itemKey="characters">
+                <TabPane tab={t('tabs.characters', { count: understandingCharacters.length + newAssetsDiscovered.length })} itemKey="characters">
                     <Column>
                         <div className="space-y-6">
                             <section className="space-y-3">
-                                <SectionHead>登场人物识别记录</SectionHead>
+                                <SectionHead>{t('characters.recognized')}</SectionHead>
                                 {memoriesLoading ? (
                                     <SkeletonLines count={4} />
                                 ) : understandingCharacters.length === 0 ? (
-                                    <EmptyNote>暂无人物识别记录</EmptyNote>
+                                    <EmptyNote>{t('characters.empty')}</EmptyNote>
                                 ) : (
                                     <ul className="m-0 p-0 list-none grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-0 divide-y divide-[var(--border-subtle)]">
                                         {understandingCharacters.map((c, i) => (
@@ -1090,24 +1107,24 @@ export default function EpisodeDetail() {
                                                     )}
                                                     {c.asset_id ? (
                                                         <Tag size="small" color="green">
-                                                            已关联资产库
+                                                            {t('characters.linked')}
                                                         </Tag>
                                                     ) : (
                                                         <Tag size="small" color="orange">
-                                                            本话新面孔
+                                                            {t('characters.newFace')}
                                                         </Tag>
                                                     )}
                                                 </div>
                                                 <dl className={DL}>
                                                     {Boolean(c.appearance) && (
                                                         <>
-                                                            <dt>外貌服饰</dt>
+                                                            <dt>{t('characters.appearance')}</dt>
                                                             <dd className="text-[var(--text-secondary)] leading-[1.7]">{String(c.appearance)}</dd>
                                                         </>
                                                     )}
                                                     {Boolean(c.speech_style) && (
                                                         <>
-                                                            <dt>说话语气</dt>
+                                                            <dt>{t('characters.speechStyle')}</dt>
                                                             <dd className="text-[var(--text-secondary)] leading-[1.7]">{String(c.speech_style)}</dd>
                                                         </>
                                                     )}
@@ -1120,7 +1137,7 @@ export default function EpisodeDetail() {
 
                             {newAssetsDiscovered.length > 0 && (
                                 <section className="space-y-3">
-                                    <SectionHead>本话新发现物品 / 场景 / 角色资产</SectionHead>
+                                    <SectionHead>{t('characters.newAssets')}</SectionHead>
                                     <ul className="m-0 p-0 list-none grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-0 divide-y divide-[var(--border-subtle)]">
                                         {newAssetsDiscovered.map((na, idx) => (
                                             <li key={idx} className="py-3 space-y-1.5">
@@ -1141,10 +1158,10 @@ export default function EpisodeDetail() {
                 </TabPane>
 
                 {/* DIALOGUE OCR */}
-                <TabPane tab="逐页台词转录" itemKey="dialogue">
+                <TabPane tab={t('tabs.dialogue')} itemKey="dialogue">
                     <Column>
                         {!ocrMemory ? (
-                            <EmptyNote>暂无对白转录</EmptyNote>
+                            <EmptyNote>{t('dialogue.empty')}</EmptyNote>
                         ) : (
                             <div className="space-y-0">
                                 {memoriesLoading ? (
@@ -1154,7 +1171,7 @@ export default function EpisodeDetail() {
                                         (page, i) => (
                                             <section key={i} className="py-4 border-b border-[var(--border)] space-y-2 last:border-b-0">
                                                 <SectionHead>
-                                                    <span className="mf-num">第 {String(page.page_number || i + 1)} 页</span>
+                                                    <span className="mf-num">{t('page.alt', { number: String(page.page_number || i + 1) })}</span>
                                                 </SectionHead>
                                                 {Array.isArray(page.lines) &&
                                                     (page.lines as Array<Record<string, unknown>>).map((line, j) => (
@@ -1163,7 +1180,7 @@ export default function EpisodeDetail() {
                                                                 size="small"
                                                                 color={line.line_type === 'narration' ? 'grey' : 'blue'}
                                                             >
-                                                                {String(line.speaker || line.line_type || '旁白')}
+                                                                {String(line.speaker || line.line_type || t('dialogue.narration'))}
                                                             </Tag>
                                                             <span className="text-[var(--text-primary)]">{String(line.text || '')}</span>
                                                         </div>
@@ -1183,7 +1200,7 @@ export default function EpisodeDetail() {
 
 
                 {/* STORYBOARD & CONSISTENCY */}
-                <TabPane tab="分镜脚本与审校" itemKey="storyboard">
+                <TabPane tab={t('tabs.storyboard')} itemKey="storyboard">
                     <Column>
                         <div className="space-y-6">
                             {memoriesLoading ? (
@@ -1196,9 +1213,9 @@ export default function EpisodeDetail() {
                                 return (
                                     <section className="space-y-3">
                                         <div className="flex items-center gap-2">
-                                            <SectionHead>连续性编辑审校报告</SectionHead>
+                                            <SectionHead>{t('storyboard.report')}</SectionHead>
                                             <Tag color={overall === 'pass' ? 'green' : overall === 'warning' ? 'orange' : 'red'}>
-                                                {overall} ({issues.length} 条建议)
+                                                {t('storyboard.reportTag', { overall, count: issues.length })}
                                             </Tag>
                                         </div>
                                         {issues.length > 0 && (
@@ -1230,7 +1247,7 @@ export default function EpisodeDetail() {
                             })()}
 
                             {!storyboardMemory ? (
-                                <EmptyNote>尚未生成分镜脚本。可前往「进入漫画编辑器」生成或编辑分镜。</EmptyNote>
+                                <EmptyNote>{t('storyboard.empty')}</EmptyNote>
                             ) : (
                                 <div className="space-y-4">
                                     <div className="flex items-start justify-between gap-4">
@@ -1248,7 +1265,7 @@ export default function EpisodeDetail() {
                                             icon={<IconEdit />}
                                             onClick={() => navigate(`/projects/${projectId}/episodes/${episodeId}/generate`)}
                                         >
-                                            在编辑器中修改分镜
+                                            {t('storyboard.edit')}
                                         </Button>
                                     </div>
                                     <Collapse>
@@ -1256,7 +1273,7 @@ export default function EpisodeDetail() {
                                             ((storyboardMemory.content as Record<string, unknown>).pages as Array<Record<string, unknown>>).map(
                                                 (page, i) => (
                                                     <Collapse.Panel
-                                                        header={`第 ${page.page_number || i + 1} 页，布局 ${LAYOUT_LABELS[String(page.layout || '2x2')] || String(page.layout || '2x2')}`}
+                                                        header={t('storyboard.pageHeader', { number: page.page_number || i + 1, layout: layoutLabel(t, String(page.layout || '2x2')) })}
                                                         itemKey={String(i)}
                                                         key={i}
                                                     >
@@ -1268,7 +1285,7 @@ export default function EpisodeDetail() {
                                                                         className="border-l-2 border-l-[var(--accent)] py-1 pl-3 space-y-1.5"
                                                                     >
                                                                         <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                                                                            分格 {String(panel.panel_id || j + 1)}，景别 {String(panel.camera || 'medium')}
+                                                                            {t('storyboard.panelLine', { id: String(panel.panel_id || j + 1), camera: String(panel.camera || 'medium') })}
                                                                         </div>
                                                                         <div className="text-[13px] text-[var(--text-secondary)] leading-[1.7]">{String(panel.scene || '')}</div>
                                                                         {Array.isArray(panel.source_refs) && sourceSeriesId && (
@@ -1278,7 +1295,7 @@ export default function EpisodeDetail() {
                                                                             (panel.dialogue as Array<Record<string, unknown>>).map((d, k) => (
                                                                                 <div key={k} className="text-[13px] text-[var(--text-primary)] leading-[1.7]">
                                                                                     <Tag size="small" color="blue">
-                                                                                        {String(d.speaker || '旁白')}
+                                                                                        {String(d.speaker || t('dialogue.narration'))}
                                                                                     </Tag>{' '}
                                                                                     {String(d.text || '')}
                                                                                 </div>
@@ -1302,7 +1319,7 @@ export default function EpisodeDetail() {
                 </TabPane>
 
                 {/* GENERATED PANEL IMAGES */}
-                <TabPane tab="绘制原画" itemKey="generated">
+                <TabPane tab={t('tabs.generated')} itemKey="generated">
                     <Column className="!max-w-[1200px]">
                         {imagesLoading ? (
                             <div className="grid grid-cols-2 gap-4 md:grid-cols-4" aria-busy="true">
@@ -1314,12 +1331,12 @@ export default function EpisodeDetail() {
                                 ))}
                             </div>
                         ) : studioImages.length === 0 ? (
-                            <EmptyNote>暂无绘制原画</EmptyNote>
+                            <EmptyNote>{t('generated.empty')}</EmptyNote>
                         ) : (
                             <div className="space-y-8">
                                 {rawPages.size > 0 && (
                                     <section className="space-y-3">
-                                        <SectionHead>未排字的整页原画（{rawPages.size} 张）</SectionHead>
+                                        <SectionHead>{t('generated.rawPages', { count: rawPages.size })}</SectionHead>
                                         <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
                                             {Array.from(rawPages, ([path, label]) => (
                                                 <figure key={path} className="m-0 bg-[var(--bg-panel)] border border-[var(--border)] rounded-lg p-2.5 space-y-2">
@@ -1334,7 +1351,7 @@ export default function EpisodeDetail() {
                                     </section>
                                 )}
                                 <section className="space-y-3">
-                                    <SectionHead>画格图（{studioImages.length} 格）</SectionHead>
+                                    <SectionHead>{t('generated.panels', { count: studioImages.length })}</SectionHead>
                                     <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
                                         {studioImages.map((img) => {
                                             const refs = Array.isArray(img.meta?.reference_assets) ? img.meta.reference_assets : []
@@ -1347,11 +1364,11 @@ export default function EpisodeDetail() {
                                                             imgStyle={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }} />
                                                     </div>
                                                     <figcaption className="flex flex-wrap items-center gap-2 text-[12px]">
-                                                        <span className="font-medium text-[var(--text-primary)]">Panel {img.panel_id || '-'}</span>
+                                                        <span className="font-medium text-[var(--text-primary)]">{t('generated.panelId', { id: img.panel_id || '-' })}</span>
                                                         <span className="text-[var(--text-secondary)]">
-                                                            {sourcePage ? `裁自${sourcePage.label}` : '单格原画'}
+                                                            {sourcePage ? t('generated.croppedFrom', { label: sourcePage.label }) : t('generated.singlePanel')}
                                                         </span>
-                                                        {refs.length > 0 && <Tag size="small" color="green">参考 {refs.join(', ')}</Tag>}
+                                                        {refs.length > 0 && <Tag size="small" color="green">{t('generated.references', { refs: refs.join(', ') })}</Tag>}
                                                     </figcaption>
                                                 </figure>
                                             )
@@ -1364,12 +1381,12 @@ export default function EpisodeDetail() {
                 </TabPane>
 
                 {/* TASK LOGS + LLM CONTEXT INSPECTOR */}
-                <TabPane tab={`任务日志与上下文透视 (${runsData?.items?.length || 0})`} itemKey="runs">
+                <TabPane tab={t('tabs.runs', { count: runsData?.items?.length || 0 })} itemKey="runs">
                     <Column>
                         {runsLoading ? (
                             <SkeletonLines count={5} />
                         ) : !runsData?.items || runsData.items.length === 0 ? (
-                            <EmptyNote>暂无执行记录</EmptyNote>
+                            <EmptyNote>{t('runs.empty')}</EmptyNote>
                         ) : (
                             <ul className="m-0 p-0 list-none divide-y divide-[var(--border)]">
                                 {runsData.items.map((run: GenerationRun) => (
@@ -1386,19 +1403,19 @@ export default function EpisodeDetail() {
                                                             : 'orange'
                                                 }
                                             >
-                                                {RUN_STATUS_LABELS[run.status] || run.status}
+                                                {run.status in RUN_STATUS_LABELS ? t(RUN_STATUS_LABELS[run.status as keyof typeof RUN_STATUS_LABELS]) : run.status}
                                             </Tag>
                                             <span className="font-semibold text-[14px] text-[var(--text-primary)]">
-                                                {linked && run.stage === 'novel_adapt' ? '原著续画' : runStageLabel(run)}
+                                                {linked && run.stage === 'novel_adapt' ? t('stage.novelContinue') : runStageLabel(t, run)}
                                             </span>
                                             {run.model && <Tag size="small">{run.model}</Tag>}
                                             {run.retrieved_context && (
                                                 <Button size="small" theme="light" onClick={() => setInspectRun(run)}>
-                                                    查看传入 LLM 的完整上下文
+                                                    {t('runs.context')}
                                                 </Button>
                                             )}
                                             <span className="mf-num ml-auto text-[12px] text-[var(--text-muted)]">
-                                                {run.created_at ? new Date(run.created_at).toLocaleString() : ''}
+                                                {run.created_at ? new Date(run.created_at).toLocaleString(i18n.language) : ''}
                                             </span>
                                         </div>
                                         {run.error && (
@@ -1420,45 +1437,45 @@ export default function EpisodeDetail() {
 
             {/* CONTINUE MODAL */}
             <Modal
-                title={`从第 ${episode.label} 话向后续画新章节`}
+                title={t('continueDialog.title', { number: episode.label })}
                 visible={showContinue}
                 onCancel={() => setShowContinue(false)}
                 footer={null}
                 width={480}
             >
                 <div className="space-y-4">
-                    <p className="m-0 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{CONTINUE_PAGE_ART}</p>
+                    <p className="m-0 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{continuePageArt()}</p>
                     <div>
-                        <label className="block text-[13px] font-medium mb-1">叙事模式</label>
+                        <label className="block text-[13px] font-medium mb-1">{t('continueDialog.tone')}</label>
                         <Select
                             value={continueTone}
                             onChange={(v) => setContinueTone(String(v || 'main'))}
                             style={{ width: '100%' }}
                         >
-                            <Select.Option value="main">主线推进</Select.Option>
-                            <Select.Option value="pit_resolve">伏笔揭秘与回收</Select.Option>
-                            <Select.Option value="climax">高潮冲突</Select.Option>
-                            <Select.Option value="daily">日常羁绊</Select.Option>
+                            <Select.Option value="main">{t('continueDialog.toneMain')}</Select.Option>
+                            <Select.Option value="pit_resolve">{t('continueDialog.tonePitResolve')}</Select.Option>
+                            <Select.Option value="climax">{t('continueDialog.toneClimax')}</Select.Option>
+                            <Select.Option value="daily">{t('continueDialog.toneDaily')}</Select.Option>
                         </Select>
                     </div>
                     <div>
-                        <label className="block text-[13px] font-medium mb-1">导演附加指令（可选）</label>
+                        <label className="block text-[13px] font-medium mb-1">{t('continueDialog.instructions')}</label>
                         <TextArea
                             value={continueInstructions}
                             onChange={(v) => setContinueInstructions(v)}
-                            placeholder="输入本话希望发生的具体事件或人物互动…"
+                            placeholder={t('continueDialog.instructionsPlaceholder')}
                             rows={3}
                         />
                     </div>
                     <div className="flex justify-end gap-2">
-                        <Button theme="light" onClick={() => setShowContinue(false)}>取消</Button>
+                        <Button theme="light" onClick={() => setShowContinue(false)}>{t('common:action.cancel')}</Button>
                         <Button
                             theme="solid"
                             icon={<IconForward />}
                             loading={continueMutation.isPending}
                             onClick={() => continueMutation.mutate()}
                         >
-                            启动下一话创作
+                            {t('continueDialog.start')}
                         </Button>
                     </div>
                 </div>
@@ -1466,7 +1483,7 @@ export default function EpisodeDetail() {
 
             {/* LLM CONTEXT INSPECTOR MODAL */}
             <Modal
-                title="LLM 续画上下文载荷透视 (Retrieved Continuity Context)"
+                title={t('inspector.title')}
                 visible={!!inspectRun}
                 onCancel={() => setInspectRun(null)}
                 footer={null}
@@ -1476,34 +1493,34 @@ export default function EpisodeDetail() {
                     <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1 text-[13px]">
                         {inspectRun.retrieved_context.story_bible?.main_plot && (
                             <div className="mf-well p-4 space-y-1 text-[var(--text-secondary)]">
-                                <div className="font-semibold text-[var(--text-primary)]">1. 主线脉络 (Main Plot)</div>
-                                <div>核心矛盾：{inspectRun.retrieved_context.story_bible.main_plot.core_conflict}</div>
-                                <div>当前篇章：{inspectRun.retrieved_context.story_bible.main_plot.current_arc}</div>
-                                <div>下话钩子：{inspectRun.retrieved_context.story_bible.main_plot.next_hook}</div>
+                                <div className="font-semibold text-[var(--text-primary)]">{t('inspector.mainPlot')}</div>
+                                <div>{t('inspector.coreConflict')}{inspectRun.retrieved_context.story_bible.main_plot.core_conflict}</div>
+                                <div>{t('inspector.currentArc')}{inspectRun.retrieved_context.story_bible.main_plot.current_arc}</div>
+                                <div>{t('inspector.nextHook')}{inspectRun.retrieved_context.story_bible.main_plot.next_hook}</div>
                             </div>
                         )}
                         {inspectRun.retrieved_context.previous_bridge && (
                             <div className="mf-well p-4 space-y-1 text-[var(--text-secondary)]">
                                 <div className="font-semibold text-[var(--text-primary)]">
-                                    2. 上一话结尾无缝桥接 (第 {inspectRun.retrieved_context.previous_bridge.episode_number} 话)
+                                    {t('inspector.bridge', { number: inspectRun.retrieved_context.previous_bridge.episode_number })}
                                 </div>
-                                <div>结尾悬念：{inspectRun.retrieved_context.previous_bridge.ending_state?.cliffhanger}</div>
+                                <div>{t('inspector.endingCliffhanger')}{inspectRun.retrieved_context.previous_bridge.ending_state?.cliffhanger}</div>
                                 {inspectRun.retrieved_context.previous_bridge.closing_dialogue && (
                                     <div>
-                                        末尾台词：{inspectRun.retrieved_context.previous_bridge.closing_dialogue.join(' / ')}
+                                        {t('inspector.closingDialogue')}{inspectRun.retrieved_context.previous_bridge.closing_dialogue.join(' / ')}
                                     </div>
                                 )}
                             </div>
                         )}
                         <div className="mf-well p-4 space-y-1 text-[var(--text-secondary)]">
                             <div className="font-semibold text-[var(--text-primary)]">
-                                3. 角色累积状态与原声样本 ({inspectRun.retrieved_context.character_dossier?.length || 0} 人)
+                                {t('inspector.dossier', { count: inspectRun.retrieved_context.character_dossier?.length || 0 })}
                             </div>
                             {(inspectRun.retrieved_context.character_dossier || []).map((c, idx) => (
                                 <div key={idx} className="border-b border-[var(--border-subtle)] py-1 last:border-b-0">
-                                    <span className="font-semibold text-[var(--text-primary)]">{c.name}</span>：{c.current_state || '常规状态'}
+                                    <span className="font-semibold text-[var(--text-primary)]">{t('inspector.characterState', { name: c.name })}</span>{c.current_state || t('inspector.normalState')}
                                     {c.speech_samples && c.speech_samples.length > 0 && (
-                                        <span className="text-[var(--accent)] ml-2">台词样本：{c.speech_samples.join(' | ')}</span>
+                                        <span className="text-[var(--accent)] ml-2">{t('inspector.speechSamples')}{c.speech_samples.join(' | ')}</span>
                                     )}
                                 </div>
                             ))}

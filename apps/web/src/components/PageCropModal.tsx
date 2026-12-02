@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
 import { Modal, Select, Button, Toast } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import { assetImageService, storageFileUrl } from '@/services/project'
 import type { Asset, EpisodePage } from '@/services/project'
 
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export default function PageCropModal({ visible, episodeId, page, assets, onClose, onCropped }: Props) {
+    const { t } = useTranslation(['episode', 'common'])
     const [targetAssetId, setTargetAssetId] = useState<string | undefined>(assets[0]?.id)
     const [kind, setKind] = useState<string>('reference')
     const [bbox, setBbox] = useState<[number, number, number, number] | null>(null)
@@ -59,11 +61,11 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
         if (!page) return
         const assetId = targetAssetId || assets[0]?.id
         if (!assetId) {
-            Toast.warning('请先选择一个目标资产')
+            Toast.warning(t('episode:crop.toastNoAsset'))
             return
         }
         if (!bbox || bbox[2] - bbox[0] < 0.02 || bbox[3] - bbox[1] < 0.02) {
-            Toast.warning('请在原作页面上按住鼠标左键拖拽框选出要裁切的区域')
+            Toast.warning(t('episode:crop.toastNoBox'))
             return
         }
         setSaving(true)
@@ -74,12 +76,12 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                 bbox,
                 kind,
             })
-            Toast.success('已裁切高保真参考图并存入资产图库')
+            Toast.success(t('episode:crop.toastSuccess'))
             setBbox(null)
             onCropped()
             onClose()
         } catch {
-            Toast.error('裁切保存失败，请重试')
+            Toast.error(t('episode:crop.toastError'))
         } finally {
             setSaving(false)
         }
@@ -87,7 +89,7 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
 
     return (
         <Modal
-            title={page ? `框选原作第 ${page.page_index + 1} 页裁切为角色/道具参考图` : '框选裁图入库'}
+            title={page ? t('episode:crop.titlePage', { number: page.page_index + 1 }) : t('episode:crop.title')}
             visible={visible}
             onCancel={onClose}
             width={820}
@@ -95,13 +97,13 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                 <div className="flex items-center justify-between">
                     <div className="text-[12px] text-[var(--text-muted)]">
                         {bbox
-                            ? `已选区域：x=${(bbox[0] * 100).toFixed(0)}% 至 ${(bbox[2] * 100).toFixed(0)}%, y=${(bbox[1] * 100).toFixed(0)}% 至 ${(bbox[3] * 100).toFixed(0)}%`
-                            : '在下方图片上按住鼠标左键拖动，即可框选角色特写或道具参考图'}
+                            ? t('episode:crop.selected', { x1: (bbox[0] * 100).toFixed(0), x2: (bbox[2] * 100).toFixed(0), y1: (bbox[1] * 100).toFixed(0), y2: (bbox[3] * 100).toFixed(0) })
+                            : t('episode:crop.hint')}
                     </div>
                     <div className="flex gap-2">
-                        <Button theme="light" onClick={onClose}>取消</Button>
+                        <Button theme="light" onClick={onClose}>{t('common:action.cancel')}</Button>
                         <Button theme="solid" loading={saving} onClick={handleSubmit}>
-                            裁切并存入资产库
+                            {t('episode:crop.submit')}
                         </Button>
                     </div>
                 </div>
@@ -111,13 +113,13 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mf-well p-3">
                         <div className="md:col-span-2">
-                            <label className="mf-label mb-1">归属目标资产</label>
+                            <label className="mf-label mb-1">{t('episode:crop.target')}</label>
                             <Select
                                 filter
                                 style={{ width: '100%' }}
                                 value={targetAssetId || assets[0]?.id}
                                 onChange={(v) => setTargetAssetId(String(v))}
-                                placeholder="选择角色、服装、道具或场景资产"
+                                placeholder={t('episode:crop.targetPlaceholder')}
                             >
                                 {assets.map((a) => (
                                     <Select.Option key={a.id} value={a.id}>
@@ -127,11 +129,11 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                             </Select>
                         </div>
                         <div>
-                            <label className="mf-label mb-1">参考图用途</label>
+                            <label className="mf-label mb-1">{t('episode:crop.kind')}</label>
                             <Select style={{ width: '100%' }} value={kind} onChange={(v) => setKind(String(v))}>
-                                <Select.Option value="reference">主参考图 (Reference)</Select.Option>
-                                <Select.Option value="turnaround">设定视图 (Turnaround)</Select.Option>
-                                <Select.Option value="thumbnail">缩略头像 (Thumbnail)</Select.Option>
+                                <Select.Option value="reference">{t('episode:crop.kindReference')}</Select.Option>
+                                <Select.Option value="turnaround">{t('episode:crop.kindTurnaround')}</Select.Option>
+                                <Select.Option value="thumbnail">{t('episode:crop.kindThumbnail')}</Select.Option>
                             </Select>
                         </div>
                     </div>
@@ -146,7 +148,7 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                         >
                             <img
                                 src={storageFileUrl(page.image_path)}
-                                alt={`Crop Page ${page.page_index + 1}`}
+                                alt={t('episode:crop.pageAlt', { number: page.page_index + 1 })}
                                 className="max-h-[54vh] w-auto block rounded-[4px] pointer-events-none"
                             />
                             {bbox && (
@@ -160,7 +162,7 @@ export default function PageCropModal({ visible, episodeId, page, assets, onClos
                                     }}
                                 >
                                     <span className="absolute -top-5 left-0 px-1.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] font-medium">
-                                        裁切框
+                                        {t('episode:crop.boxLabel')}
                                     </span>
                                 </div>
                             )}

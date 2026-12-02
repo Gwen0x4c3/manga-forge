@@ -1,0 +1,471 @@
+{
+  "status": {
+    "imported": "Imported, awaiting understanding",
+    "understood": "Story understood",
+    "scripted": "Storyboard generated",
+    "rendered": "Art generated",
+    "published": "Final pages ready",
+    "draft": "Draft",
+    "generating": "Generating"
+  },
+  "pitStatus": {
+    "open": "Open foreshadowing",
+    "resolved": "Resolved",
+    "abandoned": "Shelved"
+  },
+  "pitPriority": {
+    "main": "Core main plot",
+    "major": "Major subplot",
+    "detail": "Detail clue"
+  },
+  "category": {
+    "regular": "Main story",
+    "special": "Extra",
+    "extra": "Omake"
+  },
+  "source": {
+    "manga": "Original manga",
+    "novel": "Novel adaptation",
+    "generated": "Free continuation",
+    "linked": "Source continuation",
+    "importMangadex": "Original manga (MangaDex)",
+    "mangadexOriginal": "Original manga (MangaDex)"
+  },
+  "sourceFilter": {
+    "all": "All chapters"
+  },
+  "assetType": {
+    "character": "Core character",
+    "item": "Key item / prop",
+    "location": "Important scene / location",
+    "outfit": "Costume",
+    "style": "Art style baseline"
+  },
+  "assetTypeShort": {
+    "character": "Character",
+    "item": "Item",
+    "location": "Location",
+    "outfit": "Costume",
+    "style": "Art style"
+  },
+  "unit": {
+    "episode": "chapters",
+    "items": "items",
+    "pits": "items",
+    "episodeCount_one": "{{count}} chapter",
+    "episodeCount_other": "{{count}} chapters"
+  },
+  "fallback": {
+    "notYet": "None",
+    "none": "None"
+  },
+  "episodeOption": "Chapter {{number}}: {{title}}",
+  "toast": {
+    "referenceUploaded": "Reference image uploaded",
+    "setPrimary": "Set as primary image; new renders will use it first",
+    "episodeImported": "Chapters imported",
+    "nothingToUnderstand": "No new chapters to understand on this branch",
+    "batchSubmitted_one": "Queued {{count}} chapter for understanding in order (concurrency x{{concurrency}} per chapter)",
+    "batchSubmitted_other": "Queued {{count}} chapters for understanding in order (concurrency x{{concurrency}} per chapter)",
+    "singleStarted": "Started multimodal understanding for this chapter (concurrency x{{concurrency}})",
+    "continueStarted": "Full continuation pipeline started",
+    "pitCreated": "Foreshadowing recorded",
+    "pitResolved": "Foreshadowing marked as resolved",
+    "episodeDeleted": "Chapter deleted",
+    "branchCreated": "Branch created",
+    "branchDeleted": "Branch deleted",
+    "branchForked": "Parallel timeline branch forked from the chapter",
+    "mergeWithWarnings_one": "Merged {{count}} item with warnings: {{warnings}}",
+    "mergeWithWarnings_other": "Merged {{count}} items with warnings: {{warnings}}",
+    "mergeSuccess_one": "Merged {{count}} change",
+    "mergeSuccess_other": "Merged {{count}} changes",
+    "assetCreated": "Visual asset created",
+    "assetSaved": "Asset saved",
+    "assetDeleted": "Asset deleted",
+    "assetsMerged": "Duplicate / similar assets merged",
+    "languageUpdated": "Memory and output language updated",
+    "memoryConsolidated": "Memory bank consolidated",
+    "longSummarySaved": "Long summary saved",
+    "canonSaved": "Canon rules updated"
+  },
+  "notice": {
+    "batchUnderstanding_one": "Understanding the whole book in chapter order ({{count}} chapter, concurrency x{{concurrency}}); character profiles, the main plotline and foreshadowing carry across chapters automatically...",
+    "batchUnderstanding_other": "Understanding the whole book in chapter order ({{count}} chapters, concurrency x{{concurrency}}); character profiles, the main plotline and foreshadowing carry across chapters automatically...",
+    "singleUnderstanding": "Running multimodal story and character recognition for the chapter..."
+  },
+  "error": {
+    "chooseBaseEpisode": "Choose the base chapter to continue from",
+    "projectLoad": "Failed to load the project. Refresh and try again later.",
+    "projectNotFound": "Project not found",
+    "episodesLoad": "Failed to load chapters. Refresh and try again later.",
+    "assetsLoad": "Failed to load assets. Refresh and try again later.",
+    "pitsLoad": "Failed to load foreshadowing. Refresh and try again later.",
+    "branchesLoad": "Failed to load branches. Refresh and try again later."
+  },
+  "episodeCol": {
+    "number": "Chapter",
+    "title": "Title",
+    "untitled": "(Untitled chapter)",
+    "category": "Type",
+    "source": "Source",
+    "status": "Status",
+    "understandingPhase": "Running multimodal story understanding...",
+    "understanding": "Understanding {{pct}}%",
+    "queued": "Queued for understanding",
+    "updatedAt": "Updated",
+    "actions": "Actions",
+    "understandingEllipsis": "Understanding...",
+    "queuedShort": "Queued",
+    "understandOne": "Understand chapter"
+  },
+  "pitCol": {
+    "priority": "Priority",
+    "detail": "Foreshadowing and suspense",
+    "status": "Status",
+    "episodes": "Planted / resolved in",
+    "introduced": "Planted:",
+    "resolved": "Resolved:",
+    "viewEpisode": "View chapter",
+    "triggerHint": "Resolution trigger",
+    "actions": "Actions"
+  },
+  "branchCol": {
+    "name": "Branch name",
+    "main": "Main timeline",
+    "description": "Description",
+    "episodeCount": "Chapters",
+    "latestEpisode": "Latest chapter",
+    "forkedFrom": "Forked from",
+    "actions": "Actions"
+  },
+  "action": {
+    "readAndAnalyze": "Read & analyze",
+    "storyboardStudio": "Storyboard studio",
+    "continue": "Continue",
+    "deleteEpisode": "Delete chapter",
+    "deleteBranch": "Delete branch",
+    "markResolved": "Mark resolved",
+    "mangadexFetch": "Fetch from MangaDex",
+    "importEpisodes": "Import chapters",
+    "understandAll": "Understand all chapters",
+    "continueNext": "Continue next chapter",
+    "consolidateMemory": "Consolidate memory",
+    "rerunUnderstand": "Rerun understanding on branch"
+  },
+  "confirm": {
+    "deleteEpisodeTitle": "Delete this chapter?",
+    "deleteEpisodeContent": "Will delete \"{{title}}\" (chapter {{number}}); linked foreshadowing states will roll back safely.",
+    "deleteBranchTitle": "Delete parallel branch",
+    "deleteBranchContent": "Delete branch \"{{name}}\" and all its chapters?",
+    "rerunTitle": "Rerun understanding for all chapters in order?",
+    "rerunContent": "Every chapter on this branch will be re-analyzed in order from chapter 1, refreshing character profiles, the main plotline and foreshadowing.",
+    "deleteAssetTitle": "Delete asset \"{{name}}\"?"
+  },
+  "pitsToolbar": {
+    "continuationTimeline": "Continuation foreshadowing timeline",
+    "timeline": "Foreshadowing tracker timeline",
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} items",
+    "openCount_one": "{{count}} open",
+    "openCount_other": "{{count}} open",
+    "viewSourcePits": "View source foreshadowing",
+    "manageList": "Manage list",
+    "createPit": "Plant foreshadowing",
+    "backToTimeline": "Back to timeline view",
+    "createPitNew": "Plant new foreshadowing"
+  },
+  "pitsTable": {
+    "statusLabel": "Foreshadowing status",
+    "all": "All foreshadowing",
+    "resolved": "Resolved foreshadowing"
+  },
+  "header": {
+    "artStyleAnchored": "Art style anchored",
+    "descriptionPlaceholder": "Import chapters and run multimodal understanding; characters, props, settings, the main plotline and foreshadowing are extracted automatically.",
+    "concurrencyTooltip": "Concurrency for multimodal reading and cropping within a chapter (chapters always run one at a time; 3x–6x is recommended for high-throughput API providers)",
+    "concurrencyAria": "Per-chapter understanding concurrency",
+    "languageAria": "Memory and output language"
+  },
+  "concurrency": {
+    "option": "Concurrency {{value}}x",
+    "optionSerial": "Concurrency {{value}}x (serial)",
+    "label": "Concurrency x{{value}}"
+  },
+  "stat": {
+    "episodes": "Serialized",
+    "understood": "Understood",
+    "assets": "Assets",
+    "pits": "Foreshadowing",
+    "currentArc": "Current arc",
+    "outputLanguage": "Output language"
+  },
+  "progress": {
+    "understandingActive": "Understanding the story in chapter order",
+    "title": "Whole-book understanding",
+    "batch_one": "Batch {{done}} / {{count}} chapter",
+    "batch_other": "Batch {{done}} / {{count}} chapters",
+    "total_one": "{{done}} / {{count}} chapter",
+    "total_other": "{{done}} / {{count}} chapters",
+    "library_one": "Overall {{done}} / {{count}} chapter",
+    "library_other": "Overall {{done}} / {{count}} chapters",
+    "current": "Current: chapter {{number}}",
+    "episodeStage": "This chapter's progress"
+  },
+  "episodes": {
+    "sourceAria": "Chapter source",
+    "branchLabel": "Timeline branch",
+    "allBranches": "All branches",
+    "defaultSuffix": "(default)",
+    "continuationPlans": "Source continuation plans",
+    "emptyTitle": "No chapters yet",
+    "emptyBody": "Import manga chapters or fetch them from MangaDex; the directory will be listed by chapter number here.",
+    "filteredEmpty": "No chapters match this filter"
+  },
+  "story": {
+    "continuationTitle": "Continuation settings & story memory",
+    "viewSourceFacts": "View source facts & settings",
+    "mainPlotTitle": "Core plotline & arc tracking",
+    "mainPlotHint": "Distilled automatically by the multimodal understanding engine as chapters progress; injected as the top-priority narrative guide when storyboarding continuations",
+    "syncedTo": "Synced through chapter <number>{{number}}</number>",
+    "mainPlotEmpty": "No plotline distilled yet",
+    "mainPlotEmptyBody": "Import chapters and run \"Understand all chapters\" first.",
+    "coreConflict": "Core conflict of the book",
+    "currentArc": "Current arc",
+    "protagonistGoal": "Protagonist's current goal",
+    "nextHook": "Hook for the next chapter",
+    "artStyleAnchor": "Original art style anchor",
+    "coreRules": "Foundational canon rules",
+    "discoveredRules": "Auto-distilled world & setting rules",
+    "arcSummaries": "Hierarchical arc summaries",
+    "arcRange": "Chapters {{start}}–{{end}}",
+    "longSummaryTitle": "Rolling long-range story memory (Long Summary)",
+    "longSummaryHint": "Accumulated per chapter without duplicates; key states and foreshadowing are compressed faithfully when the budget is exceeded",
+    "reviseSummary": "Revise summary",
+    "longSummaryEmpty": "No long summary yet; it is generated automatically after chapters are understood.",
+    "canonTitle": "Author canon rules (Canon Rules JSON)",
+    "canonHint": "Manually entered inviolable world laws, power systems or character rules (story_bible is kept automatically)",
+    "canonPlaceholder": "{\"magic rules\": \"Chants need a Star Box resonance\", \"taboos\": \"Never open the attic door in daylight\"}",
+    "saveCanon": "Save canon rules",
+    "canonInvalid": "Invalid JSON",
+    "ragTitle": "Cross-chapter story memory search (RAG / token recall)",
+    "ragHint": "Enter a character, prop or event keyword to test recall of story memory across chapters",
+    "ragAria": "Search cross-chapter story memory",
+    "ragPlaceholder": "e.g. star box / flame dragon / ice sprite…",
+    "ragSearch": "Search"
+  },
+  "assets": {
+    "typeAria": "Asset type",
+    "allTypes": "All asset types",
+    "viewAria": "Asset view",
+    "galleryView": "Gallery",
+    "listView": "List",
+    "mergeSelected": "Merge selected ({{count}})",
+    "cluster": "Cluster similar assets",
+    "create": "New asset",
+    "emptyTitle": "No assets yet",
+    "emptyBody": "Characters, key props and scenes are recognized automatically once chapters are understood, with reference images cropped; you can also add them manually.",
+    "viewReferencesAria": "View reference images of {{name}}",
+    "selectAria": "Select {{name}}",
+    "aliasesLabel": "Aliases: ",
+    "noDescription": "No appearance or setting description yet",
+    "speechStyle": "Voice: ",
+    "references": "References ({{count}})",
+    "findSimilarAria": "Find similar assets",
+    "deleteAria": "Delete {{name}}",
+    "colDescription": "Appearance & setting description",
+    "colReferences": "References",
+    "imageCount_one": "{{count}} image",
+    "imageCount_other": "{{count}} images",
+    "colActions": "Actions",
+    "referencesShort": "References"
+  },
+  "branches": {
+    "hint": "Fork a branch from a selected chapter to continue an IF story. Writing back finished pages may update the project's shared story bible, assets and foreshadowing.",
+    "fork": "Fork branch",
+    "diff": "Compare",
+    "merge": "Merge results",
+    "createEmpty": "New empty branch"
+  },
+  "importModal": {
+    "title": "Import manga chapters (images or ZIP)",
+    "branch": "Branch",
+    "order": "Sort order",
+    "displayLabel": "Display number (e.g. 12, 12.5, Extra 1)",
+    "category": "Chapter category",
+    "titleField": "Chapter title (optional)",
+    "autoUnderstand": "Run multimodal story understanding right after import (when importing several chapters at once, untick this and use \"Understand all chapters\" instead)",
+    "filesLabel": "Manga page images or a single-chapter ZIP archive",
+    "filesSelected_one": "{{count}} file selected (pages will be ordered by natural filename order)",
+    "filesSelected_other": "{{count}} files selected (pages will be ordered by natural filename order)",
+    "submit": "Start import"
+  },
+  "continueModal": {
+    "baseLabel": "Continue from which chapter (future spoilers are strictly cut off)",
+    "basePlaceholder": "Select a base chapter",
+    "bySource": "Continue from source",
+    "freeHint": "Write and review the storyboard from the previous ending, character states and open foreshadowing.",
+    "tone": "Narrative tone of this chapter",
+    "contextProfile": "Context budget strategy",
+    "customTitle": "Custom chapter title (optional)",
+    "customTitlePlaceholder": "Leave blank to let the writer model draft one",
+    "instructions": "Director's story instructions (optional)",
+    "instructionsPlaceholder": "e.g. this chapter has Sakura and Akira decipher the glowing letter Grandpa left behind, revealing the true origin of the Star Box, and a mysterious figure appears at the end…",
+    "imageBackend": "Image engine",
+    "defaultBackend": "Default configuration",
+    "imageModel": "Image model",
+    "defaultModel": "Default model",
+    "imageSize": "Full-page format",
+    "start": "Start free continuation"
+  },
+  "tone": {
+    "main": "Main plot",
+    "pitResolve": "Resolve foreshadowing",
+    "climax": "Climax / turning point",
+    "daily": "Daily life / bonding",
+    "filler": "Side story"
+  },
+  "contextProfile": {
+    "quality": "Quality first 200K+ (64K budget)",
+    "balanced": "Balanced 128K (28K budget)",
+    "cost": "Cost first 32K (10K budget)"
+  },
+  "imageBackend": {
+    "antigravity": "Antigravity (native image generation)",
+    "codex": "Codex ImageGen (local)",
+    "mock": "Mock preview mode"
+  },
+  "imageSize": {
+    "auto": "Auto (portrait manga page)",
+    "portrait": "1024x1536 (portrait)"
+  },
+  "pitModal": {
+    "titleField": "Foreshadowing title",
+    "descriptionField": "Detailed suspense notes",
+    "priorityField": "Importance (0-10, 8 or above = core main plot)",
+    "introducedField": "Chapter where planted",
+    "triggerHintField": "Hint for when to resolve it (optional)",
+    "submit": "Save foreshadowing"
+  },
+  "resolveModal": {
+    "title": "Mark foreshadowing as resolved",
+    "episodeField": "Chapter where it is resolved",
+    "submit": "Confirm resolved"
+  },
+  "imagesModal": {
+    "title": "Visual reference anchor: {{name}}",
+    "upload": "Upload reference",
+    "uploadPrimary": "Upload and set as primary",
+    "replaceHint": "Replacing the primary image keeps the old references; new renders will use the new primary first.",
+    "emptyTitle": "No reference images yet",
+    "emptyBody": "Upload a character portrait or a manga screenshot.",
+    "setPrimary": "Set as primary",
+    "deleteAria": "Delete reference image",
+    "viewSource": "View source"
+  },
+  "imageKind": {
+    "reference": "Standard model sheet",
+    "turnaround": "Multi-view turnaround",
+    "thumbnail": "Manga panel crop",
+    "loraDataset": "Training set material"
+  },
+  "imageBadge": {
+    "primary": "Primary",
+    "autoPrimary": "Auto primary",
+    "reference": "Model sheet",
+    "turnaround": "Turnaround",
+    "candidate": "Candidate"
+  },
+  "createAssetModal": {
+    "title": "Add visual asset manually",
+    "typeField": "Asset type",
+    "descriptionField": "Appearance / material / scene visual details",
+    "tagsField": "English visual prompt tags (comma-separated, optional)",
+    "submit": "Create asset"
+  },
+  "editAssetModal": {
+    "title": "Edit asset settings",
+    "descriptionField": "Visual and background description",
+    "tagsField": "English visual tags (comma-separated)",
+    "speechStyleField": "Character speaking tone / verbal tics",
+    "submit": "Save changes"
+  },
+  "mergeAssetModal": {
+    "title_one": "Merge {{count}} selected asset",
+    "title_other": "Merge {{count}} selected assets",
+    "nameField": "Canonical name after merge",
+    "descriptionField": "Description after merge (leave blank to concatenate and keep every detail)",
+    "submit": "Merge"
+  },
+  "similarModal": {
+    "title": "Similar assets found",
+    "empty": "No other similar assets found",
+    "similarity": "Similarity"
+  },
+  "clusterModal": {
+    "title": "Asset similarity clusters",
+    "totalAssets": "Total assets",
+    "duplicateClusters": "Potential duplicate clusters",
+    "standaloneAssets": "Standalone assets",
+    "empty": "Asset names are distinct; no duplicate clusters found",
+    "mergeCluster": "Merge this cluster"
+  },
+  "field": {
+    "name": "Name",
+    "type": "Type"
+  },
+  "createBranchModal": {
+    "title": "New parallel branch",
+    "descriptionField": "Notes on the branch's story direction (optional)",
+    "submit": "Create branch"
+  },
+  "forkModal": {
+    "title": "Fork an IF timeline from a chapter",
+    "episodeField": "Fork point chapter (inherits chapter memory and pages up to this chapter)",
+    "nameField": "New timeline name",
+    "namePlaceholder": "e.g. if-route-keep-box-sealed",
+    "descriptionField": "Notes on the IF timeline concept (optional)",
+    "submit": "Fork branch"
+  },
+  "diffModal": {
+    "title": "Compare branches",
+    "sourceField": "Source branch",
+    "targetField": "Target branch",
+    "numberCol": "Chapter",
+    "sourceTitle": "Source title",
+    "targetTitle": "Target title",
+    "sourceStatus": "Source status",
+    "targetStatus": "Target status"
+  },
+  "mergeModal": {
+    "title": "Merge branch results",
+    "sourceField": "Merge from branch (source)",
+    "targetField": "Merge into branch (target)",
+    "analyze": "Analyze mergeable items",
+    "empty": "The source branch has no chapters, assets or foreshadowing missing from the target branch",
+    "idCol": "Item ID",
+    "decisionCol": "Decision",
+    "adopt": "Adopt",
+    "skip": "Skip",
+    "confirm_one": "Merge ({{count}} item)",
+    "confirm_other": "Merge ({{count}} items)"
+  },
+  "sourceMemory": {
+    "titlePits": "Source foreshadowing",
+    "titleStory": "Source facts & settings",
+    "emptyPits": "Understood chapters have no source foreshadowing to show yet.",
+    "emptyFacts": "Understood chapters have no source facts to show yet.",
+    "emptyPending": "Once source chapters are understood, entries backed by the original text appear here.",
+    "emptyNoNovel": "Import the novel text, then start understanding chapters in the source workbench.",
+    "hintPits": "Check the setups, echoes and payoffs involved in the adaptation. Expand an entry to see its quote and jump to the source text.",
+    "hintStory": "Check the settings and story facts the adaptation must keep consistent. Expand an entry to see its quote and jump to the source text.",
+    "viewChapters": "View source chapters",
+    "loadError": "Failed to load source evidence.",
+    "manageContinuationPits": "Manage continuation foreshadowing",
+    "openContinuationStory": "Open continuation settings & story memory"
+  },
+  "sourceLinks": {
+    "label": "Source text",
+    "paragraph": "Paragraph {{number}}",
+    "paragraphRange": "Paragraphs {{start}}–{{end}}"
+  }
+}

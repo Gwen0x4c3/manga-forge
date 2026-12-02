@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Button, Input, TextArea, Select, Slider, Toast } from '@douyinfe/semi-ui'
 import { storageFileUrl } from '@/services/project'
 import type { BubbleCustomBox, BubbleLayoutItem, ComposedPage, GenerationRun, Storyboard } from '@/services/project'
@@ -27,40 +28,26 @@ interface Props {
 }
 
 const BUBBLE_STYLES = [
-    { value: 'speech', label: '标准对白' },
-    { value: 'offscreen', label: '画外对白（无尾尖）' },
-    { value: 'shout', label: '呐喊尖刺' },
-    { value: 'thought', label: '心声云朵' },
-    { value: 'whisper', label: '低语虚线' },
-    { value: 'narration', label: '旁白方框' },
-    { value: 'sfx', label: '拟声特效' },
-]
+    { value: 'speech', labelKey: 'bubbleStyle.speech' },
+    { value: 'offscreen', labelKey: 'bubbleStyle.offscreen' },
+    { value: 'shout', labelKey: 'bubbleStyle.shout' },
+    { value: 'thought', labelKey: 'bubbleStyle.thought' },
+    { value: 'whisper', labelKey: 'bubbleStyle.whisper' },
+    { value: 'narration', labelKey: 'bubbleStyle.narration' },
+    { value: 'sfx', labelKey: 'bubbleStyle.sfx' },
+] as const
 
 const TAIL_OPTIONS = [
-    { value: 'center', label: '自动朝向' },
-    { value: 'top-left', label: '左上' },
-    { value: 'top-right', label: '右上' },
-    { value: 'bottom-left', label: '左下' },
-    { value: 'bottom-right', label: '右下' },
-    { value: 'left', label: '偏左' },
-    { value: 'right', label: '偏右' },
-]
+    { value: 'center', labelKey: 'tail.center' },
+    { value: 'top-left', labelKey: 'tail.topLeft' },
+    { value: 'top-right', labelKey: 'tail.topRight' },
+    { value: 'bottom-left', labelKey: 'tail.bottomLeft' },
+    { value: 'bottom-right', labelKey: 'tail.bottomRight' },
+    { value: 'left', labelKey: 'tail.left' },
+    { value: 'right', labelKey: 'tail.right' },
+] as const
 
 type InspectorTab = 'props' | 'layers' | 'history'
-
-const STAGE_LABELS: Record<string, string> = {
-    script: '分镜脚本',
-    render: '原画渲染',
-    layout: '排版',
-    writeback: '回写',
-    novel_adapt: '小说改编',
-}
-const STATUS_LABELS: Record<string, string> = {
-    queued: '已排队',
-    running: '运行中',
-    succeeded: '已完成',
-    failed: '失败',
-}
 
 export default function BubbleCanvasEditor({
     episodeId,
@@ -73,6 +60,7 @@ export default function BubbleCanvasEditor({
     recomposing,
     onDirtyChange,
 }: Props) {
+    const { t } = useTranslation('generate')
     const [activePageNo, setActivePageNo] = useState<number>(pages[0]?.page_number || 1)
     const [thumbRailOpen, setThumbRailOpen] = useState(
         () => !(typeof window !== 'undefined' && window.matchMedia('(max-width: 60rem)').matches),
@@ -140,11 +128,11 @@ export default function BubbleCanvasEditor({
     const handleSyncRecompose = useCallback(async () => {
         if (recomposing) return
         if (!localStoryboard) {
-            Toast.warning('未找到对应分镜数据')
+            Toast.warning(t('toast.storyboardMissing'))
             return
         }
         await onApplyAndRecompose(localStoryboard, writingMode)
-    }, [localStoryboard, onApplyAndRecompose, recomposing, writingMode])
+    }, [localStoryboard, onApplyAndRecompose, recomposing, writingMode, t])
 
     // Keyboard shortcuts: +/- zoom, 0 fit, H toggle overlay, Space pan, Cmd/Ctrl+Enter sync
     useEffect(() => {
@@ -320,6 +308,19 @@ export default function BubbleCanvasEditor({
         ? locateDialogueInDraft(localStoryboard, selectedBubble.panel_id, selectedBubble.dialogue_index)
         : null
 
+    const stageLabels: Record<string, string> = {
+        script: t('stage.script'),
+        render: t('stage.render'),
+        layout: t('stage.layout'),
+        writeback: t('stage.writeback'),
+        novel_adapt: t('stage.novelAdapt'),
+    }
+    const statusLabels: Record<string, string> = {
+        queued: t('runStatus.queued'),
+        running: t('runStatus.running'),
+        succeeded: t('runStatus.succeeded'),
+        failed: t('runStatus.failed'),
+    }
     const toolBtn =
         'w-8 h-8 shrink-0 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
     const segBtn = (on: boolean) =>
@@ -340,12 +341,12 @@ export default function BubbleCanvasEditor({
                         className="h-10 px-3 border-b flex items-center justify-between gap-2 shrink-0 border-[var(--border)]"
                     >
                         <span className="text-[13px] font-semibold flex items-baseline gap-1.5 text-[var(--text-primary)]">
-                            页面 <span className="mf-num font-normal text-[var(--text-muted)]">{pages.length}</span>
+                            <Trans ns="generate" i18nKey="canvas.pages" count={pages.length} components={{ count: <span className="mf-num font-normal text-[var(--text-muted)]" /> }} />
                         </span>
                         <button
                             type="button"
-                            title="折叠页面栏"
-                            aria-label="折叠页面栏"
+                            title={t('canvas.collapsePageRail')}
+                            aria-label={t('canvas.collapsePageRail')}
                             onClick={() => setThumbRailOpen(false)}
                             className="w-7 h-7 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)]"
                         >
@@ -374,7 +375,7 @@ export default function BubbleCanvasEditor({
                                     >
                                         <img
                                             src={storageFileUrl(p.image_path)}
-                                            alt={`第 ${p.page_number} 页`}
+                                            alt={t('page.number', { number: p.page_number })}
                                             className="w-full aspect-[210/297] object-cover block"
                                         />
                                     </div>
@@ -386,7 +387,7 @@ export default function BubbleCanvasEditor({
                                             P{String(p.page_number).padStart(2, '0')}
                                         </span>
                                         <span className="mf-num truncate" style={{ color: 'var(--text-muted)' }}>
-                                            {panelCount} 格
+                                            {t('page.panelCount', { count: panelCount })}
                                         </span>
                                     </div>
                                 </button>
@@ -400,8 +401,8 @@ export default function BubbleCanvasEditor({
                 >
                     <button
                         type="button"
-                        title="展开页面缩略图"
-                        aria-label="展开页面缩略图"
+                        title={t('canvas.expandPageRail')}
+                        aria-label={t('canvas.expandPageRail')}
                         onClick={() => setThumbRailOpen(true)}
                         className="w-7 h-7 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)]"
                     >
@@ -423,8 +424,8 @@ export default function BubbleCanvasEditor({
             >
                 {/* Page facts, top left */}
                 <div className="absolute top-3 left-3.5 z-10 flex items-center gap-2">
-                    <span className={`${stamp} font-semibold mf-num`}>第 {currentPage.page_number} 页</span>
-                    <span className={stamp}>{writingMode === 'vertical' ? '竖排日漫' : '横排'}</span>
+                    <span className={`${stamp} font-semibold mf-num`}>{t('page.number', { number: currentPage.page_number })}</span>
+                    <span className={stamp}>{t(writingMode === 'vertical' ? 'writingMode.verticalManga' : 'writingMode.horizontal')}</span>
                     <span className={`${stamp} mf-num`}>2480 × 3508</span>
                 </div>
 
@@ -443,7 +444,7 @@ export default function BubbleCanvasEditor({
                     >
                         <img
                             src={storageFileUrl(currentPage.image_path)}
-                            alt={`第 ${currentPage.page_number} 页成稿`}
+                            alt={t('canvas.pageArtAlt', { number: currentPage.page_number })}
                             className="w-full block pointer-events-none"
                         />
 
@@ -476,7 +477,7 @@ export default function BubbleCanvasEditor({
                                             onPointerDown={(e) => handleBubbleDown(e, b)}
                                             onPointerMove={handleBubbleMove}
                                             onPointerUp={handleBubbleUp}
-                                            title="拖动调整气泡坐标"
+                                            title={t('canvas.dragBubble')}
                                             className={`absolute rounded-[3px] cursor-grab active:cursor-grabbing transition-colors ${
                                                 isSel
                                                     ? 'border-[1.5px] border-[var(--accent)] bg-[var(--accent-subtle)]'
@@ -491,8 +492,8 @@ export default function BubbleCanvasEditor({
                                         >
                                             {isSel && (
                                                 <span className="absolute -top-5 left-0 flex items-baseline gap-1.5 px-1.5 py-[2px] rounded-[2px] bg-[var(--accent)] text-[var(--accent-ink)] text-[12px] whitespace-nowrap pointer-events-none">
-                                                    <span>画格 {b.panel_id}</span>
-                                                    <span>气泡 {b.dialogue_index + 1}</span>
+                                                    <span>{t('panel', { id: b.panel_id })}</span>
+                                                    <span>{t('bubble', { index: b.dialogue_index + 1 })}</span>
                                                     {b.speaker && <span>{b.speaker}</span>}
                                                 </span>
                                             )}
@@ -507,14 +508,14 @@ export default function BubbleCanvasEditor({
                 {/* FLOATING CANVAS TOOLBAR (Bottom Center) */}
                 <div
                     role="toolbar"
-                    aria-label="画布工具栏"
+                    aria-label={t('canvas.toolbarAria')}
                     className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 h-10 px-2 rounded-lg border whitespace-nowrap max-w-[calc(100%-24px)] overflow-x-auto bg-[var(--bg-panel)] border-[var(--border)] shadow-[var(--shadow-pop)] max-[60rem]:h-auto max-[60rem]:flex-wrap max-[60rem]:justify-center max-[60rem]:whitespace-normal max-[60rem]:py-1"
                 >
                     <div className="flex items-center gap-0.5 shrink-0">
                         <button
                             type="button"
-                            title="缩小 (-)"
-                            aria-label="缩小"
+                            title={t('canvas.zoomOutTitle')}
+                            aria-label={t('canvas.zoomOut')}
                             onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2)))) }}
                             className={toolBtn}
                         >
@@ -525,8 +526,8 @@ export default function BubbleCanvasEditor({
                         </span>
                         <button
                             type="button"
-                            title="放大 (+)"
-                            aria-label="放大"
+                            title={t('canvas.zoomInTitle')}
+                            aria-label={t('canvas.zoomIn')}
                             onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.min(2.2, Number((z + 0.15).toFixed(2)))) }}
                             className={toolBtn}
                         >
@@ -534,8 +535,8 @@ export default function BubbleCanvasEditor({
                         </button>
                         <button
                             type="button"
-                            title="适应画布 (0)"
-                            aria-label="适应画布"
+                            title={t('canvas.fitTitle')}
+                            aria-label={t('canvas.fit')}
                             onClick={fitToCanvas}
                             className={toolBtn}
                         >
@@ -548,7 +549,7 @@ export default function BubbleCanvasEditor({
                     {/* Writing mode + overlay, segmented */}
                     <div
                         role="group"
-                        aria-label="排字方向与热区"
+                        aria-label={t('canvas.writingModeGroupAria')}
                         className="flex shrink-0 rounded-md bg-[var(--bg-elevated)] p-0.5"
                     >
                         {(['vertical', 'horizontal'] as const).map((m) => (
@@ -559,17 +560,17 @@ export default function BubbleCanvasEditor({
                                 onClick={() => onWritingModeChange(m)}
                                 className={segBtn(writingMode === m)}
                             >
-                                {m === 'vertical' ? '竖排' : '横排'}
+                                {t(m === 'vertical' ? 'writingMode.vertical' : 'writingMode.horizontal')}
                             </button>
                         ))}
                         <button
                             type="button"
-                            title="显示/隐藏气泡热区 (H)"
+                            title={t('canvas.overlayTitle')}
                             aria-pressed={showOverlay}
                             onClick={() => setShowOverlay((v) => !v)}
                             className={segBtn(showOverlay)}
                         >
-                            热区
+                            {t('canvas.overlay')}
                         </button>
                     </div>
 
@@ -584,7 +585,7 @@ export default function BubbleCanvasEditor({
                             onClick={handleSyncRecompose}
                         >
                             <span className="inline-flex items-center gap-1.5">
-                                应用重排
+                                {t('canvas.applyRecompose')}
                                 <span className="mf-num text-[12px] px-1 rounded-[3px] bg-[var(--scrim)]" style={{ color: 'var(--accent-ink)' }}>⌘↵</span>
                             </span>
                         </Button>
@@ -594,7 +595,7 @@ export default function BubbleCanvasEditor({
                         {([
                             { fmt: 'pdf', label: 'PDF' },
                             { fmt: 'cbz', label: 'CBZ' },
-                            { fmt: 'webtoon', label: '条漫' },
+                            { fmt: 'webtoon', label: t('export.webtoon') },
                         ] as const).map(({ fmt, label }) => (
                             <button
                                 key={fmt}
@@ -614,10 +615,10 @@ export default function BubbleCanvasEditor({
 
             {/* RIGHT COLLAPSIBLE RESIZABLE INSPECTOR (Properties / Layers / History) */}
             <ResizableInspector
-                title="编辑属性"
+                title={t('inspector.title')}
                 headerExtra={
                     <span role="status" className="mf-num text-[12px] text-[var(--text-muted)]">
-                        {bubbleLayouts.length} 气泡
+                        {t('inspector.bubbleCount', { count: bubbleLayouts.length })}
                     </span>
                 }
             >
@@ -625,27 +626,27 @@ export default function BubbleCanvasEditor({
                     {/* 3-tab switch */}
                     <div
                         role="tablist"
-                        aria-label="检查器视图"
+                        aria-label={t('inspector.tabsAria')}
                         className="grid grid-cols-3 rounded-md bg-[var(--bg-elevated)] p-0.5"
                     >
                         {[
-                            { key: 'props' as const, label: '属性', icon: IconSliders },
-                            { key: 'layers' as const, label: '图层', icon: IconLayers },
-                            { key: 'history' as const, label: '历史', icon: IconHistory },
-                        ].map((t) => {
-                            const Icon = t.icon
-                            const active = inspectorTab === t.key
+                            { key: 'props' as const, label: t('inspector.tab.props'), icon: IconSliders },
+                            { key: 'layers' as const, label: t('inspector.tab.layers'), icon: IconLayers },
+                            { key: 'history' as const, label: t('inspector.tab.history'), icon: IconHistory },
+                        ].map((tab) => {
+                            const Icon = tab.icon
+                            const active = inspectorTab === tab.key
                             return (
                                 <button
-                                    key={t.key}
+                                    key={tab.key}
                                     type="button"
                                     role="tab"
                                     aria-selected={active}
-                                    onClick={() => setInspectorTab(t.key)}
+                                    onClick={() => setInspectorTab(tab.key)}
                                     className={segBtn(active)}
                                 >
                                     <Icon size={13} />
-                                    {t.label}
+                                    {tab.label}
                                 </button>
                             )
                         })}
@@ -655,14 +656,14 @@ export default function BubbleCanvasEditor({
                         <>
                             {bubbleLayouts.length === 0 ? (
                                 <div className="text-[13px] py-6 text-center text-[var(--text-muted)]">
-                                    当前页暂无气泡图层，点击底部「应用重排」生成可交互气泡。
+                                    {t('inspector.noBubbles')}
                                 </div>
                             ) : selectedBubble && selectedDraftLoc ? (
                                 <div className="space-y-3.5 text-[13px]">
                                     <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
                                         <span className="flex items-baseline gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
-                                            <span>画格 {selectedBubble.panel_id}</span>
-                                            <span className="text-[var(--text-secondary)] font-normal">气泡 {selectedBubble.dialogue_index + 1}</span>
+                                            <span>{t('panel', { id: selectedBubble.panel_id })}</span>
+                                            <span className="text-[var(--text-secondary)] font-normal">{t('bubble', { index: selectedBubble.dialogue_index + 1 })}</span>
                                         </span>
                                         <button
                                             type="button"
@@ -682,13 +683,13 @@ export default function BubbleCanvasEditor({
                                             }}
                                             className="text-[13px] h-7 px-1.5 rounded-md bg-transparent border-0 cursor-pointer hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors"
                                         >
-                                            重置坐标
+                                            {t('inspector.resetPosition')}
                                         </button>
                                     </div>
 
                                     <div className="space-y-1">
                                         <label className="block mf-label">
-                                            说话人
+                                            {t('inspector.speaker')}
                                         </label>
                                         <Input
                                             size="small"
@@ -703,7 +704,7 @@ export default function BubbleCanvasEditor({
 
                                     <div className="space-y-1">
                                         <label className="block mf-label">
-                                            台词文案
+                                            {t('inspector.dialogueText')}
                                         </label>
                                         <TextArea
                                             rows={3}
@@ -719,7 +720,7 @@ export default function BubbleCanvasEditor({
                                     <div className="grid grid-cols-2 gap-2.5">
                                         <div className="space-y-1">
                                             <label className="block mf-label">
-                                                气泡形态
+                                                {t('inspector.bubbleStyle')}
                                             </label>
                                             <Select
                                                 size="small"
@@ -735,14 +736,14 @@ export default function BubbleCanvasEditor({
                                             >
                                                 {BUBBLE_STYLES.map((opt) => (
                                                     <Select.Option key={opt.value} value={opt.value}>
-                                                        {opt.label}
+                                                        {t(opt.labelKey)}
                                                     </Select.Option>
                                                 ))}
                                             </Select>
                                         </div>
                                         <div className="space-y-1">
                                             <label className="block mf-label">
-                                                {(selectedDraftLoc.dialogue.custom_box?.style || selectedDraftLoc.dialogue.type) === 'offscreen' ? '气泡位置' : '尾尖方向'}
+                                                {t((selectedDraftLoc.dialogue.custom_box?.style || selectedDraftLoc.dialogue.type) === 'offscreen' ? 'inspector.bubblePosition' : 'inspector.tailDirection')}
                                             </label>
                                             <Select
                                                 size="small"
@@ -762,7 +763,7 @@ export default function BubbleCanvasEditor({
                                             >
                                                 {TAIL_OPTIONS.map((opt) => (
                                                     <Select.Option key={opt.value} value={opt.value}>
-                                                        {opt.label}
+                                                        {t(opt.labelKey)}
                                                     </Select.Option>
                                                 ))}
                                             </Select>
@@ -771,7 +772,7 @@ export default function BubbleCanvasEditor({
 
                                     <div className="space-y-1 pt-1">
                                         <div className="flex items-center justify-between mf-label">
-                                            <span>字号比例</span>
+                                            <span>{t('inspector.fontScale')}</span>
                                             <span className="mf-num text-[var(--text-primary)]">
                                                 {((selectedDraftLoc.dialogue.custom_box?.font_scale ?? 1) * 100).toFixed(0)}%
                                             </span>
@@ -809,7 +810,7 @@ export default function BubbleCanvasEditor({
                                 return (
                                     <div key={pb.panel_id} className="space-y-0.5">
                                         <div className="px-2 py-1 text-[12px] flex items-center justify-between text-[var(--text-secondary)]">
-                                            <span className="font-semibold">画格 {pb.panel_id}</span>
+                                            <span className="font-semibold">{t('panel', { id: pb.panel_id })}</span>
                                             <span className="mf-num text-[var(--text-muted)]">{pbBubbles.length}</span>
                                         </div>
                                         {pbBubbles.map((b) => {
@@ -850,7 +851,7 @@ export default function BubbleCanvasEditor({
                         <div className="space-y-1.5">
                             {runs.length === 0 ? (
                                 <div className="text-[13px] py-6 text-center text-[var(--text-muted)]">
-                                    暂无执行记录
+                                    {t('inspector.noRuns')}
                                 </div>
                             ) : (
                                 runs.slice(0, 14).map((r) => (
@@ -860,7 +861,7 @@ export default function BubbleCanvasEditor({
                                     >
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="font-semibold text-[var(--text-primary)]">
-                                                {STAGE_LABELS[r.stage] || r.stage}
+                                                {stageLabels[r.stage] || r.stage}
                                             </span>
                                             <span
                                                 className="text-[12px]"
@@ -873,7 +874,7 @@ export default function BubbleCanvasEditor({
                                                               : 'var(--status-warn)',
                                                 }}
                                             >
-                                                {STATUS_LABELS[r.status] || r.status}
+                                                {statusLabels[r.status] || r.status}
                                             </span>
                                         </div>
                                         {r.commit_message && (

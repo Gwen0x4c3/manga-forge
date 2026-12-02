@@ -1,42 +1,31 @@
 import FlowBrowserPair, { browserStatus } from '@/components/FlowBrowserPair'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Checkbox, Input, Modal, Popconfirm, Select, Tag, Toast } from '@douyinfe/semi-ui'
 import { providerService } from '@/services/project'
 import type { ModelProviderItem, ProviderPreset, RoleBindingItem } from '@/services/project'
 import { IconDelete, IconEdit, IconPlus, IconRefresh, IconExternal } from "@/components/StudioIcons"
 
-const ROLE_META: Record<string, { title: string; subtitle: string; code: string }> = {
-    main_llm: {
-        code: '01',
-        title: '主推理与分镜编剧',
-        subtitle: '负责分镜剧本生成、连续性审校、剧情侦探 QA 与 Render Agent 调度',
-    },
-    vision_llm: {
-        code: '02',
-        title: '多模态漫画识图理解',
-        subtitle: '负责读取漫画原稿、逐页 OCR 与人物/伏笔提取（留空自动复用主模型）',
-    },
-    image_gen: {
-        code: '03',
-        title: '原画渲染与作图引擎',
-        subtitle: '用于绘制漫画分镜原画。漫画转视频直接使用章节中已有的画面。',
-    },
-    embedding: {
-        code: '04',
-        title: '向量检索嵌入（可选）',
-        subtitle: '用于跨章节语义向量召回；留空时自动优雅降级为内置多路 CJK 分词检索',
-    },
+const ROLE_META = {
+    main_llm: { title: 'roles.main_llm.title', subtitle: 'roles.main_llm.subtitle' },
+    vision_llm: { title: 'roles.vision_llm.title', subtitle: 'roles.vision_llm.subtitle' },
+    image_gen: { title: 'roles.image_gen.title', subtitle: 'roles.image_gen.subtitle' },
+    embedding: { title: 'roles.embedding.title', subtitle: 'roles.embedding.subtitle' },
+} as const
+
+function roleMeta(role: string) {
+    return role in ROLE_META ? ROLE_META[role as keyof typeof ROLE_META] : { title: '', subtitle: '' } as const
 }
 
-const CATEGORY_SECTIONS: Array<{ key: string; label: string }> = [
-    { key: 'aggregator', label: '全网聚合路由' },
-    { key: 'global', label: '国际主流模型' },
-    { key: 'china', label: '国内主流模型 & Coding Plan' },
-    { key: 'image', label: '图像与视频工作流' },
-    { key: 'custom', label: '自定义 OpenAI 兼容网关' },
-]
+const CATEGORY_SECTIONS = [
+    { key: 'aggregator', label: 'categories.aggregator' },
+    { key: 'global', label: 'categories.global' },
+    { key: 'china', label: 'categories.china' },
+    { key: 'image', label: 'categories.image' },
+    { key: 'custom', label: 'categories.custom' },
+] as const
 
 function formatCtx(ctx?: number | null): string {
     if (!ctx) return ''
@@ -54,6 +43,7 @@ export default function ModelsPage() {
     })
 
     // Modal state for Create / Edit provider
+    const { t } = useTranslation('models')
     const [modalOpen, setModalOpen] = useState(false)
     const [editingProvider, setEditingProvider] = useState<ModelProviderItem | null>(null)
     const [activePreset, setActivePreset] = useState<ProviderPreset | null>(null)
@@ -133,7 +123,7 @@ export default function ModelsPage() {
 
     const saveMutation = useMutation({
         mutationFn: async () => {
-            if (!formName.trim()) throw new Error('请填写服务商显示名称')
+            if (!formName.trim()) throw new Error(t('toast.nameRequired'))
             if (isFlow) {
                 const name = formName.trim()
                 return editingProvider
@@ -162,21 +152,21 @@ export default function ModelsPage() {
             })
         },
         onSuccess: saved => {
-            Toast.success(editingProvider ? '服务商配置已更新（实时生效）' : '服务商已接入并实时生效')
+            Toast.success(t(editingProvider ? 'toast.updated' : 'toast.created'))
             if (isFlow && !editingProvider) openEditModal(saved)
             else setModalOpen(false)
             queryClient.invalidateQueries({ queryKey: ['providers-overview'] })
             if (isFlow) queryClient.invalidateQueries({ queryKey: ['flow-accounts'] })
         },
         onError: (err: unknown) => {
-            Toast.error(err instanceof Error ? err.message : '保存失败')
+            Toast.error(err instanceof Error ? err.message : t('toast.saveFailed'))
         },
     })
 
     const deleteMutation = useMutation({
         mutationFn: (id: string) => providerService.remove(id),
         onSuccess: () => {
-            Toast.success('服务商已移除')
+            Toast.success(t('toast.removed'))
             queryClient.invalidateQueries({ queryKey: ['providers-overview'] })
             queryClient.invalidateQueries({ queryKey: ['flow-accounts'] })
         },
@@ -195,7 +185,8 @@ export default function ModelsPage() {
                 params: payload.params,
             }),
         onSuccess: (updated) => {
-            Toast.success(`${ROLE_META[updated.role]?.title || updated.role} 已实时切换至 ${updated.effective_model || updated.effective_provider}`)
+            const meta = roleMeta(updated.role)
+            Toast.success(t('toast.roleSwitched', { role: meta.title ? t(meta.title) : updated.role, model: updated.effective_model || updated.effective_provider }))
             queryClient.invalidateQueries({ queryKey: ['providers-overview'] })
         },
     })
@@ -223,7 +214,7 @@ export default function ModelsPage() {
             if (res.ok) Toast.success(res.message)
             else Toast.error(res.message)
         } catch {
-            Toast.error('连接探测请求失败')
+            Toast.error(t('toast.probeFailed'))
         } finally {
             setTesting(false)
         }
@@ -232,11 +223,11 @@ export default function ModelsPage() {
     const handleQuickTestProvider = async (p: ModelProviderItem) => {
         try {
             const res = await providerService.test({ provider_id: p.id })
-            if (res.ok) Toast.success(`${p.name}: ${res.message} (${res.latency_ms}ms)`)
-            else Toast.error(`${p.name}: ${res.message}`)
+            if (res.ok) Toast.success(t('toast.quickOk', { name: p.name, message: res.message, latency: res.latency_ms }))
+            else Toast.error(t('toast.quickFail', { name: p.name, message: res.message }))
             queryClient.invalidateQueries({ queryKey: ['providers-overview'] })
         } catch {
-            Toast.error('测试连接失败')
+            Toast.error(t('toast.quickFailed'))
         }
     }
 
@@ -284,15 +275,15 @@ export default function ModelsPage() {
             <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div className="space-y-1.5">
                     <h1 className="text-[24px] font-semibold m-0 text-[var(--text-primary)]">
-                        模型与服务商管理
+                        {t('header.title')}
                     </h1>
                     <p className="text-sm text-[var(--text-secondary)] m-0">
-                        在此配置服务商与 Flow 扩展，再按角色分配推理、识图、作图与向量模型。
+                        {t('header.subtitle')}
                     </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                     <Button theme="light" icon={<IconRefresh />} loading={isFetching} onClick={() => refetch()}>
-                        刷新状态
+                        {t('header.refresh')}
                     </Button>
                     <Button
                         theme="solid"
@@ -302,28 +293,28 @@ export default function ModelsPage() {
                             if (custom) openPresetModal(custom)
                         }}
                     >
-                        添加自定义服务商
+                        {t('header.addCustom')}
                     </Button>
                 </div>
             </header>
 
             {isError && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--status-danger-soft)] px-3 py-2 text-[13px] text-[var(--status-danger)]">
-                    <span>服务商列表加载失败，请稍后重试。</span>
-                    <Button size="small" theme="light" onClick={() => refetch()}>重试</Button>
+                    <span>{t('header.loadFailed')}</span>
+                    <Button size="small" theme="light" onClick={() => refetch()}>{t('header.retry')}</Button>
                 </div>
             )}
 
             {flowPreset && <section id="flow-accounts" className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] p-4">
                 <div>
-                    <h2 className="m-0 text-[14px] font-semibold">漫画转视频（Google Flow）</h2>
-                    <p className="mt-1 mb-0 text-xs text-[var(--text-muted)]">在 Flow 网页中选择 Google 账号，在章节里选择连接和视频模型。</p>
+                    <h2 className="m-0 text-[14px] font-semibold">{t('flow.title')}</h2>
+                    <p className="mt-1 mb-0 text-xs text-[var(--text-muted)]">{t('flow.subtitle')}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {flowAccounts.map(p => <Button key={p.id} size="small" onClick={() => openEditModal(p)}>
-                        {p.name}：{browserStatus(p.flow_status)}
+                        {t('flow.account', { name: p.name, status: browserStatus(p.flow_status) })}
                     </Button>)}
-                    <Button size="small" icon={<IconPlus />} onClick={() => openPresetModal(flowPreset)}>添加 Flow 连接</Button>
+                    <Button size="small" icon={<IconPlus />} onClick={() => openPresetModal(flowPreset)}>{t('flow.add')}</Button>
                 </div>
             </section>}
 
@@ -331,16 +322,16 @@ export default function ModelsPage() {
             <section className="space-y-3">
                 <div className="flex items-center justify-between">
                     <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                        按任务角色路由模型
+                        {t('routing.title')}
                     </h2>
                     <span className="text-xs text-[var(--text-muted)]">
-                        支持混搭：例如 DeepSeek 写分镜 + GLM/Gemini 漫画识图 + Nano Banana / GPT-Image 作图
+                        {t('routing.hint')}
                     </span>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-px bg-[var(--border)] rounded-[6px] overflow-hidden border border-[var(--border)]">
                     {roles.map((r, i) => {
-                        const meta = ROLE_META[r.role] || { title: r.role, subtitle: '' }
+                        const meta = roleMeta(r.role)
                         const draft = getRoleDraft(r)
                         const chosenProvider = draft.provider_id ? providerById.get(draft.provider_id) : null
                         const chosenPreset = chosenProvider ? presetByKey.get(chosenProvider.preset_key) : null
@@ -361,23 +352,23 @@ export default function ModelsPage() {
                                                 {i + 1}
                                             </span>
                                             <span className="text-sm font-semibold text-[var(--text-primary)]">
-                                                {meta.title}
+                                                {meta.title ? t(meta.title) : r.role}
                                             </span>
                                         </div>
-                                        <p className="text-xs text-[var(--text-muted)] m-0">{meta.subtitle}</p>
+                                        <p className="text-xs text-[var(--text-muted)] m-0">{meta.title ? t(meta.subtitle) : ''}</p>
                                     </div>
                                     <span className="inline-flex items-center rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[12px] shrink-0">
                                         <span className="text-[var(--text-secondary)]">
-                                            {r.effective_source === 'database' ? 'Web 生效' : '.env 回退'}
+                                            {r.effective_source === 'database' ? t('routing.sourceWeb') : t('routing.sourceEnv')}
                                         </span>
                                     </span>
                                 </div>
 
                                 <div className="rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 text-[13px] text-[var(--text-secondary)] flex items-center justify-between gap-2">
                                     <span className="truncate">
-                                        当前生效：<strong className="font-semibold text-[var(--text-primary)]">{r.effective_provider}</strong>
+                                        {t('routing.current')}<strong className="font-semibold text-[var(--text-primary)]">{r.effective_provider}</strong>
                                         <span className="mx-1.5 text-[var(--text-muted)]">/</span>
-                                        <strong className="font-semibold text-[var(--text-primary)]">{r.effective_model || '未启用'}</strong>
+                                        <strong className="font-semibold text-[var(--text-primary)]">{r.effective_model || t('routing.notEnabled')}</strong>
                                     </span>
                                 </div>
 
@@ -387,7 +378,7 @@ export default function ModelsPage() {
                                             size="small"
                                             style={{ width: '100%' }}
                                             value={draft.provider_id}
-                                            placeholder="自动回退 (.env / 继承主模型)"
+                                            placeholder={t('routing.placeholderAuto')}
                                             onChange={(v) => {
                                                 const pid = String(v || '')
                                                 const prov = providerById.get(pid)
@@ -399,7 +390,7 @@ export default function ModelsPage() {
                                             }}
                                         >
                                             <Select.Option value="">
-                                                {r.role === 'vision_llm' ? '自动继承主模型' : '使用 .env 默认配置'}
+                                                {r.role === 'vision_llm' ? t('routing.inheritMain') : t('routing.useEnvDefault')}
                                             </Select.Option>
                                             {providers.filter(p => p.preset_key !== 'google_flow' && (
                                                 r.role === 'image_gen' || !['google_flow_browser', 'codex_imagegen'].includes(p.preset_key)
@@ -415,7 +406,7 @@ export default function ModelsPage() {
                                             size="small"
                                             disabled={!draft.provider_id || chosenProvider?.preset_key === 'codex_imagegen'}
                                             value={draft.model_id}
-                                            placeholder={chosenProvider?.default_model || '输入模型 ID'}
+                                            placeholder={chosenProvider?.default_model || t('routing.modelPlaceholder')}
                                             onChange={(val) =>
                                                 setRoleDraft(r.role, { ...draft, model_id: val })
                                             }
@@ -438,7 +429,7 @@ export default function ModelsPage() {
                                                 })
                                             }
                                         >
-                                            应用
+                                            {t('routing.apply')}
                                         </Button>
                                     </div>
                                 </div>
@@ -447,26 +438,26 @@ export default function ModelsPage() {
                                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
                                         <div className="space-y-0.5">
                                             <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                                                单话视觉理解并发数
+                                                {t('routing.concurrencyTitle')}
                                             </div>
                                             <div className="text-[12px] text-[var(--text-muted)]">
-                                                话间始终严格串行；若使用高并发 API 服务商（如 Gemini / OpenRouter / OpenAI），调大并发可成倍提速
+                                                {t('routing.concurrencyHint')}
                                             </div>
                                         </div>
                                         <Select
                                             size="small"
-                                            style={{ width: 204 }}
+                                            style={{ minWidth: 204 }}
                                             value={draft.concurrency}
                                             onChange={(v) =>
                                                 setRoleDraft(r.role, { ...draft, concurrency: Number(v) || 1 })
                                             }
                                         >
-                                            <Select.Option value={1}>1x，严格串行（零盲区）</Select.Option>
-                                            <Select.Option value={2}>2x，轻度并发</Select.Option>
-                                            <Select.Option value={3}>3x，中等并发</Select.Option>
-                                            <Select.Option value={4}>4x，高速并发</Select.Option>
-                                            <Select.Option value={6}>6x，极速并发</Select.Option>
-                                            <Select.Option value={8}>8x，最大并发</Select.Option>
+                                            <Select.Option value={1}>{t('routing.concurrency.c1')}</Select.Option>
+                                            <Select.Option value={2}>{t('routing.concurrency.c2')}</Select.Option>
+                                            <Select.Option value={3}>{t('routing.concurrency.c3')}</Select.Option>
+                                            <Select.Option value={4}>{t('routing.concurrency.c4')}</Select.Option>
+                                            <Select.Option value={6}>{t('routing.concurrency.c6')}</Select.Option>
+                                            <Select.Option value={8}>{t('routing.concurrency.c8')}</Select.Option>
                                         </Select>
                                     </div>
                                 )}
@@ -506,40 +497,40 @@ export default function ModelsPage() {
             {/* SECTION 2: CONFIGURED PROVIDERS */}
             <section className="space-y-3">
                 <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                    已接入的服务商 <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{providers.length}</span>
-                </h2>
+                        {t('providers.title')} <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{providers.length}</span>
+                    </h2>
                 {providers.length === 0 ? (
                     <div className="mf-empty">
-                        <div className="mf-empty-title">目前使用环境配置</div>
-                        <div>这里会列出已接入的服务商，选择下方服务商或本地连接器即可接入。</div>
+                        <div className="mf-empty-title">{t('providers.emptyTitle')}</div>
+                        <div>{t('providers.emptyBody')}</div>
                         <Button theme="light" icon={<IconPlus />} onClick={() => {
                             const custom = presetByKey.get('custom') || presets[0]
                             if (custom) openPresetModal(custom)
-                        }}>添加自定义服务商</Button>
+                        }}>{t('header.addCustom')}</Button>
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-[13px]">
                         <thead>
                             <tr className="text-left text-[12px] font-medium text-[var(--text-muted)]">
-                                <th className="pb-2 pr-4 font-medium">名称</th>
-                                <th className="pb-2 pr-4 font-medium">角色</th>
-                                <th className="pb-2 pr-4 font-medium">模型</th>
-                                <th className="pb-2 pr-4 font-medium">密钥</th>
-                                <th className="pb-2 pr-4 font-medium">状态</th>
-                                <th className="pb-2 font-medium text-right">操作</th>
+                                <th className="pb-2 pr-4 font-medium">{t('providers.colName')}</th>
+                                <th className="pb-2 pr-4 font-medium">{t('providers.colRoles')}</th>
+                                <th className="pb-2 pr-4 font-medium">{t('providers.colModels')}</th>
+                                <th className="pb-2 pr-4 font-medium">{t('providers.colKey')}</th>
+                                <th className="pb-2 pr-4 font-medium">{t('providers.colStatus')}</th>
+                                <th className="pb-2 font-medium text-right">{t('providers.colActions')}</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border)]">
                         {providers.map((p) => {
-                            const boundRoles = roles.filter((r) => r.provider_id === p.id).map((r) => ROLE_META[r.role]?.title || r.role)
+                            const boundRoles = roles.filter((r) => r.provider_id === p.id).map((r) => { const m = roleMeta(r.role); return m.title ? t(m.title) : r.role })
                             return (
                                 <tr key={p.id} className="align-middle transition-colors hover:bg-[var(--bg-hover)]">
                                     <td className="py-3 pr-4">
                                         <div className="font-semibold text-[var(--text-primary)]">{p.name}</div>
                                         <div className="text-[12px] text-[var(--text-muted)]">
-                                            {p.preset_key === 'google_flow_browser' ? '漫画转视频' :
-                                                (p.base_url || '(默认端点)').replace(/^\/(?:home|Users)\/[^/]+\//, '~/')}
+                                            {p.preset_key === 'google_flow_browser' ? t('providers.flowVideo') :
+                                                (p.base_url || t('providers.defaultEndpoint')).replace(/^\/(?:home|Users)\/[^/]+\//, '~/')}
                                         </div>
                                     </td>
                                     <td className="py-3 pr-4">
@@ -559,40 +550,40 @@ export default function ModelsPage() {
                                     </td>
                                     <td className="py-3 pr-4">
                                         <span className="mf-num text-[var(--text-secondary)]">
-                                            {p.preset_key === 'google_flow_browser' ? '浏览器登录' :
+                                            {p.preset_key === 'google_flow_browser' ? t('providers.browserLogin') :
                                                 p.preset_key === 'google_flow' ? '-' :
-                                                    p.preset_key === 'codex_imagegen' ? 'ChatGPT 登录' :
-                                                        p.has_api_key ? p.api_key_masked : '无鉴权'}
+                                                    p.preset_key === 'codex_imagegen' ? t('providers.chatgptLogin') :
+                                                        p.has_api_key ? p.api_key_masked : t('providers.noAuth')}
                                         </span>
                                     </td>
                                     <td className="py-3 pr-4 text-[12px]">
                                         {p.preset_key === 'google_flow_browser' ? (
                                             <span className="text-[var(--text-secondary)]">{browserStatus(p.flow_status)}</span>
                                         ) : p.preset_key === 'google_flow' ? (
-                                            <span className="text-[var(--text-secondary)]">旧中转已停用</span>
+                                            <span className="text-[var(--text-secondary)]">{t('providers.legacyDisabled')}</span>
                                         ) : p.last_test_status ? (
                                             <span className="flex flex-col gap-0.5" style={{ color: p.last_test_status === 'ok' ? 'var(--status-ok)' : 'var(--status-danger)' }}>
-                                                <span>{p.last_test_status === 'ok' && p.preset_key !== 'codex_imagegen' ? '连接正常' : p.last_test_message}</span>
+                                                <span>{p.last_test_status === 'ok' && p.preset_key !== 'codex_imagegen' ? t('providers.ok') : p.last_test_message}</span>
                                                 {p.last_test_status !== 'ok' && p.last_test_message && <span className="text-[var(--text-muted)]">{p.last_test_status}</span>}
                                             </span>
                                         ) : (
-                                            <span className="text-[var(--text-muted)]">未测试</span>
+                                            <span className="text-[var(--text-muted)]">{t('providers.untested')}</span>
                                         )}
                                     </td>
                                     <td className="py-3 text-right">
                                         <div className="flex flex-wrap items-center justify-end gap-2">
                                             <Button size="small" theme="light" onClick={() => handleQuickTestProvider(p)}>
-                                                测试连接
+                                                {t('providers.test')}
                                             </Button>
                                             <Button disabled={p.preset_key === 'google_flow'} size="small" theme="light" icon={<IconEdit />} onClick={() => openEditModal(p)}>
-                                                {p.preset_key === 'google_flow_browser' ? '配置连接' : '编辑'}
+                                                {p.preset_key === 'google_flow_browser' ? t('providers.configure') : t('providers.edit')}
                                             </Button>
                                             <Popconfirm
-                                                title={`确认移除服务商「${p.name}」？`}
-                                                content="移除后绑定了该服务商的角色将自动回退到 .env 配置。"
+                                                title={t('providers.removeTitle', { name: p.name })}
+                                                content={t('providers.removeContent')}
                                                 onConfirm={() => deleteMutation.mutate(p.id)}
                                             >
-                                                <Button size="small" type="danger" theme="borderless" icon={<IconDelete />} aria-label="移除服务商" title="移除服务商" />
+                                                <Button size="small" type="danger" theme="borderless" icon={<IconDelete />} aria-label={t('providers.remove')} title={t('providers.remove')} />
                                             </Popconfirm>
                                         </div>
                                     </td>
@@ -609,7 +600,7 @@ export default function ModelsPage() {
             {/* SECTION 3: ONE-CLICK PRESET CATALOG */}
             <section className="space-y-5">
                 <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                    快捷预设
+                    {t('presets.title')}
                 </h2>
 
                 {CATEGORY_SECTIONS.map((cat) => {
@@ -617,7 +608,7 @@ export default function ModelsPage() {
                     if (items.length === 0) return null
                     return (
                         <div key={cat.key} className="space-y-2">
-                            <div className="mf-label">{cat.label}</div>
+                            <div className="mf-label">{t(cat.label)}</div>
                             <ul className="m-0 list-none divide-y divide-[var(--border)] border-y border-[var(--border)] p-0">
                                 {items.map((preset) => {
                                     const alreadyCount = providers.filter((p) => p.preset_key === preset.key).length
@@ -633,13 +624,13 @@ export default function ModelsPage() {
                                                 </span>
                                                 <span className="flex flex-wrap items-center gap-x-2 text-[12px] text-[var(--text-secondary)]">
                                                     {preset.supports_llm && <span>LLM</span>}
-                                                    {preset.supports_vision && <span>识图</span>}
-                                                    {preset.supports_image && <span>作图</span>}
+                                                    {preset.supports_vision && <span>{t('presets.vision')}</span>}
+                                                    {preset.supports_image && <span>{t('presets.image')}</span>}
                                                     {preset.supports_embedding && <span>Embedding</span>}
                                                     {preset.default_model && <span className="mf-num">{preset.default_model}</span>}
                                                 </span>
                                                 <span className="ml-auto text-[12px]" style={{ color: alreadyCount > 0 ? 'var(--status-ok)' : 'var(--accent)' }}>
-                                                    {alreadyCount > 0 ? <>已接入 <span className="mf-num">{alreadyCount}</span></> : '接入'}
+                                                    {alreadyCount > 0 ? <>{t('presets.connected')} <span className="mf-num">{alreadyCount}</span></> : t('presets.add')}
                                                 </span>
                                             </div>
                                             <p className="text-[13px] leading-relaxed m-0 text-[var(--text-secondary)]">
@@ -657,19 +648,19 @@ export default function ModelsPage() {
             
             {/* CREATE / EDIT PROVIDER MODAL */}
             <Modal
-                title={isFlow ? 'Google Flow 视频连接' : editingProvider ? `编辑服务商：${editingProvider.name}` : `接入服务商：${activePreset?.name || '自定义'}`}
+                title={isFlow ? t('modal.flowTitle') : editingProvider ? t('modal.editTitle', { name: editingProvider.name }) : t('modal.addTitle', { name: activePreset?.name || t('modal.customFallback') })}
                 visible={modalOpen}
                 onCancel={() => setModalOpen(false)}
                 width={620}
                 footer={
                     <div className="flex items-center justify-between gap-2">
                         <Button theme="light" loading={testing} onClick={handleTestInModal}>
-                            {isFlow ? '测试 Flow 连接' : isCodex ? '检查 Codex 登录' : '测试连接并拉取模型'}
+                            {t(isFlow ? 'modal.testFlow' : isCodex ? 'modal.checkCodex' : 'modal.test')}
                         </Button>
                         <div className="flex gap-2">
-                            <Button onClick={() => setModalOpen(false)}>取消</Button>
+                            <Button onClick={() => setModalOpen(false)}>{t('modal.cancel')}</Button>
                             <Button theme="solid" loading={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-                                {editingProvider ? '保存修改' : '保存并启用'}
+                                {t(editingProvider ? 'modal.save' : 'modal.saveEnable')}
                             </Button>
                         </div>
                     </div>
@@ -686,7 +677,7 @@ export default function ModelsPage() {
                                     rel="noreferrer"
                                     className="text-[var(--accent)] hover:underline shrink-0"
                                 >
-                                    <span className="flex items-center gap-1">获取 Key <IconExternal size={14} /></span>
+                                    <span className="flex items-center gap-1">{t('modal.getKey')} <IconExternal size={14} /></span>
                                 </a>
                             )}
                         </div>
@@ -695,37 +686,35 @@ export default function ModelsPage() {
                     <div className={isFlow || isCodex ? '' : 'grid grid-cols-1 md:grid-cols-2 gap-3'}>
                         <div>
                             <label className="mf-label block mb-1" style={{ color: 'var(--text-primary)' }}>
-                                显示名称
+                                {t('modal.displayName')}
                             </label>
-                            <Input value={formName} onChange={setFormName} placeholder="例如：智谱 Coding Plan" />
+                            <Input value={formName} onChange={setFormName} placeholder={t('modal.displayNamePlaceholder')} />
                         </div>
                         {!isFlow && !isCodex && <div>
                             <label className="mf-label block mb-1" style={{ color: 'var(--text-primary)' }}>
-                                默认模型 ID（可手填任意最新模型）
+                                {t('modal.defaultModelId')}
                             </label>
                             <Input
                                 value={formDefaultModel}
                                 onChange={setFormDefaultModel}
-                                placeholder={activePreset?.default_model || '例如：glm-5.4 / gpt-4.1 / claude-sonnet-4-5'}
+                                placeholder={activePreset?.default_model || t('modal.modelPlaceholder')}
                             />
                         </div>}
                     </div>
 
                     {!isCodex && <div>
                         <label className="mf-label block mb-1" style={{ color: 'var(--text-primary)' }}>
-                            {(editingProvider?.interface_type || activePreset?.interface_type) === 'antigravity'
-                                ? 'agy 命令路径或桥接目录（可选，留空默认使用本机 agy）'
-                                : isFlow ? 'Google Flow 网页' : 'API Base URL'}
+                                {t((editingProvider?.interface_type || activePreset?.interface_type) === 'antigravity'
+                                    ? 'modal.agyLabel'
+                                    : isFlow ? 'modal.flowLabel' : 'modal.baseUrlLabel')}
                         </label>
                         <Input
                             value={formBaseUrl}
                             disabled={isFlow}
                             onChange={setFormBaseUrl}
-                            placeholder={
-                                (editingProvider?.interface_type || activePreset?.interface_type) === 'antigravity'
-                                    ? '留空默认 agy，或填 /usr/local/bin/agy 或桥接目录路径'
-                                    : 'https://open.bigmodel.cn/api/coding/paas/v4'
-                            }
+                            placeholder={t((editingProvider?.interface_type || activePreset?.interface_type) === 'antigravity'
+                                ? 'modal.agyPlaceholder'
+                                : 'modal.baseUrlPlaceholder')}
                         />
                     </div>}
 
@@ -735,7 +724,7 @@ export default function ModelsPage() {
                                 API Key{' '}
                                 {editingProvider?.has_api_key && (
                                     <span className="text-[12px] font-normal text-[var(--text-muted)]">
-                                        （已保存 {editingProvider.api_key_masked}，留空保持不变）
+                                        {t('modal.apiKeySaved', { masked: editingProvider.api_key_masked })}
                                     </span>
                                 )}
                             </label>
@@ -753,7 +742,7 @@ export default function ModelsPage() {
                         status={providers.find(p => p.id === editingProvider?.id)?.flow_status} />}
                     {!isFlow && !isCodex && (activePreset?.models.length || formModels.length) > 0 && (
                         <div className="space-y-1.5">
-                            <div className="text-xs text-[var(--text-muted)]">点击快速填入推荐或已拉取的模型 ID：</div>
+                            <div className="text-xs text-[var(--text-muted)]">{t('modal.pickHint')}</div>
                             <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
                                 {activePreset?.models.map((m) => {
                                     const active = formDefaultModel === m.id
@@ -771,8 +760,8 @@ export default function ModelsPage() {
                                         >
                                             {m.id}
                                             {m.context_window ? <span className="mf-num ml-1.5 text-[var(--text-muted)]">{formatCtx(m.context_window)}</span> : null}
-                                            {m.supports_vision && <span className="ml-1.5 text-[var(--text-muted)]">识图</span>}
-                                            {m.supports_image_gen && <span className="ml-1.5 text-[var(--text-muted)]">作图</span>}
+                                            {m.supports_vision && <span className="ml-1.5 text-[var(--text-muted)]">{t('presets.vision')}</span>}
+                                            {m.supports_image_gen && <span className="ml-1.5 text-[var(--text-muted)]">{t('presets.image')}</span>}
                                         </button>
                                     )
                                 })}
@@ -806,14 +795,14 @@ export default function ModelsPage() {
                     {/* Quick Role Activation when creating */}
                     {!editingProvider && !isFlow && (
                         <div className="pt-2 border-t border-[var(--border)] space-y-2">
-                            <div className="text-xs font-medium text-[var(--text-primary)]">保存后立即绑定至角色：</div>
+                            <div className="text-xs font-medium text-[var(--text-primary)]">{t('modal.bindTitle')}</div>
                             <div className="flex flex-wrap gap-4">
                                 {(
                                     [
-                                        { key: 'main_llm', label: '主推理 / 编剧模型' },
-                                        { key: 'vision_llm', label: '漫画识图模型' },
-                                        { key: 'image_gen', label: '作图引擎' },
-                                        { key: 'embedding', label: '向量嵌入' },
+                                        { key: 'main_llm', label: 'roles.bindLabels.main_llm' },
+                                        { key: 'vision_llm', label: 'roles.bindLabels.vision_llm' },
+                                        { key: 'image_gen', label: 'roles.bindLabels.image_gen' },
+                                        { key: 'embedding', label: 'roles.bindLabels.embedding' },
                                     ] as const
                                 ).filter(r => !isCodex || r.key === 'image_gen').map((r) => (
                                     <Checkbox
@@ -826,8 +815,8 @@ export default function ModelsPage() {
                                                 setActivateRoles((prev) => prev.filter((k) => k !== r.key))
                                             }
                                         }}
-                                    >
-                                        {r.label}
+                                        >
+                                        {t(r.label)}
                                     </Checkbox>
                                 ))}
                             </div>
@@ -843,9 +832,9 @@ export default function ModelsPage() {
                                 color: testResult.ok ? 'var(--status-ok)' : 'var(--status-danger)',
                             }}
                         >
-                            {testResult.ok ? '连接成功：' : '连接失败：'}
+                            {t(testResult.ok ? 'modal.connectOk' : 'modal.connectFail')}
                             {testResult.message}
-                            {testResult.latency_ms > 0 ? <span className="mf-num">（{testResult.latency_ms} ms）</span> : ''}
+                            {testResult.latency_ms > 0 ? <span className="mf-num">{t('modal.latency', { ms: testResult.latency_ms })}</span> : ''}
                         </div>
                     )}
                 </div>

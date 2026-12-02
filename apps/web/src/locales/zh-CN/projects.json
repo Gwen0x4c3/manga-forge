@@ -1,0 +1,70 @@
+{
+  "title": "连载作品库",
+  "countLabel": "部作品",
+  "search": {
+    "placeholder": "检索作品名…"
+  },
+  "filter": {
+    "ariaLabel": "作品类型",
+    "all": "全部作品"
+  },
+  "create": {
+    "manga": "新建漫画作品",
+    "novel": "新建小说改编",
+    "modalTitleManga": "新建连载漫画项目",
+    "modalTitleNovel": "新建小说改编项目",
+    "typeAriaLabel": "新作品类型",
+    "titleLabel": "作品标题",
+    "titlePlaceholder": "例如：星之匣物语 / 葬送的芙莉莲",
+    "titleRequired": "请输入作品标题",
+    "sourceLanguageLabel": "原著语言",
+    "scriptLanguageLabel": "对白与剧本语言",
+    "sourceZh": "简体中文",
+    "sourceJa": "日本語",
+    "sourceEn": "English",
+    "scriptZh": "简体中文 (国漫 / 汉化连载)",
+    "scriptJa": "日本語 (日漫原版连载)",
+    "scriptEn": "English (美漫 / 英文版)",
+    "descriptionLabel": "世界观或作品简介（可选）",
+    "descriptionPlaceholder": "简要描述故事背景或题材风格，后续系统也会从漫画页面中自动提炼主线与设定…",
+    "submit": "创建并进入工作台"
+  },
+  "mangadex": {
+    "importButton": "MangaDex 导入",
+    "title": "从 MangaDex 一键创建连载工程",
+    "urlLabel": "MangaDex 作品主页链接",
+    "curlLabel": "浏览器请求 cURL（可选，遇到 401 时粘贴）",
+    "curlPlaceholder": "可选：粘贴任意 MangaDex 请求的 curl 以自动携带鉴权请求头",
+    "submit": "解析作品并发现章节"
+  },
+  "empty": {
+    "title": "没有符合条件的作品",
+    "description": "这里列出全部连载作品，可以调整筛选条件，或新建一部。",
+    "mangadexImport": "从 MangaDex 导入"
+  },
+  "language": {
+    "zh": "中文连载 (ZH)",
+    "ja": "日漫原版 (JA)",
+    "en": "英文连载 (EN)"
+  },
+  "item": {
+    "currentArc": "当前篇章：{{arc}}",
+    "noSummary": "尚未导入或解析章节内容",
+    "openAria": "打开《{{title}}》",
+    "episodeTotal": "{{count}} 话",
+    "episodeParsed": "已解析 {{done}} / {{count}} 话"
+  },
+  "delete": {
+    "ariaLabel": "删除作品",
+    "title": "删除《{{title}}》？",
+    "confirm": "确认删除作品",
+    "body": "将永久删除这部作品的全部分支、漫画章节、人物资产和剧情记忆。",
+    "bodyWithNovel": "将永久删除这部作品的全部分支、漫画章节、人物资产和剧情记忆。小说原文、章节理解和改编方案也会一并删除。",
+    "bodyKept": "对象存储中的图片、视频、已导出的文件及用量记录会保留。"
+  },
+  "toast": {
+    "created": "连载项目已创建",
+    "mangadexCreated": "已从 MangaDex 创建项目并发现章节",
+    "deleted": "作品已删除"
+  }
+}

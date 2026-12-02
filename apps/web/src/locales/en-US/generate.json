@@ -1,0 +1,343 @@
+{
+  "action": {
+    "backToReader": "Back to reader",
+    "memoryContext": "Memory context",
+    "continueFromSource": "Continue from source",
+    "viewStoryboard": "View existing storyboard",
+    "backToStoryboard": "Back to storyboard",
+    "backToRewrite": "Back to rewrite script",
+    "backToEdit": "Back to edit storyboard"
+  },
+  "plan": {
+    "novel": "Novel adaptation plan",
+    "continuation": "Source continuation plan",
+    "open": "Open {{plan}}",
+    "view": "View {{plan}}"
+  },
+  "step": {
+    "ariaLabel": "Production steps",
+    "planning": "Script planning",
+    "script": "Storyboard",
+    "render": "Art rendering",
+    "lettering": "Layout & bubbles"
+  },
+  "stage": {
+    "script": "Storyboard",
+    "render": "Art rendering",
+    "layout": "Layout",
+    "writeback": "Write-back",
+    "novelAdapt": "Novel adaptation",
+    "novelContinuation": "Source continuation"
+  },
+  "runStatus": {
+    "queued": "Queued",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "failed": "Failed"
+  },
+  "toast": {
+    "letteringLanguageChanged": "Output language changed to {{language}}",
+    "scriptStarted": "Storyboard generation and consistency review started",
+    "storyboardSaved": "Storyboard changes saved",
+    "renderStarted": "Full-page rendering started",
+    "layoutDone": "Page layout finished",
+    "rerenderDone": "Panel {{panel}} redrawn; earlier candidates kept",
+    "candidateSelected": "Active candidate for this panel switched",
+    "continueStarted": "Full continuation of the next episode started",
+    "storyboardMissing": "No matching storyboard data"
+  },
+  "episodeMissing": {
+    "title": "Episode not found",
+    "body": "This episode may have been deleted, or the link is wrong."
+  },
+  "lettering": {
+    "changeLanguage": "Change lettering language",
+    "saveFirst": "Save the storyboard or apply the bubble re-layout first",
+    "modalTitle": "Change lettering language for this episode",
+    "okRelayout": "Translate & re-letter this episode",
+    "okTranslate": "Translate this episode's storyboard",
+    "currentLanguage": "Current language: {{language}}",
+    "bodyRelayout": "Translate this episode's dialogue and narration, then re-letter it using the existing art.",
+    "bodyTranslate": "Translate this episode's storyboard dialogue and narration; the finished pages will be lettered in the new language."
+  },
+  "continue": {
+    "next": "Continue next episode",
+    "ok": "Start continuation"
+  },
+  "runs": {
+    "active": "Background tasks running:",
+    "samplePage": "Sample render of page {{page}}"
+  },
+  "layoutEmpty": {
+    "title": "No lettered pages yet",
+    "body": "This episode's art has not been lettered with speech bubbles yet.",
+    "action": "Letter pages"
+  },
+  "novelStart": {
+    "emptyTitle": "No generation runs yet",
+    "emptyBody": "The storyboard is generated from the outline and source passages in the plan."
+  },
+  "tone": {
+    "label": "Narrative tone for this episode",
+    "main": "Main plot (picks up the previous ending and advances the core conflict)",
+    "pitResolve": "Reveal & resolve foreshadowing (pays off high-priority open setups first)",
+    "climax": "Dramatic climax & turning point (splash-page tension and the key conflict)",
+    "daily": "Daily life & character work (sharpen verbal tics and relationships)",
+    "filler": "Standalone side-story chapter"
+  },
+  "contextProfile": {
+    "label": "Long-range context strategy",
+    "quality": "Quality first, 200K+ models (64K budget, last 10 episodes)",
+    "balanced": "Balanced, 128K models (28K budget, last 5 episodes)",
+    "cost": "Cost first, 32K / token-saving (10K budget, last 3 episodes)",
+    "qualityShort": "Quality first (64K)",
+    "balancedShort": "Balanced (28K)",
+    "costShort": "Cost first (10K)"
+  },
+  "config": {
+    "instructions": "Directing instructions (optional)",
+    "insertCharacter": "Insert @character:",
+    "focusCharacter": "Focus on @{{name}} ",
+    "resolvePit": "Resolve #foreshadowing:",
+    "pushPit": "Advance or resolve the foreshadowing [{{title}}] in this episode",
+    "instructionsPlaceholder": "Example: this episode opens right after last episode's glowing letter, reveals grandfather's youthful promise, and introduces a key new item…"
+  },
+  "script": {
+    "generating": "Writing and reviewing the storyboard...",
+    "regenerate": "Regenerate storyboard",
+    "generate": "Generate storyboard"
+  },
+  "storyboardEmpty": {
+    "title": "No storyboard yet",
+    "body": "Generate a storyboard first, then fine-tune the art and dialogue panel by panel here."
+  },
+  "storyboard": {
+    "title": "Episode title",
+    "arcConnection": "How this episode connects to the main arc",
+    "synopsis": "Plot synopsis",
+    "layoutTemplate": "Panel layout:",
+    "shot": "Shot: {{camera}}",
+    "scene": "Action & setting",
+    "prompt": "Image prompt (English)",
+    "dialogue": "Dialogue & narration bubbles",
+    "speaker": "Speaker",
+    "save": "Save storyboard changes",
+    "nextPreview": "Next: preview page rendering",
+    "nextRender": "Confirm storyboard, next: render pages"
+  },
+  "layout": {
+    "splash": "Splash full-page close-up (1 panel)",
+    "twoCinematic": "Two-panel widescreen (2 panels)",
+    "twoVertical": "Two stacked panels (2 panels)",
+    "threePanels": "Classic 1-over-2 manga grid (3 panels)",
+    "threeReactionStrip": "Large panel, narrow reaction panel, closing panel (3 panels)",
+    "threeVertical": "Three-tier vertical narrative (3 panels)",
+    "twoByTwo": "Standard four-panel grid (4 panels)",
+    "fourMangaDynamic": "Dynamic asymmetric four panels (4 panels)",
+    "fivePanels": "Fast-paced five-panel montage (5 panels)",
+    "sixPanels": "Three rows of two panels (6 panels)",
+    "sevenPanels": "Three rows, seven panels (7 panels)"
+  },
+  "page": {
+    "number": "Page {{number}}",
+    "numberStyled": "Page <number>{{number}}</number>",
+    "panelCount_one": "{{count}} panel",
+    "panelCount_other": "{{count}} panels"
+  },
+  "episode": {
+    "numberStyled": "Chapter <number>{{number}}</number>"
+  },
+  "preview": {
+    "ariaLabel": "Episode render preview",
+    "title": "Episode render preview",
+    "saveAndPreview": "Save storyboard changes and preview",
+    "pending": "Available once this episode's storyboard is done."
+  },
+  "render": {
+    "loadFailed": "Failed to load this episode's tasks. Refresh the page and try again.",
+    "backend": "Image backend",
+    "backendDefault": "Use system default",
+    "modelOverride": "Model override",
+    "modelDefault": "Use default model",
+    "pageSize": "Page aspect ratio",
+    "sizeAuto": "Auto (portrait manga page)",
+    "confirmTitle": "Render full pages",
+    "confirmOk": "Start rendering",
+    "buttonRunning": "Rendering pages…",
+    "buttonAgain": "Render full pages again",
+    "buttonStart": "Render full pages",
+    "inProgressHint": "Drawing manga art for each page from its layout…",
+    "croppedFromPage": "Panel cropped from the full-page art",
+    "singlePanelArt": "Single-panel art",
+    "viewSource": "View {{label}}",
+    "reference": "Ref: {{name}}",
+    "candidates_one": "<count>{{count}}</count> candidate version",
+    "candidates_other": "<count>{{count}}</count> candidate versions",
+    "goToLettering": "Go to layout & bubble canvas"
+  },
+  "backend": {
+    "antigravity": "Antigravity (native image generation)",
+    "codex": "Codex ImageGen (local)",
+    "comfyui": "ComfyUI (local workflow)",
+    "mock": "Mock local proofing",
+    "mockShort": "Mock proofing"
+  },
+  "panel": "Panel {{id}}",
+  "bubble": "Bubble {{index}}",
+  "rerender": {
+    "button": "Redraw panel",
+    "title": "Refine panel: {{id}}",
+    "ok": "Redraw this panel now (keep earlier candidates)",
+    "body": "This request only redraws the selected panel. Re-letter the pages after redrawing.",
+    "size": "Panel aspect ratio",
+    "prompt": "Prompt for this panel",
+    "negativePrompt": "Negative prompt",
+    "referenceAssets": "Explicit reference assets (characters, props, settings)",
+    "referencePlaceholder": "Leave empty to auto-match the storyboard characters",
+    "backend": "Image backend",
+    "backendDefault": "Keep the current backend"
+  },
+  "context": {
+    "title": "LLM continuation context for chapter {{label}} (strictly up to the previous episode)",
+    "switchHint": "Switch budget strategy to preview dynamic trimming live:",
+    "tokenBudget": "Dynamic token budget: {{label}}",
+    "tokenUsage": "About {{used}} / {{budget}} tokens ({{percent}}%)",
+    "section": {
+      "longSummary": "Summary {{tokens}}",
+      "recent": "Recent {{tokens}}",
+      "characters": "Characters {{tokens}}",
+      "pits": "Foreshadowing {{tokens}}",
+      "rag": "RAG {{tokens}}",
+      "bridge": "Bridge {{tokens}}"
+    },
+    "coreConflict": "Core conflict of the main plot",
+    "coreConflictFallback": "(derived from the story summary)",
+    "previousBridge": "Seamless bridge from the previous ending",
+    "noPreviousEpisode": "No earlier episode understood yet",
+    "dossierTitle": "Character dossiers & voice samples passed in",
+    "character": "<name>{{name}}</name>: {{description}}",
+    "characterState": "Accumulated state: {{state}}",
+    "speechSamples": "Voice samples: {{samples}}",
+    "unavailableTitle": "Hard-locked as deceased / sealed / missing",
+    "vitalNote": ": {{note}}",
+    "activePitsTitle": "Active unresolved foreshadowing",
+    "emptyTitle": "No context yet",
+    "emptyBody": "There is no history to continue from before this episode."
+  },
+  "progress": {
+    "ariaLabel": "Per-page generation progress",
+    "cell": {
+      "hasArt": "Art ready",
+      "drawing": "Drawing",
+      "drawFailed": "Draw failed",
+      "storyboard": "Storyboard",
+      "pending": "Pending"
+    },
+    "storyboardSaved": "Storyboard saved for {{completed}} / {{planned}} pages",
+    "pagesWithArt_one": "{{count}} page with full art",
+    "pagesWithArt_other": "{{count}} pages with full art",
+    "selectPageAria": "Select a page to preview",
+    "storyboardProgressAria": "Storyboard generation progress",
+    "storyboardQueued": "Storyboard task queued",
+    "writingPage": "Writing storyboard for page {{page}}",
+    "confirmToDraw": "Drawing starts once the storyboard is confirmed",
+    "openPlanRetry": "Open the plan to retry",
+    "pageSummary": "Storyboard for page <page>{{number}}</page>, <panels>{{panels}}</panels> panels; view the scene and draft prompts",
+    "panelHeading": "Panel <index>{{index}}</index>, ",
+    "noModelInput": "This page only kept the storyboard draft; the model input at the time was not recorded.",
+    "viewRequestSummary": "View the actual storyboard model input for page <number>{{number}}</number>",
+    "requestFailed": "Failed to load the storyboard request",
+    "requestLoading": "Loading storyboard request…",
+    "inFlightDrawing": "is being drawn",
+    "inFlightFailed": "failed to draw",
+    "inFlightSummary": "Page <number>{{number}}</number> {{status}}, view the prompts for this draw",
+    "negativePrompt": "Negative prompt: {{prompt}}",
+    "pageArtAlt": "Full-page art for page {{number}}",
+    "viewPagePrompt": "View the full-page prompt actually used for this art",
+    "previewPrompt": "Preview the page prompts and reference images"
+  },
+  "renderProgress": {
+    "ariaLabel": "Full-page rendering progress",
+    "preparing": "Preparing to draw",
+    "pageFailed": "Page {{page}} failed to draw",
+    "failed": "Drawing failed",
+    "done": "All page art finished",
+    "queued": "Render task queued",
+    "drawingPage": "Drawing page {{page}}",
+    "preparingPage": "Preparing assets for page {{page}}",
+    "finishing": "Finishing up",
+    "cell": {
+      "done": "Done",
+      "failed": "Failed",
+      "drawing": "Drawing",
+      "pending": "Pending"
+    },
+    "completed": "{{completed}} / {{total}} pages done",
+    "progressAria": "Full-page rendering completion"
+  },
+  "bubbleStyle": {
+    "speech": "Standard speech",
+    "offscreen": "Off-screen speech (no tail)",
+    "shout": "Shout spike",
+    "thought": "Thought cloud",
+    "whisper": "Whisper dashed",
+    "narration": "Narration box",
+    "sfx": "Sound effect"
+  },
+  "tail": {
+    "center": "Auto direction",
+    "topLeft": "Top left",
+    "topRight": "Top right",
+    "bottomLeft": "Bottom left",
+    "bottomRight": "Bottom right",
+    "left": "Leaning left",
+    "right": "Leaning right"
+  },
+  "writingMode": {
+    "verticalManga": "Vertical manga",
+    "horizontal": "Horizontal",
+    "vertical": "Vertical"
+  },
+  "canvas": {
+    "pages_one": "<count>{{count}}</count> page",
+    "pages_other": "<count>{{count}}</count> pages",
+    "collapsePageRail": "Collapse page rail",
+    "expandPageRail": "Expand page thumbnails",
+    "pageArtAlt": "Finished page {{number}}",
+    "dragBubble": "Drag to adjust the bubble position",
+    "toolbarAria": "Canvas toolbar",
+    "zoomOutTitle": "Zoom out (-)",
+    "zoomOut": "Zoom out",
+    "zoomInTitle": "Zoom in (+)",
+    "zoomIn": "Zoom in",
+    "fitTitle": "Fit to canvas (0)",
+    "fit": "Fit to canvas",
+    "writingModeGroupAria": "Writing direction & hotspots",
+    "overlayTitle": "Show/hide bubble hotspots (H)",
+    "overlay": "Hotspots",
+    "applyRecompose": "Apply re-layout"
+  },
+  "export": {
+    "webtoon": "Webtoon"
+  },
+  "inspector": {
+    "title": "Inspector",
+    "bubbleCount_one": "{{count}} bubble",
+    "bubbleCount_other": "{{count}} bubbles",
+    "tabsAria": "Inspector views",
+    "tab": {
+      "props": "Properties",
+      "layers": "Layers",
+      "history": "History"
+    },
+    "noBubbles": "No bubble layers on this page. Click Apply re-layout in the bottom toolbar to create interactive bubbles.",
+    "resetPosition": "Reset position",
+    "speaker": "Speaker",
+    "dialogueText": "Dialogue text",
+    "bubbleStyle": "Bubble style",
+    "bubblePosition": "Bubble position",
+    "tailDirection": "Tail direction",
+    "fontScale": "Font scale",
+    "noRuns": "No runs yet"
+  }
+}

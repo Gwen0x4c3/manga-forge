@@ -5,31 +5,33 @@ import { Button } from '@douyinfe/semi-ui'
 import { useQuery } from '@tanstack/react-query'
 import { projectService, storageFileUrl } from '@/services/project'
 import { IconPlus, IconBook, IconArrowRight } from '@/components/StudioIcons'
+import { useTranslation } from 'react-i18next'
 
 const WORKFLOW_STAGES = [
     {
-        title: '原稿导入与归档',
-        desc: '导入本地图片、ZIP 或 MangaDex 连载，按分支维护章节谱系。',
+        titleKey: 'workflow.importTitle',
+        descKey: 'workflow.importDesc',
     },
     {
-        title: '多模态剧情解析',
-        desc: '提取事件、角色生命状态迭代、逐页对白并裁切视觉参考图。',
+        titleKey: 'workflow.parseTitle',
+        descKey: 'workflow.parseDesc',
     },
     {
-        title: '知识图谱与伏笔账本',
-        desc: '通过人物关系图、伏笔甘特轨道与三栏考据工作台管理长程记忆。',
+        titleKey: 'workflow.knowledgeTitle',
+        descKey: 'workflow.knowledgeDesc',
     },
     {
-        title: '分镜审校与参考生图',
-        desc: '接续所选分支的章节生成分镜、自动校验一致性并单格精修渲染。',
+        titleKey: 'workflow.storyboardTitle',
+        descKey: 'workflow.storyboardDesc',
     },
     {
-        title: '画布嵌字与出版导出',
-        desc: '在无限画布中调整竖排/横排气泡，输出 PDF、CBZ 与条漫。',
+        titleKey: 'workflow.letteringTitle',
+        descKey: 'workflow.letteringDesc',
     },
-]
+] as const
 
 export default function HomePage() {
+    const { t } = useTranslation('home')
     const navigate = useNavigate()
     const [brokenCovers, setBrokenCovers] = useState<Record<string, boolean>>({})
     const { data, isLoading } = useQuery({
@@ -44,19 +46,19 @@ export default function HomePage() {
             <section className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
                 <div className="space-y-2.5">
                     <h1 className="mf-title text-[32px] leading-[1.25] m-0">
-                        长篇连载漫画的知识图谱、分镜编辑与续画工作台
+                        {t('hero.title')}
                     </h1>
                     <p className="text-[14px] leading-relaxed m-0 max-w-[60ch] text-[var(--text-secondary)]">
-                        围绕人物命运演进、伏笔跨话闭环与参考图一致渲染构建的专业创作环境。选择下方连载进入章节目录、人物星图、伏笔时间线或漫画画布。
+                        {t('hero.description')}
                     </p>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2 md:pt-1">
                     <Button theme="light" icon={<IconBook size={14} />} onClick={() => navigate('/projects')}>
-                        全部作品 ({data?.total ?? 0})
+                        {t('hero.allProjects', { count: data?.total ?? 0 })}
                     </Button>
                     <Button theme="solid" icon={<IconPlus size={14} />} onClick={() => navigate('/projects?create=1')}>
-                        新建连载工程
+                        {t('hero.createProject')}
                     </Button>
                 </div>
             </section>
@@ -64,14 +66,14 @@ export default function HomePage() {
             <section className="space-y-4">
                 <div className="flex items-center justify-between">
                     <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                        最近编辑的连载作品
+                        {t('recent.title')}
                     </h2>
                     <button
                         type="button"
                         onClick={() => navigate('/projects')}
                         className="flex h-8 items-center gap-1 rounded-[var(--radius-md)] border-0 bg-transparent px-2 text-[13px] cursor-pointer text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                     >
-                        进入作品库 <IconArrowRight size={14} />
+                        {t('recent.openLibrary')} <IconArrowRight size={14} />
                     </button>
                 </div>
 
@@ -90,10 +92,10 @@ export default function HomePage() {
                     </div>
                 ) : projects.length === 0 ? (
                     <div className="mf-empty">
-                        <div className="mf-empty-title">尚无连载工程</div>
-                        <div>这里会列出最近编辑的作品，先创建第一部。</div>
+                        <div className="mf-empty-title">{t('recent.emptyTitle')}</div>
+                        <div>{t('recent.emptyDescription')}</div>
                         <Button theme="light" onClick={() => navigate('/projects?create=1')}>
-                            创建第一部作品
+                            {t('recent.createFirst')}
                         </Button>
                     </div>
                 ) : (
@@ -134,10 +136,10 @@ export default function HomePage() {
                                         </h3>
                                         <div className="mt-0.5 flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                                             <span>{projectTypeLabel(p)}</span>
-                                            <span className="mf-num">{epDone} / {epTotal} 话</span>
+                                            <span className="mf-num">{t('recent.episodeProgress', { done: epDone, count: epTotal })}</span>
                                         </div>
                                         <p className="text-[13px] leading-relaxed m-0 mt-1.5 line-clamp-2 text-[var(--text-secondary)]">
-                                            {mainPlot?.current_arc || p.description || '点击进入章节目录与设定工作台'}
+                                            {mainPlot?.current_arc || p.description || t('recent.defaultDescription')}
                                         </p>
                                         <div
                                             className="mt-2 flex items-center gap-3 text-[12px]"
@@ -148,21 +150,21 @@ export default function HomePage() {
                                                 onClick={() => navigate(`/projects/${p.id}?view=characters`)}
                                                 className="-mx-1 inline-flex h-8 cursor-pointer items-center rounded-[var(--radius-md)] border-0 bg-transparent px-1 font-[inherit] text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--accent)]"
                                             >
-                                                人物图谱
+                                                {t('recent.characters')}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => navigate(`/projects/${p.id}?view=pits`)}
                                                 className="-mx-1 inline-flex h-8 cursor-pointer items-center rounded-[var(--radius-md)] border-0 bg-transparent px-1 font-[inherit] text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--accent)]"
                                             >
-                                                伏笔轨迹
+                                                {t('recent.pits')}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => navigate(`/projects/${p.id}?view=qa`)}
                                                 className="-mx-1 inline-flex h-8 cursor-pointer items-center rounded-[var(--radius-md)] border-0 bg-transparent px-1 font-[inherit] text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--accent)]"
                                             >
-                                                剧情考据
+                                                {t('recent.qa')}
                                             </button>
                                         </div>
                                     </div>
@@ -175,18 +177,18 @@ export default function HomePage() {
 
             <section className="space-y-4">
                 <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                    创作流水线
+                    {t('workflow.title')}
                 </h2>
                 <ol className="grid grid-cols-1 gap-x-10 gap-y-4 m-0 p-0 md:grid-cols-2 list-none">
                     {WORKFLOW_STAGES.map((s, i) => (
-                        <li key={s.title} className="flex gap-3 border-b border-[var(--border)] pb-4">
+                        <li key={s.titleKey} className="flex gap-3 border-b border-[var(--border)] pb-4">
                             <span className="mf-num text-[12px] leading-6 text-[var(--text-muted)]">{i + 1}</span>
                             <div className="space-y-1">
                                 <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                                    {s.title}
+                                    {t(s.titleKey)}
                                 </div>
                                 <p className="text-[13px] leading-relaxed m-0 text-[var(--text-secondary)]">
-                                    {s.desc}
+                                    {t(s.descKey)}
                                 </p>
                             </div>
                         </li>

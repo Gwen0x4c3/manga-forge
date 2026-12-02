@@ -9,34 +9,36 @@ import type { GenerationRun, PanelBoxItem, Storyboard, StoryboardPage, Storyboar
 import AssetReadiness from './AssetReadiness'
 import { Chevron, Field, summaryClass, TextSkeleton } from './fields'
 import { describePageArt } from '@/utils/renderArt'
-import { styleSourceLabels } from './visualLabels'
+import { styleSourceLabelKeys } from './visualLabels'
+import { Trans, useTranslation } from 'react-i18next'
 
-const layoutLabels: Record<string, string> = {
-    splash: '整页单格',
-    '2_cinematic': '宽银幕双格',
-    '2_vertical': '上下双格',
-    '3_panels': '上 1 下 2',
-    '3_reaction_strip': '大格、窄反应格、收束格',
-    '3_vertical': '纵向三格',
-    '2x2': '两排双格',
-    '4_manga_dynamic': '不对称四格',
-    '5_panels': '五格蒙太奇',
-    '6_panels': '三排双格',
-    '7_panels': '两格、两格、三格',
-}
+const layoutLabelKeys = {
+    splash: 'layout.splash',
+    '2_cinematic': 'layout.2_cinematic',
+    '2_vertical': 'layout.2_vertical',
+    '3_panels': 'layout.3_panels',
+    '3_reaction_strip': 'layout.3_reaction_strip',
+    '3_vertical': 'layout.3_vertical',
+    '2x2': 'layout.2x2',
+    '4_manga_dynamic': 'layout.4_manga_dynamic',
+    '5_panels': 'layout.5_panels',
+    '6_panels': 'layout.6_panels',
+    '7_panels': 'layout.7_panels',
+} as const
 
 const PAGE_ROW_GRID = 'grid grid-cols-[16px_64px_minmax(0,1fr)_minmax(0,72px)_minmax(0,120px)_40px] items-center gap-x-3'
 const ROW_SUMMARY_CLASS = 'list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none'
 
 function PageMap({ page, boxes, sectionId }: { page: StoryboardPage; boxes: PanelBoxItem[]; sectionId: string }) {
+    const { t } = useTranslation('novelPlanning')
     return (
         <div className="shrink-0 sm:sticky sm:top-3">
-            <div aria-label={`第 ${page.page_number} 页画格位置`} className="relative aspect-[2/3] w-24 rounded-md border border-[var(--border)] bg-[var(--bg-panel)]">
+            <div aria-label={t('panel.mapLabel', { number: page.page_number })} className="relative aspect-[2/3] w-24 rounded-md border border-[var(--border)] bg-[var(--bg-panel)]">
                 {boxes.map((box) => {
                     const index = page.panels.findIndex((panel) => panel.panel_id === box.panel_id)
                     if (index === -1) return null
                     return (
-                        <button type="button" key={box.panel_id} aria-label={`查看第 ${index + 1} 格`}
+                        <button type="button" key={box.panel_id} aria-label={t('panel.viewPanel', { number: index + 1 })}
                             className="absolute cursor-pointer rounded-sm border border-[var(--border)] bg-transparent text-[12px] text-[var(--accent)] transition-colors hover:border-current"
                             style={{ left: `${box.x_pct * 100}%`, top: `${box.y_pct * 100}%`, width: `${box.w_pct * 100}%`, height: `${box.h_pct * 100}%` }}
                             onClick={() => document.getElementById(`${sectionId}-${box.panel_id}`)?.scrollIntoView({ block: 'start' })}>
@@ -55,6 +57,7 @@ function PanelReferences({ panel, preview, options, onChange }: {
     options: NovelRenderPreview
     onChange: (changes: Partial<StoryboardPanel>) => void
 }) {
+    const { t } = useTranslation(['novelPlanning', 'common'])
     const assets = panel.novel_reference_assets ?? preview.references.flatMap((ref) =>
         ref.kind === 'asset' && ref.asset_id ? [{ asset_id: ref.asset_id, image_id: ref.image_id, role: ref.role }] : [],
     )
@@ -67,7 +70,7 @@ function PanelReferences({ panel, preview, options, onChange }: {
         <details className="group">
             <summary className={`${summaryClass} h-8 text-[13px] font-medium`}>
                 <Chevron />
-                <span>编辑参考图</span>
+                <span>{t('refs.edit')}</span>
             </summary>
             <div className="space-y-2 pb-1">
                 {assets.map((ref, index) => {
@@ -75,9 +78,9 @@ function PanelReferences({ panel, preview, options, onChange }: {
                     return (
                         <div className="flex flex-wrap items-center gap-2" key={ref.asset_id}>
                             <span className="text-[14px]">{asset?.label ?? ref.asset_id}</span>
-                            <Select size="small" aria-label={`${asset?.label ?? '资产'}参考图`} value={ref.image_id ?? ''}
+                            <Select size="small" aria-label={t('refs.assetAlt', { name: asset?.label ?? t('refs.assetFallback') })} value={ref.image_id ?? ''}
                                 optionList={[
-                                    { value: '', label: '自动选择或绘制' },
+                                    { value: '', label: t('refs.auto') },
                                     ...((asset?.images ?? []).map((image) => ({ value: image.image_id, label: image.label }))),
                                 ]}
                                 onChange={(value) => onChange({
@@ -85,20 +88,20 @@ function PanelReferences({ panel, preview, options, onChange }: {
                                 })}
                             />
                             <Button size="small" type="danger"
-                                onClick={() => onChange({ novel_reference_assets: assets.filter((_, offset) => offset !== index) })}>移除此资产图</Button>
+                                onClick={() => onChange({ novel_reference_assets: assets.filter((_, offset) => offset !== index) })}>{t('refs.remove')}</Button>
                         </div>
                     )
                 })}
-                {remainingAssets.length > 0 && <Select size="small" aria-label="添加资产参考图" placeholder="添加资产参考图" value={undefined}
+                {remainingAssets.length > 0 && <Select size="small" aria-label={t('refs.add')} placeholder={t('refs.add')} value={undefined}
                     optionList={remainingAssets.map((asset) => ({ value: asset.asset_id, label: asset.label }))}
                     onChange={(value) => onChange({ novel_reference_assets: [...assets, { asset_id: String(value), image_id: null }] })} />}
-                <Field label="画风参考图">
+                <Field label={t('refs.styleField')}>
                     <Select size="small" multiple value={styles}
-                        optionList={options.style_options.map((style) => ({ value: style.id, label: `${style.filename} · ${styleSourceLabels[style.source]}` }))}
+                        optionList={options.style_options.map((style) => ({ value: style.id, label: t('refs.styleOption', { filename: style.filename, source: t(styleSourceLabelKeys[style.source]) }) }))}
                         onChange={(value) => onChange({ novel_style_reference_ids: value as string[] })} />
                 </Field>
                 {(panel.novel_reference_assets !== undefined || panel.novel_style_reference_ids !== undefined) && (
-                    <Button size="small" theme="light" onClick={() => onChange({ novel_reference_assets: undefined, novel_style_reference_ids: undefined })}>恢复自动参考图</Button>
+                    <Button size="small" theme="light" onClick={() => onChange({ novel_reference_assets: undefined, novel_style_reference_ids: undefined })}>{t('refs.restore')}</Button>
                 )}
             </div>
         </details>
@@ -106,9 +109,10 @@ function PanelReferences({ panel, preview, options, onChange }: {
 }
 
 function ReferenceImages({ references, emptyLabel }: { references: NovelPanelReference[]; emptyLabel: string }) {
+    const { t } = useTranslation('novelPlanning')
     return (
         <div className="space-y-2">
-            <h6 className="m-0 text-[13px] font-medium">参考图</h6>
+            <h6 className="m-0 text-[13px] font-medium">{t('refs.title')}</h6>
             {references.length === 0 ? <p className="m-0 text-[13px] leading-5 text-[var(--text-secondary)]">{emptyLabel}</p> : (
                 <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
                     {references.map((ref, offset) => (
@@ -121,7 +125,7 @@ function ReferenceImages({ references, emptyLabel }: { references: NovelPanelRef
                             ) : (
                                 <span className="inline-flex flex-wrap gap-x-2 rounded-md border border-[var(--border)] bg-[var(--bg-panel)] p-2">
                                     <span>{ref.label}</span>
-                                    <span className="text-[var(--text-secondary)]">{ref.pending ? '确认后绘制参考图' : '暂无参考图'}</span>
+                                    <span className="text-[var(--text-secondary)]">{ref.pending ? t('refs.pending') : t('refs.none')}</span>
                                 </span>
                             )}
                         </li>
@@ -141,14 +145,15 @@ function ReviewPanel({ id, projectId, panel, index, preview, editable, onChange 
     editable: boolean
     onChange: (changes: Partial<StoryboardPanel>) => void
 }) {
+    const { t } = useTranslation('novelPlanning')
     const actual = preview?.panels.find((item) => item.panel_id === panel.panel_id)
     return (
         <article id={id} className="mf-well scroll-mt-16 space-y-2 p-3">
             <h5 className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[14px] font-semibold">
-                <span>格 <span className="mf-num">{index + 1}</span></span>
+                <Trans ns="novelPlanning" i18nKey="panel.heading" components={{ num: <span className="mf-num" /> }} values={{ number: index + 1 }} />
                 <span className="font-medium">{panel.scene}</span>
             </h5>
-            {panel.camera && <p className="m-0 text-[12px] leading-4 text-[var(--text-secondary)]">镜头：{panel.camera}</p>}
+            {panel.camera && <p className="m-0 text-[12px] leading-4 text-[var(--text-secondary)]">{t('panel.camera', { camera: panel.camera })}</p>}
             <NovelSourceLinks projectId={projectId} sources={panel.source_refs || []} />
             {panel.dialogue?.length > 0 && (
                 <ul className="m-0 list-none space-y-1 p-0 text-[14px] leading-[1.6] text-[var(--text-secondary)]">
@@ -162,10 +167,10 @@ function ReviewPanel({ id, projectId, panel, index, preview, editable, onChange 
             )}
             {editable && (
                 <>
-                    <Field label="分镜绘制提示词">
+                    <Field label={t('panel.promptField')}>
                         <TextArea value={panel.prompt} rows={3} onChange={(prompt) => onChange({ prompt })} />
                     </Field>
-                    <Field label="分镜负面提示词">
+                    <Field label={t('panel.negativeField')}>
                         <TextArea value={panel.negative_prompt ?? ''} rows={2}
                             onChange={(negative_prompt) => onChange({ negative_prompt })} />
                     </Field>
@@ -176,16 +181,16 @@ function ReviewPanel({ id, projectId, panel, index, preview, editable, onChange 
                     <details open className="group">
                         <summary className={`${summaryClass} h-8 text-[13px] font-medium`}>
                             <Chevron />
-                            <span>本格绘制描述</span>
+                            <span>{t('panel.describe')}</span>
                         </summary>
                         <div className="space-y-2 pb-1">
                             <p className="m-0 whitespace-pre-wrap break-words text-[14px] leading-[1.7]">{actual.prompt}</p>
                             {actual.negative_prompt && (
-                                <p className="m-0 whitespace-pre-wrap break-words text-[13px] leading-[1.6] text-[var(--text-secondary)]">负面提示词：{actual.negative_prompt}</p>
+                                <p className="m-0 whitespace-pre-wrap break-words text-[13px] leading-[1.6] text-[var(--text-secondary)]">{t('panel.negative', { prompt: actual.negative_prompt })}</p>
                             )}
                         </div>
                     </details>
-                    <ReferenceImages references={actual.references} emptyLabel="此格没有参考图。" />
+                    <ReferenceImages references={actual.references} emptyLabel={t('panel.noRefs')} />
                     {editable && <PanelReferences panel={panel} preview={actual} options={preview} onChange={onChange} />}
                 </>
             )}
@@ -206,6 +211,7 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
     allowSample?: boolean
     onRender: (memoryId: string) => Promise<unknown>
 }) {
+    const { t } = useTranslation('novelPlanning')
     const sectionId = useId()
     const savedMemoryId = useRef(memoryId)
     const [draft, setDraft] = useState(initial)
@@ -233,7 +239,7 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
         },
         onSuccess: async () => {
             await queryClient.invalidateQueries({ queryKey: ['episode-memories', episodeId] })
-            Toast.success('分镜已保存')
+            Toast.success(t('form.toastSaved'))
         },
     })
     const prepareRenderStoryboard = async () => {
@@ -306,7 +312,7 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
         onSuccess: () => {
             setConfirming(false)
             queryClient.invalidateQueries({ queryKey: ['episode-memories', episodeId] })
-            Toast.success('已提交绘制与排版任务')
+            Toast.success(t('form.toastRender'))
         },
     })
     const valid = draft.pages.every((page) => page.panels.every((panel) => panel.prompt.trim().length > 0))
@@ -317,17 +323,21 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
     const describePage = (page: StoryboardPage) => {
         const pagePreview = preview?.pages?.find((item) => item.page_number === page.page_number)
         const missing = page.panels.filter((panel) => !panel.prompt.trim()).length
-        let status = { text: '预览就绪', className: 'text-[var(--status-ok)]' }
-        if (missing > 0) status = { text: `${missing} 格缺提示词`, className: 'text-[var(--status-danger)]' }
-        else if (previewUnavailable) status = { text: '预览不可用', className: 'text-[var(--status-danger)]' }
-        else if (!current) status = { text: '待更新预览', className: 'text-[var(--status-warn)]' }
-        else if (!pagePreview) status = { text: previewLoading ? '预览加载中' : '预览缺失', className: 'text-[var(--text-secondary)]' }
+        let status = { text: t('status.ready'), className: 'text-[var(--status-ok)]' }
+        if (missing > 0) status = { text: t('status.missingPrompts', { count: missing }), className: 'text-[var(--status-danger)]' }
+        else if (previewUnavailable) status = { text: t('status.unavailable'), className: 'text-[var(--status-danger)]' }
+        else if (!current) status = { text: t('status.stale'), className: 'text-[var(--status-warn)]' }
+        else if (!pagePreview) status = { text: previewLoading ? t('status.loading') : t('status.missing'), className: 'text-[var(--text-secondary)]' }
         return { pagePreview, missing, status }
     }
     const pageSamples = (number: number) => sampleRuns.data?.items.filter(run => isSampleRender(run) &&
         run.params?.sample_page_number === number && run.params?.storyboard_memory_id === memoryId) || []
-    const sampleStatus = (run?: GenerationRun) => run?.status === 'queued' ? '试绘排队中' : run?.status === 'running' ? '试绘中…'
-        : run?.status === 'failed' ? '试绘失败' : run?.status === 'succeeded' ? '试绘完成' : ''
+    const sampleStatus = (run?: GenerationRun) => run?.status === 'queued' ? t('sample.queued') : run?.status === 'running' ? t('sample.running')
+        : run?.status === 'failed' ? t('sample.failed') : run?.status === 'succeeded' ? t('sample.done') : ''
+    const layoutLabel = (layout: string) => {
+        const key = layoutLabelKeys[layout as keyof typeof layoutLabelKeys]
+        return key ? t(key) : layout
+    }
     const renderSamplePage = (page: StoryboardPage, pagePreview?: NonNullable<NovelRenderPreview['pages']>[number]) => {
         if (!allowSample) return null
         const runs = pageSamples(page.page_number)
@@ -340,20 +350,20 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
         const submitting = sample.isPending && sample.variables === page.page_number
         const status = sampleStatus(latest)
         return (
-            <section aria-label={`第 ${page.page_number} 页试绘`} className="mf-well space-y-2 p-3">
+            <section aria-label={t('sample.section', { number: page.page_number })} className="mf-well space-y-2 p-3">
                 <div className="flex flex-wrap items-center gap-3">
                     {canRender && <Button size="small" theme="light" loading={submitting}
                         disabled={busy || !pageReady} onClick={() => sample.mutate(page.page_number)}>
-                        {latest ? `重新试绘第 ${page.page_number} 页` : `试绘第 ${page.page_number} 页`}
+                        {t(latest ? 'sample.redo' : 'sample.run', { number: page.page_number })}
                     </Button>}
                     {status && <span role="status" className="text-[13px]">{status}</span>}
                 </div>
                 {typeof path === 'string' && (
                     <figure className="m-0 space-y-1">
-                        <Image src={storageFileUrl(path)} alt={`第 ${page.page_number} 页试绘原画`}
+                        <Image src={storageFileUrl(path)} alt={t('sample.alt', { number: page.page_number })}
                             imgStyle={{ maxHeight: 520, maxWidth: '100%', objectFit: 'contain' }} />
                         <figcaption className="text-[13px] text-[var(--text-secondary)]">
-                            {latest === success ? '试绘原画' : '上一次完成的试绘原画'}。正式绘制时会复用符合当前设置的试样。
+                            {t('sample.caption', { label: t(latest === success ? 'sample.labelCurrent' : 'sample.labelPrevious') })}
                         </figcaption>
                     </figure>
                 )}
@@ -370,16 +380,16 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
                     <details open className="group">
                         <summary className={`${summaryClass} h-8 text-[13px] font-medium`}>
                             <Chevron />
-                            <span>整页生图请求</span>
+                            <span>{t('review.request')}</span>
                             {pagePreview.size && <span className="mf-num text-[var(--text-secondary)]">{pagePreview.size.join(' × ')}</span>}
                         </summary>
                         <div className="space-y-2 pb-3">
                             <p className="m-0 whitespace-pre-wrap break-words text-[14px] leading-[1.7]">{pagePreview.prompt}</p>
                             {pagePreview.negative_prompt && (
-                                <p className="m-0 whitespace-pre-wrap break-words text-[13px] leading-[1.6] text-[var(--text-secondary)]">负面提示词：{pagePreview.negative_prompt}</p>
+                                <p className="m-0 whitespace-pre-wrap break-words text-[13px] leading-[1.6] text-[var(--text-secondary)]">{t('panel.negative', { prompt: pagePreview.negative_prompt })}</p>
                             )}
                             {pagePreview.references && (
-                                <ReferenceImages references={pagePreview.references} emptyLabel="此页没有参考图。" />
+                                <ReferenceImages references={pagePreview.references} emptyLabel={t('review.noRefs')} />
                             )}
                         </div>
                     </details>
@@ -412,14 +422,14 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
                     onRefreshPreview={() => refresh.mutateAsync(draft).catch(() => undefined)} />
             )}
             {previewLoading && !preview && <TextSkeleton lines={[40, 100, 100, 80]} />}
-            {previewUnavailable && <Banner type="danger" closeIcon={null} description="无法加载绘制预览。" />}
-            {canRender && !current && <Banner type="info" closeIcon={null} description="分镜已修改。更新绘制预览后可按最新分镜检查资产并确认绘制。" />}
+            {previewUnavailable && <Banner type="danger" closeIcon={null} description={t('review.previewError')} />}
+            {canRender && !current && <Banner type="info" closeIcon={null} description={t('review.previewStale')} />}
             {canRender && (!current || previewUnavailable) && (
-                <Button size="small" theme="light" loading={previewLoading} disabled={busy} onClick={() => refresh.mutate(draft)}>更新绘制预览</Button>
+                <Button size="small" theme="light" loading={previewLoading} disabled={busy} onClick={() => refresh.mutate(draft)}>{t('review.updatePreview')}</Button>
             )}
             <p className="m-0 flex flex-wrap gap-x-6 gap-y-1 text-[13px] leading-5 text-[var(--text-secondary)]">
                 <span>{describePageArt(draft)}</span>
-                <span>同排画格从{draft.reading_direction === 'rtl' ? '右往左' : '左往右'}读</span>
+                <span>{t(draft.reading_direction === 'rtl' ? 'review.readRtl' : 'review.readLtr')}</span>
             </p>
             {pageNumber !== undefined ? (
                 draft.pages.map((page, pageIndex) => {
@@ -428,9 +438,9 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
                     return (
                         <div key={page.page_number} className="space-y-3">
                             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[var(--border)] pb-2 text-[13px]">
-                                <span className="font-semibold">第 <span className="mf-num">{page.page_number}</span> 页</span>
-                                <span className="text-[var(--text-secondary)]">{layoutLabels[page.layout] ?? page.layout}，<span className="mf-num">{page.panels.length}</span> 格</span>
-                                <span className="text-[var(--text-secondary)]"><span className="mf-num">{page.panels.reduce((count, panel) => count + (panel.dialogue?.length ?? 0), 0)}</span> 句对白</span>
+                                <span className="font-semibold"><Trans ns="novelPlanning" i18nKey="review.pageHeading" components={{ num: <span className="mf-num" /> }} values={{ number: page.page_number }} /></span>
+                                <span className="text-[var(--text-secondary)]"><Trans ns="novelPlanning" i18nKey="review.layoutPanels" components={{ num: <span className="mf-num" /> }} values={{ layout: layoutLabel(page.layout), count: page.panels.length }} /></span>
+                                <span className="text-[var(--text-secondary)]"><Trans ns="novelPlanning" i18nKey="review.dialogues" components={{ num: <span className="mf-num" /> }} values={{ count: page.panels.reduce((count, panel) => count + (panel.dialogue?.length ?? 0), 0) }} /></span>
                                 <span className={status.className}>{status.text}</span>
                             </div>
                             {renderPageBody(page, pageIndex, editable, pagePreview)}
@@ -441,11 +451,11 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
                 <div className="border-t border-[var(--border)]">
                     <div className={`${PAGE_ROW_GRID} h-9 text-[12px]`}>
                         <span />
-                        <span className="mf-label">页</span>
-                        <span className="mf-label">画格数</span>
-                        <span className="mf-label">对白数</span>
-                        <span className="mf-label">状态</span>
-                        <span className="mf-label">操作</span>
+                        <span className="mf-label">{t('review.colPage')}</span>
+                        <span className="mf-label">{t('review.colPanels')}</span>
+                        <span className="mf-label">{t('review.colDialogues')}</span>
+                        <span className="mf-label">{t('review.colStatus')}</span>
+                        <span className="mf-label">{t('review.colActions')}</span>
                     </div>
                     {draft.pages.map((page, pageIndex) => {
                         const { pagePreview, status } = describePage(page)
@@ -453,12 +463,12 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
                             <details key={page.page_number} open={pageIndex === 0} className="group border-t border-[var(--border)]">
                                 <summary className={`${ROW_SUMMARY_CLASS} ${PAGE_ROW_GRID} h-10 text-[13px]`}>
                                     <Chevron className="text-[var(--text-secondary)]" />
-                                    <span className="font-semibold">第 <span className="mf-num">{page.page_number}</span> 页</span>
+                                    <span className="font-semibold"><Trans ns="novelPlanning" i18nKey="review.pageHeading" components={{ num: <span className="mf-num" /> }} values={{ number: page.page_number }} /></span>
                                     <span className="flex min-w-0 items-baseline gap-2">
-                                        <span><span className="mf-num">{page.panels.length}</span> 格</span>
-                                        <span className="truncate text-[var(--text-secondary)]">{layoutLabels[page.layout] ?? page.layout}</span>
+                                        <span><Trans ns="novelPlanning" i18nKey="review.rowPanels" components={{ num: <span className="mf-num" /> }} values={{ count: page.panels.length }} /></span>
+                                        <span className="truncate text-[var(--text-secondary)]">{layoutLabel(page.layout)}</span>
                                     </span>
-                                    <span><span className="mf-num">{page.panels.reduce((count, panel) => count + (panel.dialogue?.length ?? 0), 0)}</span> 句</span>
+                                    <span><Trans ns="novelPlanning" i18nKey="review.rowDialogues" components={{ num: <span className="mf-num" /> }} values={{ count: page.panels.reduce((count, panel) => count + (panel.dialogue?.length ?? 0), 0) }} /></span>
                                     <span>
                                         <span className={status.className}>{status.text}</span>
                                         {allowSample && pageSamples(page.page_number)[0] && <span className="ml-2 text-[var(--text-secondary)]">
@@ -466,8 +476,8 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
                                         </span>}
                                     </span>
                                     <span className="text-[var(--text-secondary)]">
-                                        <span className="group-open:hidden">检查</span>
-                                        <span className="hidden group-open:inline">收起</span>
+                                        <span className="group-open:hidden">{t('review.rowReview')}</span>
+                                        <span className="hidden group-open:inline">{t('review.rowCollapse')}</span>
                                     </span>
                                 </summary>
                                 {renderPageBody(page, pageIndex, editable, pagePreview)}
@@ -478,12 +488,12 @@ export function ReviewForm({ projectId, sourceSeriesId, episodeId, title, memory
             )}
             {canRender && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-4">
-                    <Button size="small" theme="light" disabled={busy || !valid || draft === initial} loading={save.isPending} onClick={() => save.mutate()}>保存分镜</Button>
-                    <Button size="small" theme="solid" disabled={!canConfirm} onClick={() => setConfirming(true)}>确认绘制整话（<span className="mf-num">{draft.pages.length}</span> 页）</Button>
-                    {!valid && <span className="text-[13px] text-[var(--text-secondary)]">每格需填写分镜绘制提示词。</span>}
+                    <Button size="small" theme="light" disabled={busy || !valid || draft === initial} loading={save.isPending} onClick={() => save.mutate()}>{t('review.save')}</Button>
+                    <Button size="small" theme="solid" disabled={!canConfirm} onClick={() => setConfirming(true)}><Trans ns="novelPlanning" i18nKey="review.confirm" components={{ num: <span className="mf-num" /> }} values={{ count: draft.pages.length }} /></Button>
+                    {!valid && <span className="text-[13px] text-[var(--text-secondary)]">{t('review.invalid')}</span>}
                 </div>
             )}
-            <Modal title="确认绘制并排版" visible={confirming} okText="开始绘制" cancelText="继续检查"
+            <Modal title={t('review.confirmTitle')} visible={confirming} okText={t('review.confirmOk')} cancelText={t('review.confirmCancel')}
                 confirmLoading={render.isPending} okButtonProps={{ disabled: !canConfirm }} onOk={() => { if (canConfirm) render.mutate() }}
                 onCancel={() => { if (!render.isPending) setConfirming(false) }}>
                 {describePageArt(draft)}
@@ -503,6 +513,7 @@ export default function StoryboardReview({ projectId, sourceSeriesId, episodeId,
     allowSample?: boolean
     onRender: (memoryId: string) => Promise<unknown>
 }) {
+    const { t } = useTranslation('novelPlanning')
     const [open, setOpen] = useState(initiallyOpen)
     const memories = useQuery({
         queryKey: ['episode-memories', episodeId],
@@ -516,12 +527,12 @@ export default function StoryboardReview({ projectId, sourceSeriesId, episodeId,
         <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group">
             <summary className={`${summaryClass} h-9 text-[13px] ${canRender ? 'font-semibold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)]'}`}>
                 <Chevron />
-                <span>{canRender ? '检查本话资产与分镜，确认绘制' : '查看分镜预览'}</span>
-                {storyboard && <span className="mf-label mf-num">共 {storyboard.pages.length} 页</span>}
+                <span>{t(canRender ? 'review.openTitle' : 'review.viewTitle')}</span>
+                {storyboard && <span className="mf-label mf-num">{t('review.pages', { count: storyboard.pages.length })}</span>}
             </summary>
             {open && memories.isPending && <TextSkeleton lines={[30, 100, 90]} className="py-2" />}
-            {open && memories.isError && <Banner type="danger" closeIcon={null} description="无法加载分镜。" />}
-            {open && memories.isSuccess && !storyboard && <p className="m-0 py-2 text-[14px] text-[var(--text-secondary)]">此话暂无分镜。</p>}
+            {open && memories.isError && <Banner type="danger" closeIcon={null} description={t('review.loadError')} />}
+            {open && memories.isSuccess && !storyboard && <p className="m-0 py-2 text-[14px] text-[var(--text-secondary)]">{t('review.empty')}</p>}
             {storyboard && memory && <ReviewForm key={memory.id} projectId={projectId} sourceSeriesId={sourceSeriesId} episodeId={episodeId} title={title} memoryId={memory.id}
                 initial={storyboard} disabled={disabled} canRender={canRender} onRender={onRender} allowSample={allowSample && open} />}
         </details>

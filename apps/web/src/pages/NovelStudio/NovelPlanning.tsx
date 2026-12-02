@@ -9,17 +9,20 @@ import { generationService, storageFileUrl } from '@/services/project'
 import type { GenerationRun } from '@/services/project'
 import { novelLanguageLabel } from '@/utils/novelLanguage'
 import { Chevron, Field, summaryClass, TextSkeleton } from './fields'
-import { colorLabels, presetLabels } from './visualLabels'
+import { colorLabelKeys, presetLabelKeys } from './visualLabels'
 import StoryboardReview from './StoryboardReview'
 import AssetReadiness from './AssetReadiness'
+import { Trans, useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
-const assetTypes: Record<string, string> = { character: '人物', location: '场景', item: '道具', outfit: '服装', style: '画风' }
+const assetTypeKeys = {
+    character: 'assetType.character', location: 'assetType.location', item: 'assetType.item', outfit: 'assetType.outfit', style: 'assetType.style',
+} as const
 
-const runLabels: Record<string, string> = {
-    queued: '已排队', running: '生成中', failed: '生成失败',
-}
+const runLabelKeys = { queued: 'run.queued', running: 'run.running', failed: 'run.failed' } as const
 
 function ReadingReadiness({ series }: { series: NovelSeries }) {
+    const { t } = useTranslation('novelPlanning')
     const [params] = useSearchParams()
     const textVolumes = series.volumes
         .map((volume) => volume.chapters.filter((chapter) => chapter.analysis_status !== 'not_applicable'))
@@ -39,22 +42,22 @@ function ReadingReadiness({ series }: { series: NovelSeries }) {
 
     return (
         <section className="border-b border-[var(--border)] pb-4" aria-labelledby="novel-reading-readiness">
-            <h2 id="novel-reading-readiness" className="m-0 text-[13px] font-semibold">绘制前的原著准备</h2>
+            <h2 id="novel-reading-readiness" className="m-0 text-[13px] font-semibold">{t('readiness.title')}</h2>
             <p className="m-0 mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[14px]">
-                <span className="mf-label">已导入范围</span>
-                <span>已理解 <span className="mf-num font-medium">{understood} / {chapters.length}</span> 章</span>
-                <span>已完整理解 <span className="mf-num font-medium">{understoodVolumes} / {textVolumes.length}</span> 卷</span>
+                <span className="mf-label">{t('readiness.imported')}</span>
+                <Trans ns="novelPlanning" i18nKey="readiness.chapters" components={{ num: <span className="mf-num font-medium" /> }} values={{ understood, total: chapters.length }} />
+                <Trans ns="novelPlanning" i18nKey="readiness.volumes" components={{ num: <span className="mf-num font-medium" /> }} values={{ understood: understoodVolumes, total: textVolumes.length }} />
             </p>
-            <p className="m-0 mt-1.5 text-[14px] leading-[1.7] text-[var(--text-secondary)]">绘制前建议补齐相关卷章，便于核对人物关系和伏笔。已理解的章节可以先规划和绘制。</p>
+            <p className="m-0 mt-1.5 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{t('readiness.hint')}</p>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-                <Link to={{ search: importParams.toString() }} className="mf-link">导入缺少的卷</Link>
-                {missing && <Link to={{ search: chapterParams.toString() }} className="mf-link">继续理解未完成章节</Link>}
+                <Link to={{ search: importParams.toString() }} className="mf-link">{t('readiness.importMissing')}</Link>
+                {missing && <Link to={{ search: chapterParams.toString() }} className="mf-link">{t('readiness.continueChapter')}</Link>}
             </div>
         </section>
     )
 }
 
-function splitEpisode(episode: NovelPlanEpisode): NovelPlanEpisode[] {
+function splitEpisode(episode: NovelPlanEpisode, t: TFunction<'novelPlanning'>): NovelPlanEpisode[] {
     const total = episode.sources.reduce((count, range) => count + range.end - range.start + 1, 0)
     if (total <= 1) return [episode]
 
@@ -69,8 +72,8 @@ function splitEpisode(episode: NovelPlanEpisode): NovelPlanEpisode[] {
     }
 
     return [
-        { ...episode, page_count: undefined, title: `${episode.title.slice(0, 252)}（上）`, sources: first },
-        { ...episode, page_count: undefined, title: `${episode.title.slice(0, 252)}（下）`, synopsis: '', sources: second },
+        { ...episode, page_count: undefined, title: t('split.first', { title: episode.title.slice(0, 252) }), sources: first },
+        { ...episode, page_count: undefined, title: t('split.second', { title: episode.title.slice(0, 252) }), synopsis: '', sources: second },
     ]
 }
 
@@ -98,6 +101,7 @@ function CreatePlan({ projectId, series, open, primary, onCreated }: {
     primary: boolean
     onCreated: (plan: NovelPlan) => void
 }) {
+    const { t } = useTranslation('novelPlanning')
     const [selected, setSelected] = useState<string[]>([])
     const [manual, setManual] = useState(false)
     const [count, setCount] = useState(1)
@@ -106,7 +110,7 @@ function CreatePlan({ projectId, series, open, primary, onCreated }: {
         (chapter) => chapter.analysis_status !== 'not_applicable',
     ).map((chapter) => ({
         value: chapter.id,
-        label: `卷 ${volume.number} ${chapter.title}`,
+        label: t('create.chapterOption', { number: volume.number, title: chapter.title }),
         disabled: chapter.analysis_status !== 'completed',
     })))
     const create = useMutation({
@@ -121,33 +125,33 @@ function CreatePlan({ projectId, series, open, primary, onCreated }: {
         <details open={open} className="group mf-well p-3">
             <summary className={`${summaryClass} text-[13px] font-semibold`}>
                 <Chevron />
-                <span>创建分话方案</span>
+                <span>{t('create.title')}</span>
             </summary>
             <div className="mt-3 space-y-4">
-                <Field label="原著范围（已理解的章节）" labelId="novel-source-selection">
+                <Field label={t('create.sourceField')} labelId="novel-source-selection">
                     <Select aria-labelledby="novel-source-selection" multiple filter max={250} style={{ width: '100%' }} optionList={choices} value={selected}
-                        onChange={(value) => setSelected(value as string[])} placeholder="选择一章或多章已理解的原著" />
+                        onChange={(value) => setSelected(value as string[])} placeholder={t('create.sourcePlaceholder')} />
                 </Field>
                 <div className="flex flex-wrap gap-2">
                     {series.volumes.map(volume => {
                         const ids = volume.chapters.filter(ch => ch.analysis_status === 'completed').map(ch => ch.id)
                         return <Button key={volume.number} size="small" theme="light" disabled={!ids.length || ids.length > 250}
-                            onClick={() => setSelected(ids)}>选第 {volume.number} 卷已理解正文</Button>
+                            onClick={() => setSelected(ids)}>{t('create.selectVolume', { number: volume.number })}</Button>
                     })}
                 </div>
-                <Checkbox checked={manual} onChange={event => setManual(Boolean(event.target.checked))}>手动指定话数和页数</Checkbox>
+                <Checkbox checked={manual} onChange={event => setManual(Boolean(event.target.checked))}>{t('create.manual')}</Checkbox>
                 {manual ? (
                     <div className="flex flex-wrap gap-3">
-                        <Field label="目标漫画话数">
+                        <Field label={t('create.episodeCount')}>
                             <InputNumber value={count} min={1} max={100} precision={0} onChange={value => setCount(Number(value))} />
                         </Field>
-                        <Field label="目标每话页数">
+                        <Field label={t('create.pageCount')}>
                             <InputNumber value={pageCount} min={1} max={50} precision={0} onChange={value => setPageCount(Number(value))} />
                         </Field>
                     </div>
-                ) : <p className="m-0 text-[14px] leading-[1.7] text-[var(--text-secondary)]">自动合并短章、拆分长章，优先在章节或场景结束处分话。每话以 32 页为参考，规划 24 至 50 页。</p>}
+                ) : <p className="m-0 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{t('create.autoHint')}</p>}
                 <Button theme={primary ? 'solid' : 'light'} disabled={!selected.length || manual && (!count || !pageCount)} loading={create.isPending}
-                    onClick={() => create.mutate()}>{manual ? '创建手动方案' : '自动分话并预览页数'}</Button>
+                    onClick={() => create.mutate()}>{manual ? t('create.manualButton') : t('create.autoButton')}</Button>
             </div>
         </details>
     )
@@ -181,6 +185,7 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
     onQueued: (episodeId: string) => void
     openEditor: (episodeId: string) => void
 }) {
+    const { t } = useTranslation('novelPlanning')
     const [params] = useSearchParams()
     const queryClient = useQueryClient()
     const [checkingAssets, setCheckingAssets] = useState(false)
@@ -193,7 +198,7 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
             if (!storyboardMemoryId) {
                 setCheckingAssets(false)
-                Toast.success('已提交分镜生成任务')
+                Toast.success(t('episode.toastSubmitted'))
             }
         },
         onError: () => { queryClient.invalidateQueries({ queryKey: ['novel-plans', projectId] }) },
@@ -206,9 +211,10 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
         || latest?.status === 'failed' && Boolean(hasStoryboard)
     const pageCount = latest?.params?.page_count
     const pagesCompleted = latest?.params?.pages_completed
+    const runKey = latest && latest.status in runLabelKeys ? runLabelKeys[latest.status as keyof typeof runLabelKeys] : undefined
     const statusLabel = latest?.status === 'succeeded'
-        ? latest.params?.render ? '成稿已生成' : '分镜已生成'
-        : latest ? runLabels[latest.status] || latest.status : ''
+        ? latest.params?.render ? t('episode.renderDone') : t('episode.storyboardDone')
+        : runKey ? t(runKey) : latest?.status ?? ''
     const statusClass = latest?.status === 'failed' ? 'text-[var(--status-danger)]'
         : latest?.status === 'succeeded' ? 'text-[var(--status-ok)]' : 'text-[var(--text-secondary)]'
 
@@ -219,28 +225,28 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
                 {typeof pageCount === 'number' && (
                     <span className="text-[13px] text-[var(--text-secondary)]">
                         {active && typeof pagesCompleted === 'number'
-                            ? <><span className="mf-num">{pagesCompleted} / {pageCount}</span> 页</>
-                            : <>共 <span className="mf-num">{pageCount}</span> 页</>}
+                            ? <Trans ns="novelPlanning" i18nKey="episode.pagesProgress" components={{ num: <span className="mf-num" /> }} values={{ done: pagesCompleted, total: pageCount }} />
+                            : <Trans ns="novelPlanning" i18nKey="episode.pagesTotal" components={{ num: <span className="mf-num" /> }} values={{ count: pageCount }} />}
                     </span>
                 )}
                 {canGenerate && (checkingAssets ? (
                     <>
                         <Button size="small" theme="light" disabled={disabled || active} loading={generate.isPending}
                             onClick={() => generate.mutate(undefined)}>
-                            {episode.episode_id ? '重试生成分镜' : '继续生成分镜'}
+                            {episode.episode_id ? t('episode.retry') : t('episode.continue')}
                         </Button>
-                        <Button size="small" theme="light" disabled={generate.isPending} onClick={() => setCheckingAssets(false)}>收起资产检查</Button>
+                        <Button size="small" theme="light" disabled={generate.isPending} onClick={() => setCheckingAssets(false)}>{t('episode.collapseAssets')}</Button>
                     </>
                 ) : (
                     <Button size="small" theme="light" disabled={disabled || active} onClick={() => setCheckingAssets(true)}>
-                        检查本话资产并生成分镜
+                        {t('episode.checkAndGenerate')}
                     </Button>
                 ))}
-                {episode.episode_id && <Button size="small" theme="light" onClick={() => openEditor(episode.episode_id!)}>打开漫画编辑器</Button>}
+                {episode.episode_id && <Button size="small" theme="light" onClick={() => openEditor(episode.episode_id!)}>{t('episode.openEditor')}</Button>}
             </div>
             {(run.isError || latest?.error) && (
                 <div className="col-span-full space-y-2">
-                    {run.isError && <Banner type="danger" closeIcon={null} description="无法查询生成进度。" />}
+                    {run.isError && <Banner type="danger" closeIcon={null} description={t('episode.loadError')} />}
                     {latest?.error && <Banner type="danger" closeIcon={null} description={latest.error} />}
                 </div>
             )}
@@ -267,6 +273,7 @@ function GeneratePlan({ projectId, plan, runs, disabled, onQueued }: {
     disabled: boolean
     onQueued: (episodes: NovelPlanEpisode[]) => void
 }) {
+    const { t, i18n } = useTranslation('novelPlanning')
     const queryClient = useQueryClient()
     const batch = useMutation({
         mutationKey: ['novel-generate', plan.id],
@@ -304,16 +311,18 @@ function GeneratePlan({ projectId, plan, runs, disabled, onQueued }: {
         <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3">
                 <Button size="small" theme="light" disabled={disabled} loading={batch.isPending}
-                    onClick={() => batch.mutate()}>批量生成分镜</Button>
-                <span className="text-[13px] leading-5 text-[var(--text-secondary)]">分镜生成后，可按每话实际出镜的资产检查并确认绘制。</span>
+                    onClick={() => batch.mutate()}>{t('batch.button')}</Button>
+                <span className="text-[13px] leading-5 text-[var(--text-secondary)]">{t('batch.hint')}</span>
             </div>
             {batch.data && (
                 <p className="m-0 flex flex-wrap gap-x-3 text-[13px] leading-5" role="status">
                     <span className="text-[var(--text-secondary)]">
-                        <span className="mf-num font-medium text-[var(--text-primary)]">{batch.data.accepted} / {plan.episodes.length}</span> 话已提交或已有结果。
+                        <Trans ns="novelPlanning" i18nKey="batch.progress" components={{ num: <span className="mf-num font-medium text-[var(--text-primary)]" /> }} values={{ accepted: batch.data.accepted, total: plan.episodes.length }} />
                     </span>
                     {batch.data.failures.length > 0 && (
-                        <span className="text-[var(--status-danger)]">第 <span className="mf-num">{batch.data.failures.join('、')}</span> 话提交失败。</span>
+                        <span className="text-[var(--status-danger)]">
+                            <Trans ns="novelPlanning" i18nKey="batch.failures" components={{ num: <span className="mf-num" /> }} values={{ list: new Intl.ListFormat(i18n.language).format(batch.data.failures.map(String)) }} />
+                        </span>
                     )}
                 </p>
             )}
@@ -328,6 +337,11 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
     openEditor: (episodeId: string) => void
     onSaved: (next: NovelPlan) => void
 }) {
+    const { t } = useTranslation(['novelPlanning', 'common'])
+    const assetTypeLabel = (type: string) => {
+        const key = assetTypeKeys[type as keyof typeof assetTypeKeys]
+        return key ? t(key) : type
+    }
     const queryClient = useQueryClient()
     const [edits, setDraft] = useState<NovelPlan | null>(null)
     const draft = edits || plan
@@ -358,7 +372,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
             setDraft(null)
             onSaved(result)
             void queryClient.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId, 'plan', plan.id] })
-            Toast.success('方案已保存')
+            Toast.success(t('plan.toastSaved'))
         },
     })
     const updateEpisodes = (next: NovelPlanEpisode[]) => setDraft({ ...draft, episodes: next })
@@ -376,49 +390,49 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
         onSaved(next)
     }
     const valid = draft.episodes.every((episode) => episode.title.trim() && episode.sources.every((range) => range.start > 0 && range.end >= range.start))
-    const pagesText = (episode: NovelPlanEpisode) => episode.page_count ? `${episode.page_count} 页`
-        : draft.planning_mode === 'auto' ? '页数待计算' : `目标 ${draft.pages_per_episode} 页`
+    const pagesText = (episode: NovelPlanEpisode) => episode.page_count ? t('plan.pagesCount', { count: episode.page_count })
+        : draft.planning_mode === 'auto' ? t('plan.pagesPending') : t('plan.pagesTarget', { count: draft.pages_per_episode })
 
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1.5">
                     <h2 className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[16px] font-semibold">
-                        <span>{linked ? '续画分话' : draft.planning_mode === 'auto' ? '自动分话' : '手动分话'}</span>
-                        <span><span className="mf-num">{draft.episodes.length}</span> 话</span>
+                        <span>{linked ? t('plan.modeContinuation') : draft.planning_mode === 'auto' ? t('plan.modeAuto') : t('plan.modeManual')}</span>
+                        <span><Trans ns="novelPlanning" i18nKey="plan.episodeCount" components={{ num: <span className="mf-num" /> }} values={{ count: draft.episodes.length }} /></span>
                         <span className="text-[var(--text-secondary)]">
                             {draft.planning_mode === 'auto' && draft.episodes.some(ep => !ep.page_count)
-                                ? '保存后重新计算页数' : <>预计共 <span className="mf-num">{planTotal(draft)}</span> 页</>}
+                                ? t('plan.pagesRecalc') : <Trans ns="novelPlanning" i18nKey="plan.pagesEstimate" components={{ num: <span className="mf-num" /> }} values={{ count: planTotal(draft) }} />}
                         </span>
                     </h2>
                     {knownPageCounts.length > 0 && (
                         <p className="m-0 flex flex-wrap gap-x-3 text-[14px]">
-                            <span>已完成 <span className="mf-num font-medium">{knownPageCounts.length} / {draft.episodes.length}</span> 话分镜</span>
-                            <span>共 <span className="mf-num font-medium">{generatedPages}</span> 页</span>
+                            <span><Trans ns="novelPlanning" i18nKey="plan.storyboardDone" components={{ num: <span className="mf-num font-medium" /> }} values={{ done: knownPageCounts.length, total: draft.episodes.length }} /></span>
+                            <span><Trans ns="novelPlanning" i18nKey="plan.pagesTotal" components={{ num: <span className="mf-num font-medium" /> }} values={{ count: generatedPages }} /></span>
                         </p>
                     )}
-                    <p className="m-0 text-[13px] text-[var(--text-secondary)]">成稿语言：{novelLanguageLabel(draft.visual_profile?.output_language)}</p>
+                    <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('plan.outputLanguage', { language: novelLanguageLabel(draft.visual_profile?.output_language) })}</p>
                     {linked && <p className="m-0 text-[13px] text-[var(--text-secondary)]">
-                        {draft.visual_profile?.follow_manga_style ? '画风与配色沿用漫画原稿' : '画风与配色沿用小说设定'}
+                        {draft.visual_profile?.follow_manga_style ? t('plan.styleManga') : t('plan.styleNovel')}
                     </p>}
                     {hasUnstarted && visual?.style_preset && (
                         <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-[var(--text-secondary)]">
-                            <span>未开始分镜的话</span>
-                            <span>画风：{presetLabels[visual.style_preset]}</span>
-                            <span>{colorLabels[visual.color_mode]}</span>
-                            <span><span className="mf-num">{visual.style_reference_ids?.length ?? 0}</span> 张画风参考图</span>
+                            <span>{t('plan.unstarted')}</span>
+                            <span>{t('plan.preset', { preset: t(presetLabelKeys[visual.style_preset]) })}</span>
+                            <span>{t(colorLabelKeys[visual.color_mode])}</span>
+                            <span><Trans ns="novelPlanning" i18nKey="plan.styleRefs" components={{ num: <span className="mf-num" /> }} values={{ count: visual.style_reference_ids?.length ?? 0 }} /></span>
                         </p>
                     )}
                 </div>
                 {(!readonly || canEditMappings) && <div className="flex flex-wrap gap-2">
-                    {dirty && <Button size="small" theme="light" onClick={() => setDraft(null)}>放弃更改</Button>}
-                    <Button size="small" theme={dirty ? 'solid' : 'light'} loading={save.isPending} disabled={!dirty || !valid || isSubmitting} onClick={() => save.mutate()}>保存方案与资产</Button>
+                    {dirty && <Button size="small" theme="light" onClick={() => setDraft(null)}>{t('plan.discard')}</Button>}
+                    <Button size="small" theme={dirty ? 'solid' : 'light'} loading={save.isPending} disabled={!dirty || !valid || isSubmitting} onClick={() => save.mutate()}>{t('plan.save')}</Button>
                 </div>}
             </div>
             <section aria-labelledby="novel-plan-episodes">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-2">
                     <h3 id="novel-plan-episodes" className="m-0 flex items-baseline gap-2 text-[13px] font-semibold">
-                        <span>全部漫画话</span>
+                        <span>{t('plan.allEpisodes')}</span>
                         <span className="mf-label mf-num">{draft.episodes.length}</span>
                     </h3>
                     {draft.episodes.length > 1 && (
@@ -430,7 +444,7 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                     <section key={index}
                         className="grid grid-cols-[56px_minmax(0,1fr)] items-start gap-x-4 gap-y-3 border-b border-[var(--border)] py-4 md:grid-cols-[56px_minmax(0,1fr)_minmax(0,2fr)_auto]">
                         <div className="space-y-0.5">
-                            <h4 className="m-0 text-[13px] font-semibold leading-5">第 <span className="mf-num">{index + 1}</span> 话</h4>
+                            <h4 className="m-0 text-[13px] font-semibold leading-5"><Trans ns="novelPlanning" i18nKey="plan.episodeHeading" components={{ num: <span className="mf-num" /> }} values={{ number: index + 1 }} /></h4>
                             <span className="mf-label block mf-num">{pagesText(episode)}</span>
                         </div>
                         {readonly ? (
@@ -441,12 +455,12 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                                     {episode.sources.map((range, rangeIndex) => (
                                         <span key={rangeIndex} className="flex flex-wrap items-center gap-2">
                                             <Link to={`/projects/${sourceSeriesId}/novel?tab=source&chapter=${encodeURIComponent(range.chapter_id)}&paragraph=${range.start}&end=${range.end}`} className="mf-link text-[13px]">
-                                                {chapters.find((chapter) => chapter.id === range.chapter_id)?.title || '原著章节'}
+                                                {chapters.find((chapter) => chapter.id === range.chapter_id)?.title || t('plan.sourceChapter')}
                                             </Link>
                                             <span className="text-[var(--text-secondary)]">
                                                 {range.start === range.end
-                                                    ? <>第 <span className="mf-num">{range.start}</span> 段</>
-                                                    : <>第 <span className="mf-num">{range.start}</span> 至 <span className="mf-num">{range.end}</span> 段</>}
+                                                    ? <Trans ns="novelPlanning" i18nKey="plan.paragraph" components={{ num: <span className="mf-num" /> }} values={{ number: range.start }} />
+                                                    : <Trans ns="novelPlanning" i18nKey="plan.paragraphRange" components={{ num: <span className="mf-num" /> }} values={{ start: range.start, end: range.end }} />}
                                             </span>
                                         </span>
                                     ))}
@@ -455,32 +469,32 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                         ) : (
                             <div className="mf-well space-y-3 p-3 md:col-span-2">
                                 <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-                                    <Field label="话标题"><Input value={episode.title} maxLength={255} onChange={(title) => changeEpisode(index, { ...episode, title })} /></Field>
-                                    <Field label="改编提纲"><TextArea rows={2} value={episode.synopsis} maxCount={4000} onChange={(synopsis) => changeEpisode(index, { ...episode, synopsis })} /></Field>
+                                    <Field label={t('plan.titleField')}><Input value={episode.title} maxLength={255} onChange={(title) => changeEpisode(index, { ...episode, title })} /></Field>
+                                    <Field label={t('plan.synopsisField')}><TextArea rows={2} value={episode.synopsis} maxCount={4000} onChange={(synopsis) => changeEpisode(index, { ...episode, synopsis })} /></Field>
                                 </div>
                                 <div className="space-y-2">
                                     {episode.sources.map((range, rangeIndex) => (
                                         <div key={rangeIndex} className="flex flex-wrap items-center gap-2">
                                             <Link to={`/projects/${sourceSeriesId}/novel?tab=source&chapter=${encodeURIComponent(range.chapter_id)}&paragraph=${range.start}&end=${range.end}`} className="mf-link text-[13px]">
-                                                {chapters.find((chapter) => chapter.id === range.chapter_id)?.title || '原著章节'}
+                                                {chapters.find((chapter) => chapter.id === range.chapter_id)?.title || t('plan.sourceChapter')}
                                             </Link>
-                                            <InputNumber aria-label="起始段" size="small" min={1} value={range.start} precision={0}
+                                            <InputNumber aria-label={t('plan.startParagraph')} size="small" min={1} value={range.start} precision={0}
                                                 onChange={(value) => updateRange(index, rangeIndex, { ...range, start: Number(value) })} style={{ width: 84 }} />
-                                            <span className="text-[13px]">至</span>
-                                            <InputNumber aria-label="结束段" size="small" min={1} value={range.end} precision={0}
+                                            <span className="text-[13px]">{t('plan.to')}</span>
+                                            <InputNumber aria-label={t('plan.endParagraph')} size="small" min={1} value={range.end} precision={0}
                                                 onChange={(value) => updateRange(index, rangeIndex, { ...range, end: Number(value) })} style={{ width: 84 }} />
-                                            <span className="text-[13px] text-[var(--text-muted)]">段</span>
+                                            <span className="text-[13px] text-[var(--text-muted)]">{t('plan.paragraphUnit')}</span>
                                         </div>
                                     ))}
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     <Button size="small" theme="light" disabled={draft.episodes.length >= 100 || !episode.sources.some((range) => range.end > range.start) && episode.sources.length < 2}
-                                        onClick={() => updateEpisodes([...draft.episodes.slice(0, index), ...splitEpisode(episode), ...draft.episodes.slice(index + 1)])}>
-                                        在中点拆话
+                                        onClick={() => updateEpisodes([...draft.episodes.slice(0, index), ...splitEpisode(episode, t), ...draft.episodes.slice(index + 1)])}>
+                                        {t('plan.split')}
                                     </Button>
                                     <Button size="small" theme="light" disabled={index + 1 === draft.episodes.length}
                                         onClick={() => updateEpisodes([...draft.episodes.slice(0, index), mergeEpisodes(episode, draft.episodes[index + 1]), ...draft.episodes.slice(index + 2)])}>
-                                        合并下一话
+                                        {t('plan.merge')}
                                     </Button>
                                 </div>
                             </div>
@@ -493,20 +507,20 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
             <section aria-labelledby="novel-plan-assets">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
                     <h3 id="novel-plan-assets" className="m-0 flex items-baseline gap-2 text-[13px] font-semibold">
-                        <span>资产预设计</span>
+                        <span>{t('plan.assetPreset')}</span>
                         <span className="mf-label mf-num">{draft.assets.length}</span>
                     </h3>
-                    <Link to={`/projects/${projectId}?view=assets`} className="mf-link text-[13px]">打开创作资产库</Link>
+                    <Link to={`/projects/${projectId}?view=assets`} className="mf-link text-[13px]">{t('plan.openAssets')}</Link>
                 </div>
                 {draft.assets.length === 0 && (
-                    <div className="mf-empty py-8"><p className="m-0 text-[13px]">此方案暂无关联资产。</p></div>
+                    <div className="mf-empty py-8"><p className="m-0 text-[13px]">{t('plan.noAssets')}</p></div>
                 )}
                 {canEditMappings && (
-                    <p className="m-0 pt-3 text-[14px] leading-[1.7] text-[var(--text-secondary)]">为小说角色选用所读漫画版本交接点之前的造型参考。更改仅用于此方案。</p>
+                    <p className="m-0 pt-3 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{t('plan.mappingHint')}</p>
                 )}
-                {characterOptions.isError && <Banner type="warning" closeIcon={null} description="暂时无法载入漫画角色参考。" />}
+                {characterOptions.isError && <Banner type="warning" closeIcon={null} description={t('plan.charactersError')} />}
                 {!readonly && draft.assets.length > 0 && (
-                    <p className="m-0 pt-3 text-[14px] leading-[1.7] text-[var(--text-secondary)]">画格优先使用在资产库手选的主图，其次采用已确认的原著插图。缺少参考图的锁定资产会在首次出场时生成定稿。</p>
+                    <p className="m-0 pt-3 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{t('plan.assetsHint')}</p>
                 )}
                 {draft.assets.length > 0 && (
                     <ul className={`m-0 list-none p-0 ${readonly ? '' : 'mt-3 mf-well p-3'}`}>
@@ -515,42 +529,42 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                             const selected = options.find(item => item.id === asset.manga_asset_id)
                             return <li key={asset.id}
                                 className="grid grid-cols-[48px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-t border-[var(--border)] py-3 first:border-t-0 first:pt-0 last:pb-0 md:grid-cols-[48px_10rem_minmax(0,1fr)_auto]">
-                                <Tag size="small" className="justify-self-start">{assetTypes[asset.type] || asset.type}</Tag>
+                                <Tag size="small" className="justify-self-start">{assetTypeLabel(asset.type)}</Tag>
                                 <strong className="text-[14px] font-medium leading-6">{asset.name}</strong>
                                 {readonly ? (
                                     <>
                                         <p className="col-start-2 m-0 text-[14px] leading-[1.7] text-[var(--text-secondary)] md:col-start-auto">{asset.description}</p>
-                                        <span className="col-start-2 md:col-start-auto">{asset.locked && <Tag size="small" color="green">设计已锁定</Tag>}</span>
+                                        <span className="col-start-2 md:col-start-auto">{asset.locked && <Tag size="small" color="green">{t('plan.designLocked')}</Tag>}</span>
                                     </>
                                 ) : (
                                     <>
-                                        <Field label="造型与识别特征" className="col-start-2 md:col-start-auto">
+                                        <Field label={t('plan.lookField')} className="col-start-2 md:col-start-auto">
                                             <TextArea value={asset.description} rows={3} maxCount={4000}
                                                 onChange={(description) => setDraft({ ...draft, assets: draft.assets.map((item, offset) => offset === index ? { ...asset, description } : item) })} />
                                         </Field>
                                         <Checkbox className="col-start-2 md:col-start-auto" checked={asset.locked}
                                             onChange={(event) => setDraft({ ...draft, assets: draft.assets.map((item, offset) => offset === index ? { ...asset, locked: Boolean(event.target.checked) } : item) })}>
-                                            锁定设计
+                                            {t('plan.lockDesign')}
                                         </Checkbox>
                                     </>
                                 )}
                                 {linked && asset.type === 'character' && (
                                     <div className="col-start-2 flex flex-wrap items-end gap-2 md:col-start-3 md:col-span-2">
                                         {canEditMappings ? (
-                                            <Field label="漫画角色对应" labelId={`manga-character-${asset.id}`} className="w-full max-w-xs">
+                                            <Field label={t('plan.mangaMapping')} labelId={`manga-character-${asset.id}`} className="w-full max-w-xs">
                                                 <Select aria-labelledby={`manga-character-${asset.id}`} filter loading={characterOptions.isFetching}
                                                     style={{ width: '100%' }} disabled={isSubmitting || save.isPending}
                                                     value={asset.manga_asset_id || ''}
                                                     optionList={[
-                                                        { value: '', label: '不使用漫画角色参考' },
+                                                        { value: '', label: t('plan.noMangaMapping') },
                                                         ...options.map(item => ({
                                                             value: item.id,
-                                                            label: `${item.name} · 第 ${item.episode_label} 话`,
+                                                            label: t('plan.mangaCharacterOption', { name: item.name, label: item.episode_label }),
                                                             disabled: draft.assets.some(other =>
                                                                 other.id !== asset.id && other.manga_asset_id === item.id),
                                                         })),
                                                         ...(!selected && asset.manga_asset_id
-                                                            ? [{ value: asset.manga_asset_id, label: asset.manga_asset_name || '当前漫画角色' }] : []),
+                                                            ? [{ value: asset.manga_asset_id, label: asset.manga_asset_name || t('plan.currentMangaCharacter') }] : []),
                                                     ]}
                                                     onChange={(value) => {
                                                         const mapping = typeof value === 'string' && value ? value : null
@@ -561,10 +575,10 @@ function EditPlan({ projectId, plan, series, openEditor, onSaved }: {
                                             </Field>
                                         ) : (
                                             <span className="text-[13px] text-[var(--text-secondary)]">
-                                                {asset.manga_asset_id ? `漫画角色 · ${asset.manga_asset_name || '已对应'}` : '未对应漫画角色'}
+                                                {asset.manga_asset_id ? t(asset.manga_asset_name ? 'plan.mangaMapped' : 'plan.mangaMappedNameless', { name: asset.manga_asset_name }) : t('plan.mangaUnmapped')}
                                             </span>
                                         )}
-                                        {selected && <img src={storageFileUrl(selected.image_path)} alt={`${selected.name}的漫画参考`}
+                                        {selected && <img src={storageFileUrl(selected.image_path)} alt={t('plan.mangaRefAlt', { name: selected.name })}
                                             className="size-9 rounded border border-[var(--border)] object-contain" />}
                                     </div>
                                 )}
@@ -582,6 +596,7 @@ export default function NovelPlanning({ projectId, series, openEditor }: {
     series: NovelSeries
     openEditor: (episodeId: string) => void
 }) {
+    const { t } = useTranslation('novelPlanning')
     const [params, setParams] = useSearchParams()
     const selected = params.get('plan')
     const setSelected = (id: string) => {
@@ -619,13 +634,13 @@ export default function NovelPlanning({ projectId, series, openEditor }: {
                     <div className="mf-skeleton h-24" />
                 </div>
             )}
-            {plans.isError && <Banner type="danger" closeIcon={null} description="无法加载分话方案。" />}
+            {plans.isError && <Banner type="danger" closeIcon={null} description={t('page.loadError')} />}
             {items.length > 1 && (
-                <Field label="查看方案" labelId="novel-plan-selection" className="max-w-[480px]">
+                <Field label={t('page.viewPlan')} labelId="novel-plan-selection" className="max-w-[480px]">
                     <Select aria-labelledby="novel-plan-selection" value={plan?.id} onChange={(value) => setSelected(String(value))}
                         optionList={items.map((item, index) => ({
                             value: item.id,
-                            label: `方案 ${items.length - index}，${item.episodes.length} 话，预计共 ${planTotal(item)} 页`,
+                            label: t('page.planOption', { index: items.length - index, episodes: item.episodes.length, pages: planTotal(item) }),
                         }))} />
                 </Field>
             )}
@@ -635,6 +650,7 @@ export default function NovelPlanning({ projectId, series, openEditor }: {
 }
 
 export function NovelContinuationPlans() {
+    const { t } = useTranslation('novelPlanning')
     const { projectId } = useParams<{ projectId: string }>()
     const [params, setParams] = useSearchParams()
     const navigate = useNavigate()
@@ -663,32 +679,32 @@ export function NovelContinuationPlans() {
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 lg:px-6 lg:py-6">
             <div className="mx-auto max-w-[1200px] space-y-5">
                 <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] pb-3">
-                    <h1 className="mf-title m-0 text-[20px]">原著续画方案</h1>
+                    <h1 className="mf-title m-0 text-[20px]">{t('cont.title')}</h1>
                     <Link to={`/projects/${projectId}?view=episodes&source=linked${plan?.continuation?.branch_id ? `&branch=${encodeURIComponent(plan.continuation.branch_id)}` : ''}`}
-                        className="mf-link text-[13px]">查看续画目录</Link>
+                        className="mf-link text-[13px]">{t('cont.viewCatalog')}</Link>
                     {baseEpisodeId && <Link to={`/projects/${projectId}/episodes/${baseEpisodeId}`}
-                        className="mf-link text-[13px]">返回接续起点</Link>}
+                        className="mf-link text-[13px]">{t('cont.backToBase')}</Link>}
                     {sourceId && <Link to={`/projects/${sourceId}/novel?tab=source`} className="mf-link text-[13px]">
-                        {source.data?.title || '查看原著'}
+                        {source.data?.title || t('cont.viewSource')}
                     </Link>}
                 </header>
                 {(plans.isLoading || source.isLoading) && <TextSkeleton lines={[40, 100, 90]} />}
-                {(plans.isError || source.isError) && <Banner type="danger" closeIcon={null} description="无法加载原著续画方案。" />}
-                {plans.isSuccess && items.length === 0 && <div className="mf-empty">暂无方案。可从漫画阅读页发起按原著续画。</div>}
+                {(plans.isError || source.isError) && <Banner type="danger" closeIcon={null} description={t('cont.loadError')} />}
+                {plans.isSuccess && items.length === 0 && <div className="mf-empty">{t('cont.empty')}</div>}
                 {items.length > 0 && (items.length > 1 || !plan) && (
-                    <Field label="查看续画方案" labelId="continuation-plan-selection" className="max-w-[480px]">
+                    <Field label={t('cont.viewPlan')} labelId="continuation-plan-selection" className="max-w-[480px]">
                         <Select aria-labelledby="continuation-plan-selection" value={plan?.id}
                             onChange={value => setParams({ plan: String(value) }, { replace: true })}
                             optionList={items.map(item => ({
-                                value: item.id, label: item.episodes[0]?.title || `${item.episodes.length} 话`,
+                                value: item.id, label: item.episodes[0]?.title || t('cont.episodeCountOption', { count: item.episodes.length }),
                             }))} />
                     </Field>
                 )}
                 {plan && source.data && (
                     <>
-                        {plan.continuation?.first_action && <p className="m-0 text-[14px]">接续情节 · {plan.continuation.first_action}</p>}
-                        {plan.continuation?.base_page_number && <p className="m-0 text-[13px] text-[var(--text-secondary)]">漫画依据 · 原稿第 {plan.continuation.base_page_number} 页</p>}
-                        {plan.continuation?.evidence && <p className="m-0 text-[13px] text-[var(--text-secondary)]">定位依据 · {plan.continuation.evidence}</p>}
+                        {plan.continuation?.first_action && <p className="m-0 text-[14px]">{t('cont.firstAction', { action: plan.continuation.first_action })}</p>}
+                        {plan.continuation?.base_page_number && <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('cont.basePage', { number: plan.continuation.base_page_number })}</p>}
+                        {plan.continuation?.evidence && <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('cont.evidence', { evidence: plan.continuation.evidence })}</p>}
                         <EditPlan key={plan.id} projectId={projectId} plan={plan} series={source.data} onSaved={save}
                             openEditor={episodeId => navigate(`/projects/${projectId}/episodes/${episodeId}/generate`)} />
                     </>

@@ -1,0 +1,210 @@
+{
+  "mode": {
+    "characters": "人物关系图谱",
+    "pits": "伏笔时间线",
+    "qa": "剧情考据",
+    "branches": "平行世界线分支树"
+  },
+  "stat": {
+    "characters": "{{count}} 人物",
+    "relations": "{{count}} 关系",
+    "episodes": "{{count}} 章节",
+    "pits": "伏笔 {{open}} 待填，{{resolved}} 已填",
+    "sourceChapters": "{{count}} 章原著",
+    "sourceClues": "{{count}} 条原著伏笔"
+  },
+  "branch": {
+    "mainSuffix": " (main)"
+  },
+  "action": {
+    "refreshing": "刷新中"
+  },
+  "alert": {
+    "sourceLoadFailed": "原著证据加载失败"
+  },
+  "error": {
+    "loadFailed": "故事数据加载失败，请稍后重试",
+    "cannotLoad": "无法加载故事数据"
+  },
+  "branchTree": {
+    "emptyTitle": "还没有分支",
+    "emptyDescription": "暂无世界线分支",
+    "intro": "从选定章节派生平行剧情线，查看各分支的章节与分叉点",
+    "count": "{{count}} 条分支",
+    "default": "默认分支",
+    "forkedFrom": "分叉自 {{branch}}",
+    "forkedFromEpisode": "分叉自 {{branch}}，第 {{number}} 话",
+    "current": "当前分支",
+    "switchTo": "切换至此分支",
+    "noEpisodes": "该分支暂无章节"
+  },
+  "episode": {
+    "count": "{{count}} 话",
+    "generated": "续画"
+  },
+  "format": {
+    "listSeparator": "，"
+  },
+  "detective": {
+    "leadFallback": "主角",
+    "presetSummary": "总结目前为止主线剧情的关键转折与悬念",
+    "presetCharacter": "{{name}}在已连载章节中展现过的核心能力、口癖与关键道具",
+    "presetPits": "梳理当前高优先级未回收伏笔及下话回收切入点",
+    "askFailed": "查询 Story Bible 失败，请检查后端服务状态",
+    "placeholder": "输入考据或叙事检索问题（基于已入库章节记忆与原稿证据回答）…",
+    "submit": "检索分析",
+    "presets": "常用议题",
+    "historyTitle": "研究记录：{{count}}",
+    "historyCitations": "{{count}} 条原稿引证",
+    "historyCharacters": "{{count}} 角色",
+    "loading": "正在联合检索篇章摘要、角色状态轨迹、伏笔台账与章节原稿引证…",
+    "citationCount": "{{count}} 条原稿证据",
+    "relatedCharacters": "关联角色：",
+    "evidenceChain": "原稿证据链：{{count}} 处引证",
+    "citationArtAlt": "第 {{number}} 话原稿",
+    "locateSource": "定位原稿",
+    "emptyTitle": "剧情研究与设定考据",
+    "emptyDescription": "在上方输入问题或点击常用议题。系统将严格依据已收录章节、角色档案与伏笔台账输出分析结论，并在回答下方列出可溯源的原稿证据链。"
+  },
+  "pit": {
+    "groupAll": "全部伏笔 ({{count}})",
+    "groupOpen": "待回收伏笔 ({{count}})",
+    "groupResolved": "已回收闭环 ({{count}})",
+    "filterStatusAll": "全部状态",
+    "filterStatusOpen": "待回收 ({{count}})",
+    "filterStatusResolved": "已回收 ({{count}})",
+    "filterPriorityAll": "全部优先级",
+    "filterPriorityHigh": "仅高优 (P8+)",
+    "groupByStatus": "按状态分组",
+    "legendPlanted": "埋设",
+    "legendClue": "线索推进",
+    "legendResolved": "已回收",
+    "legendHighPriority": "高优先级",
+    "zoomOutAria": "缩小时间线",
+    "zoomInAria": "放大时间线",
+    "arcRange": "第 {{from}} 至 {{to}} 话",
+    "emptyTitle": "没有符合条件的伏笔",
+    "emptyDescription": "当前筛选条件下暂无伏笔记录",
+    "trackTitle": "伏笔轨道 ({{count}})",
+    "priority": "优先级",
+    "plantedAt": "第 {{number}} 话埋设",
+    "resolvedAt": "第 {{number}} 话回收",
+    "inProgress": "进行中",
+    "trackAria": "{{title}}的伏笔时间线",
+    "inspectorTitle": "伏笔档案",
+    "statusResolved": "已回收闭环",
+    "statusOpen": "待回收",
+    "inspectorPriority": "优先级 P{{priority}}",
+    "details": "伏笔详情",
+    "trigger": "触发回收条件",
+    "sources": "原稿溯源",
+    "plantedIn": "埋设于第 {{number}} 话",
+    "resolvedIn": "回收于第 {{number}} 话",
+    "clueNodes": "线索推进节点：{{count}}",
+    "noClues": "尚未记录中途线索推进",
+    "emptySelectionTitle": "尚未选择",
+    "emptySelectionDescription": "选择左侧伏笔轨道查看详情与原稿溯源"
+  },
+  "clue": {
+    "tooltipWithEpisode": "第 {{number}} 话线索：{{text}}",
+    "tooltip": "线索：{{text}}",
+    "fallbackLabel": "线索"
+  },
+  "role": {
+    "protagonist": "主角",
+    "main": "主要角色",
+    "antagonist": "对手 / 反派",
+    "support": "配角"
+  },
+  "vital": {
+    "label": "生命状态",
+    "alive": "存活",
+    "injured": "重伤 / 失能",
+    "missing": "失踪",
+    "sealed": "封印",
+    "deceased": "已故"
+  },
+  "vitalSource": {
+    "auto": "状态来源：剧情自动迭代"
+  },
+  "vitalLock": {
+    "alive": "手动锁定：存活",
+    "injured": "手动锁定：重伤 / 失能",
+    "missing": "手动锁定：失踪",
+    "sealed": "手动锁定：封印",
+    "deceased": "手动锁定：已故（续画禁活）"
+  },
+  "badge": {
+    "deceased": "已故"
+  },
+  "graph": {
+    "emptyTitle": "还没有人物节点",
+    "emptyNovelDescription": "暂无人物资料，可在小说工作台理解原著章节。",
+    "emptyDescription": "暂未提取角色节点，请先对章节执行多模态剧情理解。",
+    "searchPlaceholder": "检索角色或别名…",
+    "roleFilterAll": "定位: 全部",
+    "roleFilterLabel": "定位",
+    "roleFilterProtagonist": "定位: 主角",
+    "roleFilterMain": "定位: 主要",
+    "roleFilterSupport": "定位: 配角",
+    "roleFilterAntagonist": "定位: 反派",
+    "vitalFilterAll": "状态: 全部",
+    "vitalFilterLabel": "状态",
+    "vitalFilterAlive": "状态: 存活",
+    "vitalFilterDeceased": "状态: 已故",
+    "vitalFilterInjured": "状态: 重伤",
+    "vitalFilterMissing": "状态: 失踪",
+    "vitalFilterSealed": "状态: 封印",
+    "focusToggle": "聚焦关联",
+    "statCharacters": "人物",
+    "statNovelEdges": "条漫画共现",
+    "statEdges": "连线",
+    "ariaLabel": "人物关系图谱，{{count}} 个人物",
+    "zoomOut": "缩小",
+    "zoomIn": "放大",
+    "zoomReset": "重置视图与节点位置",
+    "inspectorTitle": "图谱检查器",
+    "emptySelectionTitle": "尚未选择",
+    "emptySelectionDescription": "点击图谱中的角色节点或连线查看详情"
+  },
+  "character": {
+    "inspectorTitle": "角色档案",
+    "sourceEvidence": "原著证据见于 {{count}} 章",
+    "sourceEvidencePending": "原著章节证据",
+    "appearances": "登场 {{count}} 话",
+    "aliases": "别名：{{aliases}}",
+    "bio": "人物设定",
+    "speechStyle": "语态口癖：",
+    "sources": "原著章节出处",
+    "sourceChapter": "{{volume}}，{{chapter}}",
+    "paragraph": "第 {{number}} 段",
+    "coOccurrences": "改编漫画共现人物：{{count}}",
+    "related": "关联人物：{{count}}",
+    "viewRelationAria": "查看与 {{name}} 的关系",
+    "coOccurrence": "共现 {{count}}",
+    "outfits": "服装造型：{{count}}",
+    "stateTimelineNovel": "改编漫画状态演变：{{count}}",
+    "stateTimeline": "状态演变记录：{{count}}",
+    "noStateChanges": "暂无跨话状态变更记录"
+  },
+  "alias": {
+    "inputAria": "角色别名",
+    "placeholder": "多个别名用逗号隔开",
+    "edit": "编辑别名"
+  },
+  "edge": {
+    "inspectorTitle": "共现关系",
+    "and": "与",
+    "weight": "共现权重 {{count}}",
+    "sharedEpisodesNovel": "改编漫画同场分话：",
+    "sharedEpisodes": "同场章节：",
+    "moments": "交集剧情事件：{{count}}",
+    "noMoments": "双方在上述章节中同场登场。"
+  },
+  "toast": {
+    "statusAuto": "已恢复 {{name}} 为剧情自动推导状态",
+    "statusLocked": "已锁定 {{name}} 为「{{status}}」",
+    "statusUpdateFailed": "更新角色生命状态失败",
+    "aliasesSaved": "角色别名已保存"
+  }
+}

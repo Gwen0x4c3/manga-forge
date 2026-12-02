@@ -1,0 +1,75 @@
+{
+  "title": "MangaDex import",
+  "description": "Import a whole series, detect missing chapters, pick individual chapters, and resume paused jobs.",
+  "backToProject": "Back to project",
+  "projectList": "Projects",
+  "notice": {
+    "language": "Language priority is fixed to Chinese, then English, then Japanese. When a chapter has several versions, the highest-priority language is picked automatically.",
+    "auth": "If the API returns 401, paste the curl of any request from the MangaDex site and the system extracts the Authorization header automatically. Jobs resume chapter by chapter."
+  },
+  "form": {
+    "sourceUrlLabel": "Title page URL",
+    "sourceUrlPlaceholder": "Paste a MangaDex title page URL",
+    "curlLabel": "Request cURL (optional, paste it if you get a 401)",
+    "curlPlaceholder": "If the MangaDex API returns 401, copy the curl of any MangaDex request from the browser developer tools and paste it here.\nThe system parses Authorization, Referer and User-Agent automatically.",
+    "branchLabel": "Import branch",
+    "branchPlaceholder": "Select a branch",
+    "languageLabel": "Language priority",
+    "languagePlaceholder": "Language priority",
+    "langZh": "Chinese",
+    "langEn": "English",
+    "langJa": "Japanese",
+    "discover": "Discover chapters"
+  },
+  "jobs": {
+    "title": "Import jobs",
+    "emptyTitle": "No import jobs yet",
+    "emptyDescription": "MangaDex import jobs for this project will be listed here. Enter a title URL and discover chapters first."
+  },
+  "progress": {
+    "total": "Total",
+    "selected": "Selected",
+    "imported": "Imported",
+    "missing": "Missing",
+    "failed": "Failed"
+  },
+  "options": {
+    "autoUnderstand": "Analyze automatically after import",
+    "onlyMissing": "Import only missing chapters",
+    "dataSaver": "Use compressed images"
+  },
+  "action": {
+    "start": "Start import",
+    "resume": "Resume import",
+    "pause": "Pause",
+    "unselect": "Unselect",
+    "select": "Mark for import"
+  },
+  "chapters": {
+    "title": "Chapters",
+    "emptyTitle": "No chapters yet",
+    "emptyDescription": "Discovered chapters will be listed here for selection. Discover chapters first, or switch to an existing job.",
+    "selectAria": "Select chapter {{number}}",
+    "groupSeparator": ", ",
+    "actionView": "View",
+    "actionSkip": "Skip",
+    "actionSelect": "Select"
+  },
+  "columns": {
+    "chapter": "Chapter",
+    "title": "Title",
+    "volume": "Volume",
+    "language": "Language",
+    "group": "Scanlation group",
+    "pages": "Pages",
+    "selection": "Selection",
+    "status": "Status",
+    "actions": "Actions"
+  },
+  "toast": {
+    "discovered": "Chapter discovery complete",
+    "started": "Import job started",
+    "resumed": "Import job resumed",
+    "paused": "Import job paused"
+  }
+}

@@ -1,0 +1,320 @@
+{
+  "status": {
+    "imported": "Imported, awaiting understanding",
+    "understood": "Story understood",
+    "scripted": "Storyboard generated",
+    "rendered": "Page art generated",
+    "published": "Pages lettered",
+    "draft": "Draft",
+    "generating": "Generating"
+  },
+  "runStatus": {
+    "queued": "Queued",
+    "running": "Running",
+    "succeeded": "Completed",
+    "failed": "Failed"
+  },
+  "stage": {
+    "novel_adapt": "Novel adaptation",
+    "google_flow": "Google Flow manga video",
+    "understand": "Multimodal story understanding",
+    "script": "Storyboard writing and review",
+    "render": "Character-consistent page art rendering",
+    "layout": "Panel and speech balloon layout",
+    "writeback": "Finished-page memory write-back",
+    "continue": "Full-pipeline auto continuation",
+    "novelContinue": "Continue from source novel",
+    "sample": "Sample render of page {{number}}"
+  },
+  "layout": {
+    "splash": "Full-page close-up",
+    "2_cinematic": "Two widescreen panels",
+    "2_vertical": "Two stacked panels",
+    "3_panels": "One top, two bottom",
+    "3_reaction_strip": "Large panel with reaction strip",
+    "3_vertical": "Three vertical tiers",
+    "2x2": "Standard four-panel",
+    "4_manga_dynamic": "Dynamic asymmetric four-panel",
+    "5_panels": "Five-panel montage",
+    "6_panels": "Three rows of two",
+    "7_panels": "Three rows, seven panels"
+  },
+  "notFound": "Episode not found",
+  "toast": {
+    "understandStarted": "Multimodal story understanding started",
+    "renderStarted": "Page rendering started",
+    "layoutStarted": "Page lettering started",
+    "continueStarted": "Full-pipeline continuation of the next episode started"
+  },
+  "reader": {
+    "layoutScroll": "Scroll webtoon",
+    "spread": "Right-to-left spreads (RTL)",
+    "layoutGrid": "Two-column grid",
+    "thumbnails": "Thumbnail overview",
+    "pagesScroll": "Scroll mode",
+    "pagesGrid": "Thumbnail grid"
+  },
+  "export": {
+    "pdf": "Download PDF",
+    "cbz": "Export CBZ",
+    "webtoon": "Export webtoon",
+    "button": "Export",
+    "pdfButton": "Export PDF"
+  },
+  "continueFromNovel": "Continue from source",
+  "pageCount_one": "{{count}} page",
+  "pageCount_other": "{{count}} pages",
+  "backToWorkspace": "Back to project",
+  "toVideo": "Manga to video",
+  "novelPlan": {
+    "linked": "Source continuation plan",
+    "unlinked": "Novel adaptation plan"
+  },
+  "viewOriginal": "View source text",
+  "understand": {
+    "running": "Understanding episode…",
+    "rerun": "Understand again",
+    "start": "Run multimodal understanding"
+  },
+  "render": {
+    "confirmTitle": "Render full pages",
+    "okText": "Start rendering",
+    "running": "Rendering pages…",
+    "previewConfirm": "Preview and confirm rendering",
+    "start": "Render full pages"
+  },
+  "layoutAction": {
+    "running": "Lettering…",
+    "start": "Letter pages"
+  },
+  "openEditor": "Open manga editor",
+  "freeContinue": "Free continuation",
+  "progress": {
+    "running": "Running: {{stages}}",
+    "concurrency": "Concurrency x{{count}}",
+    "understanding": "Multimodal understanding in progress…"
+  },
+  "failure": {
+    "latest": "Latest task failed: {{stage}}",
+    "llmMissing": "LLM not configured: set a valid `OPENAI_API_KEY` in `.env` and restart the service.",
+    "llmBaseUrl": "Invalid LLM gateway URL: check `OPENAI_BASE_URL` in `.env`."
+  },
+  "tabs": {
+    "layout_one": "Finished pages ({{count}} page)",
+    "layout_other": "Finished pages ({{count}} pages)",
+    "pages": "Source pages ({{count}})",
+    "flow": "Manga to video",
+    "summary": "Story and main plot",
+    "characters": "Characters and assets ({{count}})",
+    "dialogue": "Page-by-page dialogue",
+    "storyboard": "Storyboard and review",
+    "generated": "Page art",
+    "runs": "Task log and context ({{count}})"
+  },
+  "spreadNav": {
+    "next": "Next page (flip left)",
+    "prev": "Previous page (flip right)",
+    "position": "RTL spread {{index}} / {{total}}",
+    "keysHint": "(← / → keys turn pages)"
+  },
+  "page": {
+    "alt": "Page {{number}}",
+    "readAlt": "Read page {{number}}",
+    "end": "End of episode",
+    "blank": "Blank page",
+    "crop": "Crop to asset library",
+    "cropShort": "Crop selection",
+    "cropTiny": "Crop",
+    "hint": "Tip: click \"Crop to asset library\" under any page to cut character or prop references straight from the source.",
+    "thumbnails": "Finished page thumbnails"
+  },
+  "pagesEmpty": {
+    "generated": "This is an AI-continued episode. See the Storyboard, Page art or Finished pages tabs.",
+    "novelLinked": "Source continuation content is available in Storyboard, Page art and Finished pages.",
+    "novelUnlinked": "Novel adaptation content is available in Storyboard, Page art and Finished pages.",
+    "default": "No manga pages uploaded yet"
+  },
+  "summary": {
+    "empty": "No story analysis yet. Click \"Run multimodal understanding\" in the top right.",
+    "synopsis": "Episode synopsis",
+    "mainPlot": "Main plot progress",
+    "arc": "Current arc",
+    "arcProgress": "Key progress",
+    "nextHook": "Next episode hook",
+    "endingBridge": "Ending bridge",
+    "location": "Closing location",
+    "activeCharacters": "Characters present",
+    "cliffhanger": "Frozen suspense",
+    "timeline": "Key story timeline ({{count}})",
+    "scene": "Scene: {{location}}",
+    "stateChanges": "Character and item state changes ({{count}})",
+    "before": "Before",
+    "initial": "Initial",
+    "after": "After",
+    "reason": "Reason",
+    "listSeparator": ", ",
+    "worldRules": "World-building details revealed in this episode"
+  },
+  "characters": {
+    "recognized": "Recognized characters",
+    "empty": "No character records yet",
+    "linked": "Linked to asset library",
+    "newFace": "New in this episode",
+    "appearance": "Appearance",
+    "speechStyle": "Speech style",
+    "newAssets": "New item / scene / character assets found in this episode"
+  },
+  "dialogue": {
+    "empty": "No dialogue transcript yet",
+    "narration": "Narration"
+  },
+  "storyboard": {
+    "report": "Continuity editing report",
+    "reportTag": "{{overall}} ({{count}} suggestions)",
+    "empty": "No storyboard yet. Open the manga editor to generate or edit one.",
+    "edit": "Edit storyboard in editor",
+    "pageHeader": "Page {{number}}, layout {{layout}}",
+    "panelLine": "Panel {{id}}, shot {{camera}}"
+  },
+  "generated": {
+    "empty": "No page art yet",
+    "rawPages": "Unlettered page art ({{count}})",
+    "panels": "Panel images ({{count}})",
+    "panelId": "Panel {{id}}",
+    "croppedFrom": "Cropped from {{label}}",
+    "singlePanel": "Single panel art",
+    "references": "References {{refs}}"
+  },
+  "runs": {
+    "empty": "No task records yet",
+    "context": "View the full context sent to the LLM"
+  },
+  "continueDialog": {
+    "title": "Continue with a new episode after chapter {{number}}",
+    "tone": "Narrative mode",
+    "toneMain": "Advance main plot",
+    "tonePitResolve": "Reveal and resolve setups",
+    "toneClimax": "Climactic conflict",
+    "toneDaily": "Everyday bonds",
+    "instructions": "Director's extra instructions (optional)",
+    "instructionsPlaceholder": "Describe specific events or character interactions you want in this episode…",
+    "start": "Start the next episode"
+  },
+  "inspector": {
+    "title": "LLM continuation context payload (retrieved continuity context)",
+    "mainPlot": "1. Main plot",
+    "coreConflict": "Core conflict: ",
+    "currentArc": "Current arc: ",
+    "nextHook": "Next episode hook: ",
+    "bridge": "2. Seamless bridge from the end of episode {{number}}",
+    "endingCliffhanger": "Ending suspense: ",
+    "closingDialogue": "Closing dialogue: ",
+    "dossier": "3. Character state and voice samples ({{count}})",
+    "normalState": "Normal state",
+    "characterState": "{{name}}: ",
+    "speechSamples": "Dialogue samples: "
+  },
+  "flow": {
+    "connection": "Flow connection",
+    "connectionPlaceholder": "Select a connection for this run",
+    "connectionNone": "No Flow connection available",
+    "connectionSeparator": ", ",
+    "model": "Video model",
+    "aspectLandscape": "Landscape 16:9",
+    "aspectPortrait": "Portrait 9:16",
+    "aspect": "Aspect ratio",
+    "pacing": "Shot pacing",
+    "pacingOne": "One shot per image",
+    "pacingTwo": "One shot per two images",
+    "settings": "Configure the Flow extension",
+    "tasks": "Video tasks for this episode",
+    "sync": "Sync assets",
+    "waitingRights": "Waiting for asset rights confirmation",
+    "synced": "Synced {{synced}}/{{sources}}",
+    "completed": "Completed {{completed}}/{{clips}} shots",
+    "openProject": "Open Flow project",
+    "rightsHint": "Return to the Flow tab the extension is using. Once you confirm you have upload rights by clicking \"I agree\", syncing resumes from the current assets.",
+    "originalRemoved": "The original Flow connection was removed or replaced.",
+    "checkOriginalFirst": "Check the generation history of the original Flow project before creating a new video task.",
+    "resync": "Re-sync assets with the current connection",
+    "selectOriginal": "Select \"{{name}}\" to continue this task.",
+    "reopenTab": "Open the Flow tab used by this task; you can continue once the extension is back online.",
+    "uncertainTitle": "Result of last submission unknown",
+    "uncertainContent": "Check in Flow first. Submitting this shot again may cost extra credits.",
+    "resubmit": "Resubmit unconfirmed shot",
+    "resume": "Resume from where it stopped",
+    "planError": "Failed to load the shot plan",
+    "planRetry": "Reload shot plan",
+    "planEmpty": "Import manga pages, generate page art or finish layout to preview this episode's video shots.",
+    "shots_one": "{{count}} shot, about {{seconds}} s",
+    "shots_other": "{{count}} shots, about {{seconds}} s",
+    "planHint": "{{count}} assets will be synced. Generation submits {{shots}} video tasks to the selected account; credits are charged to the Google Flow account signed in within the browser.",
+    "syncOnly": "Sync assets only",
+    "generate": "Generate episode video",
+    "shotSummary": "Shot {{number}}, {{label}}",
+    "promptAria": "Shot {{number}} prompt",
+    "download": "Download episode MP4"
+  },
+  "browserStatus": {
+    "ready": "Flow page connected",
+    "offline": "Browser offline",
+    "login_required": "Waiting for Flow tab",
+    "unpaired": "Waiting for extension"
+  },
+  "browserPair": {
+    "title": "Chrome extension",
+    "downloadZip": "Download the MangaForge Flow extension (ZIP)",
+    "installHint": "After unzipping, enable developer mode in <code>chrome://extensions</code> in the target browser and choose \"Load unpacked\".",
+    "fillHint": "Enter the MangaForge address <code>{{origin}}</code> and this provider's token in the extension. Pick the Google account in the Flow tab.",
+    "upgradeHint": "To upgrade an installed extension, overwrite the original directory with the files from the ZIP, then click \"Reload\" in <code>chrome://extensions</code>.",
+    "replaceTitle": "Replace extension token?",
+    "replaceContent": "The existing extension will need the new token.",
+    "replaceButton": "Replace extension token",
+    "revokeTitle": "Revoke extension token?",
+    "revokeContent": "Browsers using this token will lose task access.",
+    "revokeButton": "Revoke token",
+    "issueButton": "Generate extension token",
+    "issueHint": "Save the provider to generate an extension token.",
+    "tokenLabel": "Extension token (shown once)",
+    "copyToken": "Copy token",
+    "copied": "Copied",
+    "otherMethods": "Other connection methods",
+    "methodsAria": "Connection method",
+    "ego": "Ego Lite",
+    "chrome": "Dedicated Chrome",
+    "egoHint": "On a Linux host connected to a Mac Ego Bridge, run the command below from the MangaForge project directory and paste the pairing string from this page when prompted. The Google account signed in to Ego Lite on the Mac is used.",
+    "egoProfile": "With several Ego profiles, first pick the Google account in the Flow account menu of the target profile, then run <code>python3 scripts/flow_ego.py --profile 'Full Name'</code>. The bound account is verified before generation.",
+    "egoKeep": "Keep the Mac awake and Ego Lite and the connector online during generation. If Flow asks you to sign in, sign in within the dedicated tab and run <code>make flow-ego-resume</code>.",
+    "chromeHint": "On a computer with Chrome and Python 3.10+, download the connector and run the two lines below from the download folder. Pair as prompted and sign in to the Ultra account in the dedicated Chrome window.",
+    "downloadConnector": "Download local connector (Python)",
+    "pairAgain": "Generate new pairing string",
+    "pairOnce": "Generate one-time pairing string",
+    "pairHint": "Save the provider to generate a pairing string. Google sign-in details stay in your browser.",
+    "pairLabel": "Paste the pairing string into the local connector; valid for 10 minutes",
+    "copyPair": "Copy pairing string"
+  },
+  "crop": {
+    "pageAlt": "Crop page {{number}}",
+    "titlePage": "Crop a region from source page {{number}} as a character or prop reference",
+    "title": "Crop to asset library",
+    "selected": "Selected region: x={{x1}}% to {{x2}}%, y={{y1}}% to {{y2}}%",
+    "hint": "Hold the left mouse button and drag on the image below to frame a character close-up or prop reference",
+    "submit": "Crop and save to asset library",
+    "target": "Target asset",
+    "targetPlaceholder": "Select a character, outfit, prop or scene asset",
+    "kind": "Reference usage",
+    "kindReference": "Main reference",
+    "kindTurnaround": "Turnaround sheet",
+    "kindThumbnail": "Thumbnail avatar",
+    "boxLabel": "Crop box",
+    "toastNoAsset": "Select a target asset first",
+    "toastNoBox": "Hold the left mouse button and drag on the source page to frame the region to crop",
+    "toastSuccess": "Reference image cropped and saved to the asset library",
+    "toastError": "Failed to save the crop, please retry"
+  },
+  "inspectorPane": {
+    "expand": "Expand {{title}}",
+    "resize": "Drag to resize the properties pane",
+    "collapse": "Collapse right pane"
+  }
+}

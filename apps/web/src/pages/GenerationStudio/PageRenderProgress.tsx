@@ -1,4 +1,5 @@
 import { Progress } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import type { GeneratedImage, GenerationRun, StoryboardPage } from '@/services/project'
 
 export default function PageRenderProgress({ run, pages, planned, images }: {
@@ -7,6 +8,7 @@ export default function PageRenderProgress({ run, pages, planned, images }: {
     planned?: number
     images: GeneratedImage[]
 }) {
+    const { t } = useTranslation('generate')
     const params = run?.params
     const pageNumbers = pages.filter(page => page.panels.length).map(page => page.page_number)
     const total = Number(params?.page_count) || pageNumbers.length || planned || 0
@@ -26,35 +28,35 @@ export default function PageRenderProgress({ run, pages, planned, images }: {
     }
     completed = Math.min(completed, total)
     const percent = total > 0 ? Math.floor(100 * completed / total) : 0
-    let status = '正在准备绘制'
+    let status: string = t('renderProgress.preparing')
     if (run?.status === 'failed') {
         const failed = current ?? preparing
-        status = failed ? `第 ${failed} 页绘制失败` : '绘制失败'
-    } else if (run?.status === 'succeeded') status = '整话原画已完成'
-    else if (run?.status === 'queued') status = '绘制任务排队中'
-    else if (current && (!pageNumbers.length || pageNumbers.indexOf(current) >= completed)) status = `正在绘制第 ${current} 页`
-    else if (typeof preparing === 'number') status = `正在准备第 ${preparing} 页素材`
-    else if (total > 0 && completed === total) status = '正在收尾'
+        status = failed ? t('renderProgress.pageFailed', { page: failed }) : t('renderProgress.failed')
+    } else if (run?.status === 'succeeded') status = t('renderProgress.done')
+    else if (run?.status === 'queued') status = t('renderProgress.queued')
+    else if (current && (!pageNumbers.length || pageNumbers.indexOf(current) >= completed)) status = t('renderProgress.drawingPage', { page: current })
+    else if (typeof preparing === 'number') status = t('renderProgress.preparingPage', { page: preparing })
+    else if (total > 0 && completed === total) status = t('renderProgress.finishing')
     const cells = total > 0 && !pageNumbers.length
         ? Array.from({ length: total }, (_, i) => i + 1)
         : pageNumbers
     const cellState = (n: number) => {
         if (run?.status === 'succeeded' || pageNumbers.indexOf(n) < completed && pageNumbers.indexOf(n) >= 0)
-            return { text: '已完成', border: 'var(--border)', color: 'var(--status-ok)' }
+            return { text: t('renderProgress.cell.done'), border: 'var(--border)', color: 'var(--status-ok)' }
         if (run?.status === 'failed' && n === (current ?? preparing))
-            return { text: '失败', border: 'var(--status-danger)', color: 'var(--status-danger)' }
-        if (n === current || n === preparing) return { text: '绘制中', border: 'var(--status-warn)', color: 'var(--status-warn)' }
-        return { text: '待绘制', border: 'var(--border)', color: 'var(--text-muted)' }
+            return { text: t('renderProgress.cell.failed'), border: 'var(--status-danger)', color: 'var(--status-danger)' }
+        if (n === current || n === preparing) return { text: t('renderProgress.cell.drawing'), border: 'var(--status-warn)', color: 'var(--status-warn)' }
+        return { text: t('renderProgress.cell.pending'), border: 'var(--border)', color: 'var(--text-muted)' }
     }
-    return <section aria-label="整页绘制进度" className="shrink-0 space-y-2 border-b border-[var(--border)] bg-[var(--bg-panel)] px-4 py-2">
+    return <section aria-label={t('renderProgress.ariaLabel')} className="shrink-0 space-y-2 border-b border-[var(--border)] bg-[var(--bg-panel)] px-4 py-2">
         <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 text-[14px]">
             <strong className="text-[var(--text-primary)]">{status}</strong>
             {total > 0 && <span className="flex items-baseline gap-x-3">
-                <span className="mf-num">已完成 {completed} / {total} 页</span>
+                <span className="mf-num">{t('renderProgress.completed', { completed, total })}</span>
                 <span className="mf-num text-[var(--text-secondary)]">{percent}%</span>
             </span>}
         </div>
-        {total > 0 && <Progress percent={percent} aria-label="整页绘制完成比例" />}
+        {total > 0 && <Progress percent={percent} aria-label={t('renderProgress.progressAria')} />}
         {cells.length > 0 && <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1">
             {cells.map(n => {
                 const state = cellState(n)

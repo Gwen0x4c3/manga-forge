@@ -1,0 +1,317 @@
+{
+  "status": {
+    "imported": "已导入，待理解",
+    "understood": "已理解剧情",
+    "scripted": "已生成分镜",
+    "rendered": "已生成原画",
+    "published": "已排版成稿",
+    "draft": "草稿",
+    "generating": "生成中"
+  },
+  "runStatus": {
+    "queued": "排队中",
+    "running": "执行中",
+    "succeeded": "已完成",
+    "failed": "失败"
+  },
+  "stage": {
+    "novel_adapt": "小说改编",
+    "google_flow": "Google Flow 漫画视频",
+    "understand": "多模态剧情理解",
+    "script": "分镜剧本创作与审校",
+    "render": "角色一致原画渲染",
+    "layout": "漫画分格与气泡排版",
+    "writeback": "成稿记忆闭环回写",
+    "continue": "全流程自动续画",
+    "novelContinue": "原著续画",
+    "sample": "第 {{number}} 页试绘"
+  },
+  "layout": {
+    "splash": "整页特写",
+    "2_cinematic": "双格宽银幕",
+    "2_vertical": "上下双格对切",
+    "3_panels": "上一下二的三格",
+    "3_reaction_strip": "大格加反应条的三格",
+    "3_vertical": "三段纵向叙事",
+    "2x2": "标准四格",
+    "4_manga_dynamic": "动态不对称四格",
+    "5_panels": "五格蒙太奇",
+    "6_panels": "三排双格",
+    "7_panels": "三排七格"
+  },
+  "notFound": "未找到该章节",
+  "toast": {
+    "understandStarted": "多模态剧情理解任务已启动",
+    "renderStarted": "整页绘制任务已启动",
+    "layoutStarted": "漫画页面排版任务已启动",
+    "continueStarted": "下一话全流程续画已启动"
+  },
+  "reader": {
+    "layoutScroll": "沉浸条漫连读",
+    "spread": "右开双页单行本 (RTL)",
+    "layoutGrid": "双栏网格预览",
+    "thumbnails": "缩略图总览",
+    "pagesScroll": "沉浸连读模式",
+    "pagesGrid": "缩略网格模式"
+  },
+  "export": {
+    "pdf": "下载 PDF",
+    "cbz": "导出 CBZ",
+    "webtoon": "导出长条漫",
+    "button": "导出",
+    "pdfButton": "导出 PDF"
+  },
+  "continueFromNovel": "按原著续画",
+  "pageCount": "{{count}} 页",
+  "backToWorkspace": "返回项目工作台",
+  "toVideo": "漫画转视频",
+  "novelPlan": {
+    "linked": "原著续画方案",
+    "unlinked": "小说改编方案"
+  },
+  "viewOriginal": "查看本话原著",
+  "understand": {
+    "running": "正在理解本话...",
+    "rerun": "重新理解本话",
+    "start": "执行多模态理解"
+  },
+  "render": {
+    "confirmTitle": "确认整页绘制",
+    "okText": "开始绘制",
+    "running": "整页绘制中…",
+    "previewConfirm": "预览并确认绘制",
+    "start": "整页绘制"
+  },
+  "layoutAction": {
+    "running": "排版中…",
+    "start": "排字出稿"
+  },
+  "openEditor": "进入漫画编辑器",
+  "freeContinue": "自由续画",
+  "progress": {
+    "running": "正在执行：{{stages}}",
+    "concurrency": "并发 x{{count}}",
+    "understanding": "多模态理解进行中..."
+  },
+  "failure": {
+    "latest": "最近一次任务失败：{{stage}}",
+    "llmMissing": "大模型未配置：请在 `.env` 中配置有效的 `OPENAI_API_KEY` 后重启服务。",
+    "llmBaseUrl": "大模型网关地址配置有误：请检查 `.env` 中的 `OPENAI_BASE_URL`。"
+  },
+  "tabs": {
+    "layout": "成稿阅读 ({{count}} 页)",
+    "pages": "原作画面 ({{count}})",
+    "flow": "漫画转视频",
+    "summary": "剧情与主线解析",
+    "characters": "登场人物与资产 ({{count}})",
+    "dialogue": "逐页台词转录",
+    "storyboard": "分镜脚本与审校",
+    "generated": "绘制原画",
+    "runs": "任务日志与上下文透视 ({{count}})"
+  },
+  "spreadNav": {
+    "next": "下一页 (左翻)",
+    "prev": "上一页 (右翻)",
+    "position": "RTL 跨页 {{index}} / {{total}}",
+    "keysHint": "(支持 ← / → 键翻页)"
+  },
+  "page": {
+    "alt": "第 {{number}} 页",
+    "readAlt": "阅读第 {{number}} 页",
+    "end": "本话完",
+    "blank": "空白页",
+    "crop": "框选裁图入资产库",
+    "cropShort": "框选裁图",
+    "cropTiny": "裁图",
+    "hint": "提示：点击任意页下方的「框选裁图入库」可直接从原作截取角色/道具参考图",
+    "thumbnails": "成稿缩略图"
+  },
+  "pagesEmpty": {
+    "generated": "本话为 AI 续画章节，请查看「分镜脚本」「绘制原画」或「成稿阅读」标签页",
+    "novelLinked": "原著续画内容可在分镜脚本、绘制原画和成稿阅读中查看。",
+    "novelUnlinked": "小说改编内容可在分镜脚本、绘制原画和成稿阅读中查看。",
+    "default": "暂未上传漫画页面"
+  },
+  "summary": {
+    "empty": "尚未生成剧情解析。请点击右上角「执行多模态理解」。",
+    "synopsis": "本话梗概",
+    "mainPlot": "本话主线推进",
+    "arc": "所属篇章",
+    "arcProgress": "关键进展",
+    "nextHook": "下话钩子",
+    "endingBridge": "结尾现场桥接 (Ending Bridge)",
+    "location": "落幕地点",
+    "activeCharacters": "在场人物",
+    "cliffhanger": "定格悬念",
+    "timeline": "关键剧情时间线 ({{count}})",
+    "scene": "场景：{{location}}",
+    "stateChanges": "人物与物品状态变更 ({{count}})",
+    "before": "变更前",
+    "initial": "初始",
+    "after": "变更后",
+    "reason": "原因",
+    "listSeparator": "、",
+    "worldRules": "本话揭示的世界观细节"
+  },
+  "characters": {
+    "recognized": "登场人物识别记录",
+    "empty": "暂无人物识别记录",
+    "linked": "已关联资产库",
+    "newFace": "本话新面孔",
+    "appearance": "外貌服饰",
+    "speechStyle": "说话语气",
+    "newAssets": "本话新发现物品 / 场景 / 角色资产"
+  },
+  "dialogue": {
+    "empty": "暂无对白转录",
+    "narration": "旁白"
+  },
+  "storyboard": {
+    "report": "连续性编辑审校报告",
+    "reportTag": "{{overall}} ({{count}} 条建议)",
+    "empty": "尚未生成分镜脚本。可前往「进入漫画编辑器」生成或编辑分镜。",
+    "edit": "在编辑器中修改分镜",
+    "pageHeader": "第 {{number}} 页，布局 {{layout}}",
+    "panelLine": "分格 {{id}}，景别 {{camera}}"
+  },
+  "generated": {
+    "empty": "暂无绘制原画",
+    "rawPages": "未排字的整页原画（{{count}} 张）",
+    "panels": "画格图（{{count}} 格）",
+    "panelId": "Panel {{id}}",
+    "croppedFrom": "裁自{{label}}",
+    "singlePanel": "单格原画",
+    "references": "参考 {{refs}}"
+  },
+  "runs": {
+    "empty": "暂无执行记录",
+    "context": "查看传入 LLM 的完整上下文"
+  },
+  "continueDialog": {
+    "title": "从第 {{number}} 话向后续画新章节",
+    "tone": "叙事模式",
+    "toneMain": "主线推进",
+    "tonePitResolve": "伏笔揭秘与回收",
+    "toneClimax": "高潮冲突",
+    "toneDaily": "日常羁绊",
+    "instructions": "导演附加指令（可选）",
+    "instructionsPlaceholder": "输入本话希望发生的具体事件或人物互动…",
+    "start": "启动下一话创作"
+  },
+  "inspector": {
+    "title": "LLM 续画上下文载荷透视 (Retrieved Continuity Context)",
+    "mainPlot": "1. 主线脉络 (Main Plot)",
+    "coreConflict": "核心矛盾：",
+    "currentArc": "当前篇章：",
+    "nextHook": "下话钩子：",
+    "bridge": "2. 上一话结尾无缝桥接 (第 {{number}} 话)",
+    "endingCliffhanger": "结尾悬念：",
+    "closingDialogue": "末尾台词：",
+    "dossier": "3. 角色累积状态与原声样本 ({{count}} 人)",
+    "normalState": "常规状态",
+    "characterState": "{{name}}：",
+    "speechSamples": "台词样本："
+  },
+  "flow": {
+    "connection": "Flow 连接",
+    "connectionPlaceholder": "选择本次使用的连接",
+    "connectionNone": "尚无可用 Flow 连接",
+    "connectionSeparator": "，",
+    "model": "视频模型",
+    "aspectLandscape": "横屏 16:9",
+    "aspectPortrait": "竖屏 9:16",
+    "aspect": "画幅",
+    "pacing": "镜头节奏",
+    "pacingOne": "每张画面一个镜头",
+    "pacingTwo": "每两张画面一个镜头",
+    "settings": "配置 Flow 扩展",
+    "tasks": "本话视频任务",
+    "sync": "同步素材",
+    "waitingRights": "等待确认素材使用权",
+    "synced": "已同步 {{synced}}/{{sources}} 张",
+    "completed": "已完成 {{completed}}/{{clips}} 个镜头",
+    "openProject": "打开 Flow 项目",
+    "rightsHint": "请回到扩展正在使用的 Flow 标签页。确认有权上传后点「I agree」，本话会从当前素材继续同步。",
+    "originalRemoved": "原 Flow 连接已移除或更换。",
+    "checkOriginalFirst": "请先查看原 Flow 项目的生成记录，再决定是否新建视频任务。",
+    "resync": "用当前连接重新同步素材",
+    "selectOriginal": "选择「{{name}}」可继续此任务。",
+    "reopenTab": "打开本次任务使用的 Flow 标签页，待扩展上线后可继续。",
+    "uncertainTitle": "上次提交结果未知",
+    "uncertainContent": "请先在 Flow 核对。再次提交这个镜头可能消耗额外积分。",
+    "resubmit": "重新提交未确认的镜头",
+    "resume": "从中断处继续",
+    "planError": "镜头方案读取失败",
+    "planRetry": "重新读取镜头方案",
+    "planEmpty": "导入漫画页、生成分镜原画或完成排版后，就能预览本话的视频镜头。",
+    "shots": "{{count}} 个镜头，约 {{seconds}} 秒",
+    "planHint": "将同步本话 {{count}} 张素材。生成会向所选账号提交 {{shots}} 个视频任务，积分由浏览器中登录的 Google Flow 账号结算。",
+    "syncOnly": "仅同步素材",
+    "generate": "生成本话视频",
+    "shotSummary": "镜头 {{number}}，{{label}}",
+    "promptAria": "镜头 {{number}} 提示词",
+    "download": "下载本话 MP4"
+  },
+  "browserStatus": {
+    "ready": "Flow 网页已连接",
+    "offline": "浏览器离线",
+    "login_required": "等待 Flow 标签页就绪",
+    "unpaired": "等待扩展连接"
+  },
+  "browserPair": {
+    "title": "Chrome 扩展",
+    "downloadZip": "下载 MangaForge Flow 扩展（ZIP）",
+    "installHint": "解压后，在目标浏览器的 <code>chrome://extensions</code> 开启开发者模式，选择「加载已解压的扩展程序」。",
+    "fillHint": "在扩展中填写 MangaForge 地址 <code>{{origin}}</code> 和此服务商的令牌。Google 账号由你在 Flow 标签页中选择。",
+    "upgradeHint": "升级已安装的扩展时，用 ZIP 里的文件覆盖原目录，再到 <code>chrome://extensions</code> 点击「重新加载」。",
+    "replaceTitle": "更换扩展令牌？",
+    "replaceContent": "现有扩展需要重新填写新令牌。",
+    "replaceButton": "更换扩展令牌",
+    "revokeTitle": "撤销扩展令牌？",
+    "revokeContent": "此令牌的浏览器将失去任务访问权限。",
+    "revokeButton": "撤销令牌",
+    "issueButton": "生成扩展令牌",
+    "issueHint": "保存服务商后即可生成扩展令牌。",
+    "tokenLabel": "扩展令牌（仅本次显示）",
+    "copyToken": "复制令牌",
+    "copied": "已复制",
+    "otherMethods": "其他连接方式",
+    "methodsAria": "连接方式",
+    "ego": "Ego Lite",
+    "chrome": "专用 Chrome",
+    "egoHint": "在已连接 Mac Ego Bridge 的 Linux 主机上，进入 MangaForge 项目目录运行下面的命令，按提示粘贴本页配对串。Mac 上使用 Ego Lite 已登录的 Google 账号。",
+    "egoProfile": "如有多个 Ego profile，先在目标 profile 的 Flow 账号菜单选好 Google 账号，再运行 <code>python3 scripts/flow_ego.py --profile '完整名称'</code>。生成前会核对已绑定的账号。",
+    "egoKeep": "制作期间保持 Mac 唤醒、Ego Lite 和连接器在线。如果 Flow 要求登录，在专用标签页登录后运行 <code>make flow-ego-resume</code>。",
+    "chromeHint": "在装有 Chrome 和 Python 3.10+ 的电脑下载连接器，在下载目录运行下面两行。按提示配对并在专用 Chrome 窗口登录 Ultra 账号。",
+    "downloadConnector": "下载本地连接器（Python）",
+    "pairAgain": "生成重新配对串",
+    "pairOnce": "生成一次性配对串",
+    "pairHint": "保存服务商后即可生成配对串。Google 登录信息保留在你的浏览器。",
+    "pairLabel": "将配对串粘贴到本地连接器，10 分钟内有效",
+    "copyPair": "复制配对串"
+  },
+  "crop": {
+    "pageAlt": "裁切第 {{number}} 页",
+    "titlePage": "框选原作第 {{number}} 页裁切为角色/道具参考图",
+    "title": "框选裁图入库",
+    "selected": "已选区域：x={{x1}}% 至 {{x2}}%, y={{y1}}% 至 {{y2}}%",
+    "hint": "在下方图片上按住鼠标左键拖动，即可框选角色特写或道具参考图",
+    "submit": "裁切并存入资产库",
+    "target": "归属目标资产",
+    "targetPlaceholder": "选择角色、服装、道具或场景资产",
+    "kind": "参考图用途",
+    "kindReference": "主参考图 (Reference)",
+    "kindTurnaround": "设定视图 (Turnaround)",
+    "kindThumbnail": "缩略头像 (Thumbnail)",
+    "boxLabel": "裁切框",
+    "toastNoAsset": "请先选择一个目标资产",
+    "toastNoBox": "请在原作页面上按住鼠标左键拖拽框选出要裁切的区域",
+    "toastSuccess": "已裁切高保真参考图并存入资产图库",
+    "toastError": "裁切保存失败，请重试"
+  },
+  "inspectorPane": {
+    "expand": "展开 {{title}}",
+    "resize": "拖拽调整属性栏宽度",
+    "collapse": "折叠右侧面板"
+  }
+}

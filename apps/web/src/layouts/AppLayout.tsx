@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Select } from '@douyinfe/semi-ui'
 import { projectService } from '@/services/project'
-import { NARROW_QUERY, useAppStore, type StudioTheme } from '@/stores/app'
+import { NARROW_QUERY, useAppStore } from '@/stores/app'
+import { useTranslation } from 'react-i18next'
+import { activeLocale, changeLocale } from '@/i18n'
 import {
     MangaForgeLogo,
     IconHome,
@@ -27,40 +29,58 @@ import {
 } from '@/components/StudioIcons'
 
 const PROJECT_VIEW_ITEMS = [
-    { key: 'novel', label: '小说改编', icon: IconBook },
-    { key: 'episodes', label: '章节目录', icon: IconChapters },
-    { key: 'characters', label: '人物关系图谱', icon: IconGraph },
-    { key: 'pits', label: '伏笔追踪', icon: IconTimeline },
-    { key: 'qa', label: '剧情侦探 QA', icon: IconResearch },
-    { key: 'story', label: '世界观与设定', icon: IconBook },
-    { key: 'branches', label: '平行世界线', icon: IconBranch },
-    { key: 'assets', label: '创作资产库', icon: IconAssets },
-    { key: 'usage', label: '模型用量', icon: IconTelemetry },
-]
+    { key: 'novel', labelKey: 'view.novel', icon: IconBook },
+    { key: 'episodes', labelKey: 'view.episodes', icon: IconChapters },
+    { key: 'characters', labelKey: 'view.characters', icon: IconGraph },
+    { key: 'pits', labelKey: 'view.pits', icon: IconTimeline },
+    { key: 'qa', labelKey: 'view.qa', icon: IconResearch },
+    { key: 'story', labelKey: 'view.story', icon: IconBook },
+    { key: 'branches', labelKey: 'view.branches', icon: IconBranch },
+    { key: 'assets', labelKey: 'view.assets', icon: IconAssets },
+    { key: 'usage', labelKey: 'view.projectUsage', icon: IconTelemetry },
+] as const
 
-const VIEW_LABELS: Record<string, string> = {
-    episodes: '章节目录',
-    characters: '人物关系图谱',
-    pits: '伏笔追踪',
-    qa: '剧情侦探 QA',
-    story: '世界观与设定',
-    branches: '平行世界线',
-    assets: '创作资产库',
-    usage: '模型用量',
+/** Label key per project sub-view; `pits` / `story` swap to source-memory wording on novel projects. */
+type ViewLabelKey =
+    | 'view.episodes'
+    | 'view.characters'
+    | 'view.pits'
+    | 'view.qa'
+    | 'view.story'
+    | 'view.branches'
+    | 'view.assets'
+    | 'view.projectUsage'
+    | 'breadcrumb.sourcePits'
+    | 'breadcrumb.sourceStory'
+
+const VIEW_LABEL_KEYS: Record<string, ViewLabelKey> = {
+    episodes: 'view.episodes',
+    characters: 'view.characters',
+    pits: 'view.pits',
+    qa: 'view.qa',
+    story: 'view.story',
+    branches: 'view.branches',
+    assets: 'view.assets',
+    usage: 'view.projectUsage',
 }
 
 const GLOBAL_ITEMS = [
-    { path: '/', label: '工作台概览', icon: IconHome },
-    { path: '/projects', label: '连载作品库', icon: IconBook },
-    { path: '/models', label: '模型与服务商', icon: IconModelHub },
-    { path: '/usage', label: '用量与作图日志', icon: IconTelemetry },
-]
+    { path: '/', labelKey: 'view.overview', icon: IconHome },
+    { path: '/projects', labelKey: 'view.library', icon: IconBook },
+    { path: '/models', labelKey: 'view.models', icon: IconModelHub },
+    { path: '/usage', labelKey: 'view.usage', icon: IconTelemetry },
+] as const
 
-const THEMES: Array<{ key: StudioTheme; label: string; icon: ComponentType<{ size?: number }> }> = [
-    { key: 'light', label: '浅色', icon: IconSun },
-    { key: 'dark', label: '深色', icon: IconMoon },
-    { key: 'sepia', label: '护眼', icon: IconSepia },
-]
+const THEMES = [
+    { key: 'light', icon: IconSun, labelKey: 'common:theme.light', ariaKey: 'common:theme.lightAria' },
+    { key: 'dark', icon: IconMoon, labelKey: 'common:theme.dark', ariaKey: 'common:theme.darkAria' },
+    { key: 'sepia', icon: IconSepia, labelKey: 'common:theme.sepia', ariaKey: 'common:theme.sepiaAria' },
+] as const
+
+const LOCALES = [
+    { code: 'zh-CN', short: '中', labelKey: 'common:language.zh' },
+    { code: 'en-US', short: 'EN', labelKey: 'common:language.en' },
+] as const
 
 type IconComponent = ComponentType<{ size?: number }>
 
@@ -127,6 +147,8 @@ export default function AppLayout() {
     const [searchParams] = useSearchParams()
     const narrow = useMediaQuery(NARROW_QUERY)
     const { theme, setTheme, sidebarCollapsed, toggleSidebar, navOpen, setNavOpen } = useAppStore()
+    const { t } = useTranslation(['layout', 'common'])
+    const locale = activeLocale()
 
     const activeProjectId = params.projectId || params.id || null
     const rawView = searchParams.get('view') || 'episodes'
@@ -155,33 +177,33 @@ export default function AppLayout() {
     const isNovelSourceMemory = (currentView === 'pits' || currentView === 'story') && (
         (isNovelProject && mode !== 'continuation') || (activeProject?.workspace_kind === 'mixed' && mode === 'source')
     )
-    const viewLabels = isNovelProject
-        ? { ...VIEW_LABELS, pits: '原著伏笔', story: '原著事实与设定' }
-        : VIEW_LABELS
-    const memoryLabel = currentView === 'pits' ? '原著伏笔' : '原著事实与设定'
+    const viewLabels: Record<string, ViewLabelKey> = isNovelProject
+        ? { ...VIEW_LABEL_KEYS, pits: 'breadcrumb.sourcePits', story: 'breadcrumb.sourceStory' }
+        : VIEW_LABEL_KEYS
+    const memoryLabel = currentView === 'pits' ? t('breadcrumb.sourcePits') : t('breadcrumb.sourceStory')
 
     const breadcrumbLeaf = isEditorRoute
-        ? '漫画编辑器'
+        ? t('breadcrumb.editor')
         : isEpisodeRoute
-          ? '章节阅读与原稿'
+          ? t('breadcrumb.episode')
           : isMangaDexRoute
-            ? 'MangaDex 导入'
+            ? t('breadcrumb.mangadex')
             : isNovelRoute
-              ? '小说改编'
-              : isContinuationRoute ? '原著续画方案'
+              ? t('breadcrumb.novel')
+              : isContinuationRoute ? t('breadcrumb.continuation')
               : activeProjectId
               ? isNovelSourceMemory
                 ? memoryLabel
                 : mode === 'continuation' && (currentView === 'pits' || currentView === 'story')
-                  ? currentView === 'pits' ? '续作伏笔' : '续作设定与剧情记忆'
-                  : viewLabels[currentView] || '章节目录'
+                  ? t(currentView === 'pits' ? 'breadcrumb.continuationPits' : 'breadcrumb.continuationStory')
+                  : t(viewLabels[currentView] || 'view.episodes')
               : location.pathname.startsWith('/models')
-                ? '模型与服务商'
+                ? t('breadcrumb.models')
                 : location.pathname.startsWith('/usage')
-                  ? '模型用量与作图日志'
+                  ? t('breadcrumb.usage')
                   : location.pathname.startsWith('/projects')
-                    ? '连载作品库'
-                    : '工作台概览'
+                    ? t('breadcrumb.library')
+                    : t('breadcrumb.overview')
 
     const isFullBleedWorkspace =
         isEditorRoute ||
@@ -219,8 +241,8 @@ export default function AppLayout() {
                     <button
                         type="button"
                         onClick={narrow ? () => setNavOpen(!navOpen) : toggleSidebar}
-                        title={narrow ? '打开导航' : sidebarCollapsed ? '展开导航栏' : '折叠导航栏'}
-                        aria-label={narrow ? '打开导航' : sidebarCollapsed ? '展开导航栏' : '折叠导航栏'}
+                        title={narrow ? t('nav.open') : sidebarCollapsed ? t('nav.expand') : t('nav.collapse')}
+                        aria-label={narrow ? t('nav.open') : sidebarCollapsed ? t('nav.expand') : t('nav.collapse')}
                         aria-expanded={narrow ? navOpen : !sidebarCollapsed}
                         className="w-8 h-8 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors shrink-0"
                         style={{ color: 'var(--text-secondary)' }}
@@ -231,7 +253,7 @@ export default function AppLayout() {
                     <button
                         type="button"
                         onClick={() => navigate('/')}
-                        aria-label="MangaForge 工作台"
+                        aria-label={t('nav.homeAria')}
                         className="flex items-center gap-2 bg-transparent border-0 p-1 rounded-md hover:bg-[var(--bg-hover)] cursor-pointer transition-colors shrink-0"
                         style={{ color: 'var(--text-primary)' }}
                     >
@@ -255,10 +277,10 @@ export default function AppLayout() {
                                     }
                                 }}
                                 style={{ width: 224, maxWidth: '30vw', backgroundColor: 'transparent' }}
-                                aria-label="切换作品"
+                                aria-label={t('nav.projectSwitcher')}
                                 borderless
                             >
-                                <Select.Option value="__all__">全部连载作品</Select.Option>
+                                <Select.Option value="__all__">{t('nav.allProjects')}</Select.Option>
                                 {projects.map((p) => (
                                     <Select.Option key={p.id} value={p.id} label={p.title}>
                                         {p.title}
@@ -274,7 +296,7 @@ export default function AppLayout() {
                             className="text-[13px] bg-transparent border-0 cursor-pointer px-1.5 py-1 rounded-md hover:bg-[var(--bg-hover)]"
                             style={{ color: 'var(--text-secondary)' }}
                         >
-                            连载作品库
+                            {t('view.library')}
                         </button>
                     )}
 
@@ -294,21 +316,21 @@ export default function AppLayout() {
                 <div className="flex items-center gap-2 shrink-0">
                     <div
                         role="group"
-                        aria-label="界面主题"
+                        aria-label={t('common:theme.label')}
                         className="flex items-center rounded-md p-0.5"
                         style={{ border: '1px solid var(--border)', backgroundColor: 'var(--bg-panel)' }}
                     >
-                        {THEMES.map((t) => {
-                            const on = theme === t.key
-                            const ThemeIcon = t.icon
+                        {THEMES.map((option) => {
+                            const on = theme === option.key
+                            const ThemeIcon = option.icon
                             return (
                                 <button
-                                    key={t.key}
+                                    key={option.key}
                                     type="button"
-                                    title={t.label}
-                                    aria-label={`${t.label}主题`}
+                                    title={t(option.labelKey)}
+                                    aria-label={t(option.ariaKey)}
                                     aria-pressed={on}
-                                    onClick={() => setTheme(t.key)}
+                                    onClick={() => setTheme(option.key)}
                                     className="h-6 w-7 rounded-[4px] border-0 flex items-center justify-center cursor-pointer transition-colors hover:text-[var(--text-primary)]"
                                     style={{
                                         backgroundColor: on ? 'var(--accent-subtle)' : 'transparent',
@@ -321,9 +343,38 @@ export default function AppLayout() {
                         })}
                     </div>
 
+                    <div
+                        role="group"
+                        aria-label={t('common:language.label')}
+                        className="flex items-center rounded-md p-0.5"
+                        style={{ border: '1px solid var(--border)', backgroundColor: 'var(--bg-panel)' }}
+                    >
+                        {LOCALES.map((option) => {
+                            const on = locale === option.code
+                            return (
+                                <button
+                                    key={option.code}
+                                    type="button"
+                                    lang={option.code}
+                                    title={t(option.labelKey)}
+                                    aria-label={t(option.labelKey)}
+                                    aria-pressed={on}
+                                    onClick={() => changeLocale(option.code)}
+                                    className="h-6 min-w-7 px-1.5 rounded-[4px] border-0 text-[12px] font-medium cursor-pointer transition-colors hover:text-[var(--text-primary)]"
+                                    style={{
+                                        backgroundColor: on ? 'var(--accent-subtle)' : 'transparent',
+                                        color: on ? 'var(--accent)' : 'var(--text-muted)',
+                                    }}
+                                >
+                                    {option.short}
+                                </button>
+                            )
+                        })}
+                    </div>
+
                     <button
                         type="button"
-                        aria-label="新建作品"
+                        aria-label={t('nav.createProject')}
                         onClick={() => navigate('/projects?create=1')}
                         className="h-8 px-2.5 rounded-md flex items-center gap-1.5 text-[13px] font-medium cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
                         style={{
@@ -333,7 +384,7 @@ export default function AppLayout() {
                         }}
                     >
                         <IconPlus size={14} />
-                        <span className="hidden sm:inline">新建作品</span>
+                        <span className="hidden sm:inline">{t('nav.createProject')}</span>
                     </button>
                 </div>
             </header>
@@ -361,10 +412,10 @@ export default function AppLayout() {
                         transform: narrow && !navOpen ? 'translateX(-100%)' : undefined,
                         boxShadow: drawerOpen ? 'var(--shadow-pop)' : undefined,
                     }}
-                    aria-label="全局导航"
+                    aria-label={t('nav.ariaLabel')}
                 >
                     <nav className="flex-1 py-2">
-                        <SectionHead collapsed={collapsed}>工作室</SectionHead>
+                        <SectionHead collapsed={collapsed}>{t('nav.studio')}</SectionHead>
                         <div className="px-2 space-y-0.5">
                             {GLOBAL_ITEMS.map((item) => (
                                 <NavItem
@@ -372,7 +423,7 @@ export default function AppLayout() {
                                     active={location.pathname === item.path}
                                     collapsed={collapsed}
                                     icon={item.icon}
-                                    label={item.label}
+                                    label={t(item.labelKey)}
                                     onClick={() => navigate(item.path)}
                                 />
                             ))}
@@ -381,11 +432,11 @@ export default function AppLayout() {
                         {activeProjectId ? (
                             <>
                                 <SectionHead collapsed={collapsed}>
-                                    <span title={activeProject?.title}>{activeProject?.title || '当前连载'}</span>
+                                    <span title={activeProject?.title}>{activeProject?.title || t('nav.currentProject')}</span>
                                 </SectionHead>
                                 <div className="px-2 space-y-0.5">
                                     {PROJECT_VIEW_ITEMS.map((item) => {
-                                        const label = viewLabels[item.key] || item.label
+                                        const label = viewLabels[item.key] || item.labelKey
                                         const active = item.key === 'novel'
                                             ? isNovelRoute
                                             : !isNovelRoute && !isContinuationRoute && !isEpisodeRoute && !isEditorRoute && !isMangaDexRoute && currentView === item.key
@@ -395,7 +446,7 @@ export default function AppLayout() {
                                                 active={active}
                                                 collapsed={collapsed}
                                                 icon={item.icon}
-                                                label={label}
+                                                label={t(label)}
                                                 onClick={() => navigate(`/projects/${activeProjectId}${item.key === 'novel' ? '/novel' : `?view=${item.key}`}`)}
                                             />
                                         )
@@ -404,7 +455,7 @@ export default function AppLayout() {
                                         active={isMangaDexRoute}
                                         collapsed={collapsed}
                                         icon={IconImport}
-                                        label="MangaDex 导入"
+                                        label={t('nav.mangadexImport')}
                                         onClick={() => navigate(`/projects/${activeProjectId}/imports/mangadex`)}
                                     />
                                 </div>
@@ -412,7 +463,7 @@ export default function AppLayout() {
                         ) : (
                             !collapsed && projects.length > 0 && (
                                 <>
-                                    <SectionHead collapsed={collapsed}>最近作品</SectionHead>
+                                    <SectionHead collapsed={collapsed}>{t('nav.recent')}</SectionHead>
                                     <div className="px-2 space-y-0.5">
                                         {projects.slice(0, 6).map((p) => (
                                             <NavItem
