@@ -1,0 +1,33 @@
+{
+  "hero": {
+    "title": "长篇连载漫画的知识图谱、分镜编辑与续画工作台",
+    "description": "围绕人物命运演进、伏笔跨话闭环与参考图一致渲染构建的专业创作环境。选择下方连载进入章节目录、人物星图、伏笔时间线或漫画画布。",
+    "allProjects": "全部作品 ({{count}})",
+    "createProject": "新建连载工程"
+  },
+  "recent": {
+    "title": "最近编辑的连载作品",
+    "openLibrary": "进入作品库",
+    "emptyTitle": "尚无连载工程",
+    "emptyDescription": "这里会列出最近编辑的作品，先创建第一部。",
+    "createFirst": "创建第一部作品",
+    "episodeProgress": "{{done}} / {{count}} 话",
+    "defaultDescription": "点击进入章节目录与设定工作台",
+    "characters": "人物图谱",
+    "pits": "伏笔轨迹",
+    "qa": "剧情考据"
+  },
+  "workflow": {
+    "title": "创作流水线",
+    "importTitle": "原稿导入与归档",
+    "importDesc": "导入本地图片、ZIP 或 MangaDex 连载，按分支维护章节谱系。",
+    "parseTitle": "多模态剧情解析",
+    "parseDesc": "提取事件、角色生命状态迭代、逐页对白并裁切视觉参考图。",
+    "knowledgeTitle": "知识图谱与伏笔账本",
+    "knowledgeDesc": "通过人物关系图、伏笔甘特轨道与三栏考据工作台管理长程记忆。",
+    "storyboardTitle": "分镜审校与参考生图",
+    "storyboardDesc": "接续所选分支的章节生成分镜、自动校验一致性并单格精修渲染。",
+    "letteringTitle": "画布嵌字与出版导出",
+    "letteringDesc": "在无限画布中调整竖排/横排气泡，输出 PDF、CBZ 与条漫。"
+  }
+}

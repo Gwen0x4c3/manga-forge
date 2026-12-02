@@ -1,0 +1,46 @@
+{
+  "nav": {
+    "open": "Open navigation",
+    "expand": "Expand navigation",
+    "collapse": "Collapse navigation",
+    "ariaLabel": "Main navigation",
+    "studio": "Studio",
+    "recent": "Recent projects",
+    "currentProject": "Current project",
+    "homeAria": "MangaForge studio",
+    "projectSwitcher": "Switch project",
+    "allProjects": "All projects",
+    "createProject": "New project",
+    "mangadexImport": "MangaDex import"
+  },
+  "view": {
+    "overview": "Overview",
+    "library": "Projects",
+    "models": "Models & providers",
+    "usage": "Usage & render log",
+    "novel": "Novel adaptation",
+    "episodes": "Episodes",
+    "characters": "Character graph",
+    "pits": "Foreshadowing tracker",
+    "qa": "Story detective QA",
+    "story": "World & settings",
+    "branches": "Parallel timelines",
+    "assets": "Asset library",
+    "projectUsage": "Model usage"
+  },
+  "breadcrumb": {
+    "editor": "Manga editor",
+    "episode": "Episode reader & drafts",
+    "mangadex": "MangaDex import",
+    "novel": "Novel adaptation",
+    "continuation": "Source continuation plans",
+    "sourcePits": "Source foreshadowing",
+    "sourceStory": "Source facts & settings",
+    "continuationPits": "Continuation foreshadowing",
+    "continuationStory": "Continuation settings & story memory",
+    "models": "Models & providers",
+    "usage": "Model usage & render log",
+    "library": "Projects",
+    "overview": "Overview"
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "app": {
+    "name": "MangaForge",
+    "title": "MangaForge · AI 漫画创作工作台",
+    "description": "MangaForge：导入漫画或小说，理解剧情与人物，分镜、绘制、排字并导出下一话的 AI 漫画创作工作台。"
+  },
+  "language": {
+    "label": "界面语言",
+    "zh": "简体中文",
+    "en": "English"
+  },
+  "theme": {
+    "label": "界面主题",
+    "light": "浅色",
+    "dark": "深色",
+    "sepia": "护眼",
+    "lightAria": "浅色主题",
+    "darkAria": "深色主题",
+    "sepiaAria": "护眼主题"
+  },
+  "action": {
+    "save": "保存",
+    "cancel": "取消",
+    "delete": "删除",
+    "confirm": "确认",
+    "ok": "确定",
+    "close": "关闭",
+    "edit": "编辑",
+    "retry": "重试",
+    "copy": "复制",
+    "copied": "已复制",
+    "download": "下载",
+    "refresh": "刷新",
+    "search": "搜索",
+    "back": "返回",
+    "create": "新建",
+    "upload": "上传",
+    "preview": "预览",
+    "submit": "提交",
+    "reset": "重置",
+    "more": "更多",
+    "collapse": "收起",
+    "expand": "展开",
+    "loading": "加载中…",
+    "open": "打开",
+    "remove": "移除",
+    "apply": "应用",
+    "start": "开始",
+    "stop": "停止",
+    "regenerate": "重新生成",
+    "insert": "插入",
+    "import": "导入",
+    "export": "导出",
+    "selectAll": "全选",
+    "clear": "清空"
+  },
+  "state": {
+    "empty": "暂无数据",
+    "error": "加载失败",
+    "success": "成功",
+    "failed": "失败",
+    "running": "进行中",
+    "pending": "等待中",
+    "unknown": "未知"
+  },
+  "project": {
+    "type": {
+      "manga": "漫画创作",
+      "novel": "小说改编",
+      "mixed": "漫画创作 / 小说改编"
+    }
+  },
+  "episode": {
+    "numbered": "第 {{number}} 话",
+    "extra": "番外"
+  },
+  "renderArt": {
+    "lettering": "对白和气泡由本地排版添加。",
+    "continuePage": "分镜确定后，生图模型按版式一次画出整页，每页提交一次漫画原画请求。{{lettering}}",
+    "describePage": "共 {{pages}} 页、{{panels}} 格。每页按指定版式一次画出整页，计划 {{pages}} 次漫画原画请求，复用已有原画时会减少。{{lettering}}",
+    "sourcePage": "第 {{number}} 页原画",
+    "sourcePageWhole": "整页原画"
+  },
+  "visual": {
+    "preset": {
+      "mangaInk": "日漫内页（人物墨线）",
+      "animeCel": "日系动画（赛璐璐）",
+      "animeKeyVisual": "日系动画（主视觉）",
+      "custom": "自定义"
+    },
+    "colorMode": {
+      "color": "全彩",
+      "monochrome": "黑白",
+      "limited": "限定色"
+    },
+    "source": {
+      "book": "原著",
+      "upload": "上传",
+      "official": "漫画原作",
+      "continuation": "上一话续画成稿"
+    }
+  }
+}

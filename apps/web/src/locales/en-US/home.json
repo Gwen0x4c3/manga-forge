@@ -1,0 +1,34 @@
+{
+  "hero": {
+    "title": "Knowledge graph, storyboard editing and continuation workspace for long-running manga",
+    "description": "A professional studio built around character arcs, foreshadowing that pays off across chapters, and consistent reference-based rendering. Pick a series below to open its episodes, character graph, foreshadowing timeline or manga canvas.",
+    "allProjects": "All projects ({{count}})",
+    "createProject": "New project"
+  },
+  "recent": {
+    "title": "Recently edited projects",
+    "openLibrary": "Open project library",
+    "emptyTitle": "No projects yet",
+    "emptyDescription": "Recently edited projects will be listed here. Create your first one to get started.",
+    "createFirst": "Create your first project",
+    "episodeProgress_one": "{{done}} / {{count}} chapter",
+    "episodeProgress_other": "{{done}} / {{count}} chapters",
+    "defaultDescription": "Click to open the episodes and settings workspace",
+    "characters": "Character graph",
+    "pits": "Foreshadowing tracker",
+    "qa": "Story research"
+  },
+  "workflow": {
+    "title": "Creation pipeline",
+    "importTitle": "Manuscript import & archiving",
+    "importDesc": "Import local images, ZIP archives or MangaDex series, and keep a chapter family tree for each branch.",
+    "parseTitle": "Multimodal story analysis",
+    "parseDesc": "Extract events, character life-state changes and page-by-page dialogue, and crop visual reference images.",
+    "knowledgeTitle": "Knowledge graph & foreshadowing ledger",
+    "knowledgeDesc": "Manage long-range memory with a character relationship graph, foreshadowing Gantt tracks and a three-pane research workbench.",
+    "storyboardTitle": "Storyboard review & reference-based rendering",
+    "storyboardDesc": "Generate storyboards that continue the selected branch, check consistency automatically and refine each panel's rendering.",
+    "letteringTitle": "Canvas lettering & export",
+    "letteringDesc": "Adjust vertical and horizontal speech balloons on an infinite canvas, then export PDF, CBZ or webtoon strips."
+  }
+}

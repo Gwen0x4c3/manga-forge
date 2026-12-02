@@ -1,0 +1,200 @@
+{
+  "title": "Novel adaptation",
+  "tab": {
+    "source": "Source & evidence",
+    "visual": "Visual settings",
+    "plan": "Episodes & asset presets"
+  },
+  "nav": {
+    "aria": "Adaptation views",
+    "viewEpisodes": "View adapted episode list"
+  },
+  "volume": {
+    "label": "Vol. {{number}}",
+    "titled": "Vol. {{number}} {{title}}"
+  },
+  "chapter": {
+    "numbered": "Episode {{number}}",
+    "listAria": "Source table of contents",
+    "select": "Select chapter",
+    "count_one": "{{count}} chapter",
+    "count_other": "{{count}} chapters",
+    "readingAria": "Chapter reading",
+    "textAria": "Chapter source text",
+    "loadError": "Failed to load the chapter text."
+  },
+  "analysis": {
+    "pending": "Not understood",
+    "running": "Understanding",
+    "completed": "Understood",
+    "failed": "Understanding failed",
+    "notApplicable": "Illustration set"
+  },
+  "paragraph": {
+    "numbered": "Paragraph {{number}}"
+  },
+  "understand": {
+    "scope": "Batch understanding scope",
+    "scopeAll": "All pending chapters",
+    "scopeAllButton": "Understand all pending chapters",
+    "scopeVolumeButton": "Understand this volume",
+    "allDone": "All chapters in the selected scope are already understood",
+    "chapterDone": "Chapter understanding complete",
+    "progress_one": "{{completed}} / {{total}} chapter",
+    "progress_other": "{{completed}} / {{total}} chapters",
+    "status": {
+      "completed": "Understanding complete",
+      "failed": "Understanding run ended",
+      "queued": "Queued",
+      "retrying": "Retrying",
+      "running": "Understanding"
+    },
+    "failedProgress": "Completed",
+    "retry": "Retry understanding",
+    "chapter": "Understand this chapter",
+    "batch": "Batch understanding"
+  },
+  "source": {
+    "emptyTitle": "Import the novel to read the source and understand chapters here.",
+    "emptyHint": "Enter chapters one by one starting from episode 1, or import a whole volume at once.",
+    "scenes": "Scenes",
+    "evidence": "Source evidence in this chapter",
+    "evidenceCount_one": "{{count}} item",
+    "evidenceCount_other": "{{count}} items",
+    "allForeshadowing": "Book-wide foreshadowing",
+    "allFacts": "Book-wide facts & settings",
+    "noEvidence": "No evidence entries for this chapter yet.",
+    "importVolume": "Import volume",
+    "loadError": "Failed to load the novel library.",
+    "createTitle": "Create the novel library",
+    "createHint": "After importing the novel text, understand it chapter by chapter and plan the manga episodes.",
+    "createButton": "Create novel library"
+  },
+  "finding": {
+    "kind": {
+      "fact": "Source facts",
+      "foreshadow": "Source foreshadowing",
+      "character": "Characters",
+      "location": "Locations",
+      "item": "Items"
+    },
+    "stage": {
+      "planted": "Planted",
+      "echoed": "Echoed",
+      "resolved": "Resolved"
+    },
+    "evidenceCount_one": "{{count}} source passage",
+    "evidenceCount_other": "{{count}} source passages"
+  },
+  "visual": {
+    "title": "Project visual settings",
+    "description": "The output language is fixed when the episode plan is created. Each episode adopts the work's art style when its storyboard is first generated, and keeps it on continuation runs.",
+    "world": "World",
+    "era": "Era",
+    "region": "Region",
+    "colorMode": "Color mode",
+    "imageBackend": "Project image backend",
+    "backendDefault": "Use the image binding from the model hub",
+    "backendCodex": "Use local Codex image generation for this project",
+    "backendAgy": "Use Agy image generation for this project",
+    "stylePreset": "Style preset",
+    "style": "Style description",
+    "castNotes": "Character design constraints",
+    "tags": "Style tags (comma-separated)",
+    "save": "Save visual settings",
+    "saved": "Visual settings saved",
+    "loadError": "Failed to load the visual settings."
+  },
+  "style": {
+    "referencesTitle": "Style references",
+    "hint": "Pick the book cover or illustrations, or upload your own images. Once saved they are used for drawing; you can also detect the style first and then edit the suggestion.",
+    "loadError": "Failed to load the style references.",
+    "referenceTag": "Ref {{number}}",
+    "uploadLabel": "Upload a style reference",
+    "analyzeSelected": "Detect style from selected images",
+    "analyzeBook": "Detect style from book images",
+    "suggestionAria": "Style suggestion",
+    "suggested": "Suggested style",
+    "apply": "Use suggested style",
+    "applyColor": "Use suggested color mode ({{mode}})"
+  },
+  "import": {
+    "button": "Import chapter",
+    "title": "Import chapter",
+    "saveAlbum": "Save illustration set",
+    "saveChapter": "Save chapter",
+    "albumSaved": "Illustration set saved, you can add images now",
+    "chapterSaved": "Chapter saved",
+    "volume": "Volume",
+    "newVolume": "New volume",
+    "order": "Position in volume",
+    "newVolumeNumber": "New volume number",
+    "volumeTitle": "Volume title (optional)",
+    "volumeTaken": "This volume number already exists; pick it under Volume.",
+    "kindAria": "Chapter type",
+    "kindText": "Text chapter",
+    "kindIllustrations": "Illustration set",
+    "chapterTitle": "Chapter title",
+    "titlePlaceholderAlbum": "Color pages",
+    "titlePlaceholder": "Episode 1 First love × prelude",
+    "defaultAlbumTitle": "Illustrations",
+    "albumHint": "After saving, upload this chapter's images under “Source illustrations”.",
+    "body": "Chapter text",
+    "bodyPlaceholder": "Paste this episode's text here; subheadings stay inside the chapter.",
+    "file": "Or upload a chapter file (UTF-8 TXT / MD, up to 16 MiB)",
+    "removeFile": "Remove selected file",
+    "tooLarge": "The chapter text exceeds 16 MiB; check the selected content."
+  },
+  "illustration": {
+    "title": "Source illustrations",
+    "add": "Add illustration",
+    "added": "Source illustration added",
+    "empty": "No source illustrations in this chapter yet; use “Add illustration” to upload color pages from the book.",
+    "cover": "Source cover",
+    "source": "Source reference",
+    "status": {
+      "pending": "Not identified",
+      "running": "Identifying",
+      "assigned": "Character linked",
+      "unassigned": "Character unconfirmed",
+      "failed": "Identification failed",
+      "manual": "Confirmed manually",
+      "vision": "Matched automatically"
+    },
+    "character": "Linked character",
+    "characterPlaceholder": "Select a character asset",
+    "identifying": "Identifying",
+    "identify": "Identify characters in image",
+    "reidentify": "Re-identify characters in image",
+    "confirm": "Confirm character link",
+    "clear": "Clear link",
+    "matchChapterHint": "Understand this chapter to match characters.",
+    "matchVolumeHint": "Understand a text chapter in this volume to match characters.",
+    "matchLead": "You can also add characters in the",
+    "matchLink": "asset library",
+    "matchTrail": "as well.",
+    "uploadTitle": "Add source illustration",
+    "uploadOk": "Add illustration",
+    "uploadOkAria": "Add source illustration",
+    "file": "Illustration file",
+    "paragraph": "Source paragraph (optional)",
+    "caption": "Caption (optional)"
+  },
+  "uploadVolume": {
+    "title": "Import novel volume",
+    "imported": "Novel volume imported",
+    "ok": "Import & detect chapters",
+    "titleField": "Volume title (optional)",
+    "number": "Volume number (optional)",
+    "file": "Upload TXT, Markdown or EPUB",
+    "paste": "Or paste the novel text",
+    "placeholder": "Chapter 1 Rainy night\n\nPut each chapter title on its own line."
+  },
+  "output": {
+    "label": "Output & lettering language",
+    "custom": "Other language code (BCP 47)",
+    "code": "Language code",
+    "codePlaceholder": "e.g. pt-BR",
+    "invalid": "Enter a valid language code"
+  }
+}

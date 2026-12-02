@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import { storageFileUrl } from '@/services/project'
 import type { StoryBranchTreeNode } from '@/services/project'
 
@@ -11,13 +12,14 @@ interface Props {
 }
 
 export default function BranchTreeGraph({ projectId, branches, activeBranchId, onSelectBranch }: Props) {
+    const { t } = useTranslation(['storyAtlas', 'common'])
     const navigate = useNavigate()
 
     if (branches.length === 0) {
         return (
             <div className="mf-empty">
-                <div className="mf-empty-title text-[14px]">还没有分支</div>
-                <div className="text-[13px]">暂无世界线分支</div>
+                <div className="mf-empty-title text-[14px]">{t('branchTree.emptyTitle')}</div>
+                <div className="text-[13px]">{t('branchTree.emptyDescription')}</div>
             </div>
         )
     }
@@ -32,9 +34,9 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
         <div className="space-y-4">
             <div className="flex items-center justify-between gap-4 text-[13px]" style={{ color: 'var(--text-muted)' }}>
                 <p className="m-0">
-                    从选定章节派生平行剧情线，查看各分支的章节与分叉点
+                    {t('branchTree.intro')}
                 </p>
-                <span className="mf-num shrink-0">{`${branches.length} 条分支`}</span>
+                <span className="mf-num shrink-0">{t('branchTree.count', { count: branches.length })}</span>
             </div>
 
             <ul className="m-0 p-0 list-none border-t" style={{ borderColor: 'var(--border)' }}>
@@ -60,31 +62,33 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
                                             className="text-[12px] px-1.5 py-0.5 rounded-[4px] border"
                                             style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                                         >
-                                            默认分支
+                                            {t('branchTree.default')}
                                         </span>
                                     )}
                                     {parentBranch && (
                                         <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                                            {`分叉自 ${parentBranch.name}${baseEpNo !== null ? `，第 ${baseEpNo} 话` : ''}`}
+                                            {baseEpNo !== null
+                                                ? t('branchTree.forkedFromEpisode', { branch: parentBranch.name, number: baseEpNo })
+                                                : t('branchTree.forkedFrom', { branch: parentBranch.name })}
                                         </span>
                                     )}
                                     <span className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
-                                        {`${branch.episode_count} 话`}
+                                        {t('episode.count', { count: branch.episode_count })}
                                     </span>
                                     {isActive && (
-                                        <span className="text-[12px]" style={{ color: 'var(--accent)' }}>当前分支</span>
+                                        <span className="text-[12px]" style={{ color: 'var(--accent)' }}>{t('branchTree.current')}</span>
                                     )}
                                 </div>
                                 {!isActive && (
                                     <Button size="small" theme="light" onClick={() => onSelectBranch(branch.id)}>
-                                        切换至此分支
+                                        {t('branchTree.switchTo')}
                                     </Button>
                                 )}
                             </div>
 
                             {branch.episodes.length === 0 ? (
                                 <div className="text-[13px] py-1" style={{ color: 'var(--text-muted)' }}>
-                                    该分支暂无章节
+                                    {t('branchTree.noEpisodes')}
                                 </div>
                             ) : (
                                 <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -123,10 +127,10 @@ export default function BranchTreeGraph({ projectId, branches, activeBranchId, o
                                                 <div className="min-w-0 flex-1 space-y-0.5">
                                                     <div className="flex items-center gap-2 text-[12px]">
                                                         <span className="font-semibold mf-num" style={{ color: 'var(--text-primary)' }}>
-                                                            {`第 ${ep.label} 话`}
+                                                            {t('common:episode.numbered', { number: ep.label })}
                                                         </span>
                                                         {ep.source === 'generated' && (
-                                                            <span style={{ color: 'var(--text-muted)' }}>续画</span>
+                                                            <span style={{ color: 'var(--text-muted)' }}>{t('episode.generated')}</span>
                                                         )}
                                                     </div>
                                                     <Link

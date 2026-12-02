@@ -1,0 +1,224 @@
+{
+  "mode": {
+    "characters": "Character graph",
+    "pits": "Foreshadowing timeline",
+    "qa": "Story detective",
+    "branches": "Parallel timeline branch tree"
+  },
+  "stat": {
+    "characters_one": "{{count}} character",
+    "characters_other": "{{count}} characters",
+    "relations_one": "{{count}} relation",
+    "relations_other": "{{count}} relations",
+    "episodes_one": "{{count}} episode",
+    "episodes_other": "{{count}} episodes",
+    "pits": "Foreshadowing: {{open}} open, {{resolved}} resolved",
+    "sourceChapters_one": "{{count}} source chapter",
+    "sourceChapters_other": "{{count}} source chapters",
+    "sourceClues_one": "{{count}} source clue",
+    "sourceClues_other": "{{count}} source clues"
+  },
+  "branch": {
+    "mainSuffix": " (main)"
+  },
+  "action": {
+    "refreshing": "Refreshing"
+  },
+  "alert": {
+    "sourceLoadFailed": "Failed to load source evidence"
+  },
+  "error": {
+    "loadFailed": "Failed to load story data. Please try again later.",
+    "cannotLoad": "Unable to load story data"
+  },
+  "branchTree": {
+    "emptyTitle": "No branches yet",
+    "emptyDescription": "No parallel timeline branches",
+    "intro": "Fork parallel storylines from a selected chapter and review each branch's episodes and fork points",
+    "count_one": "{{count}} branch",
+    "count_other": "{{count}} branches",
+    "default": "Default branch",
+    "forkedFrom": "Forked from {{branch}}",
+    "forkedFromEpisode": "Forked from {{branch}}, chapter {{number}}",
+    "current": "Current branch",
+    "switchTo": "Switch to this branch",
+    "noEpisodes": "No episodes in this branch yet"
+  },
+  "episode": {
+    "count_one": "{{count}} episode",
+    "count_other": "{{count}} episodes",
+    "generated": "Continuation"
+  },
+  "format": {
+    "listSeparator": ", "
+  },
+  "detective": {
+    "leadFallback": "The protagonist",
+    "presetSummary": "Summarize the key turning points and suspense of the main plot so far",
+    "presetCharacter": "{{name}}'s core abilities, verbal tics and key items shown in the chapters released so far",
+    "presetPits": "List the current high-priority unresolved foreshadowing and entry points for resolving it in the next chapter",
+    "askFailed": "Failed to query the Story Bible. Check that the backend service is running.",
+    "placeholder": "Ask a lore or story question (answered from indexed chapter memory and source evidence)…",
+    "submit": "Search & analyze",
+    "presets": "Common topics",
+    "historyTitle": "Research log: {{count}}",
+    "historyCitations_one": "{{count}} source citation",
+    "historyCitations_other": "{{count}} source citations",
+    "historyCharacters_one": "{{count}} character",
+    "historyCharacters_other": "{{count}} characters",
+    "loading": "Searching chapter summaries, character state tracks, the foreshadowing ledger and chapter source citations…",
+    "citationCount_one": "{{count}} evidence excerpt",
+    "citationCount_other": "{{count}} evidence excerpts",
+    "relatedCharacters": "Related characters:",
+    "evidenceChain": "Source evidence chain: {{count}} citations",
+    "citationArtAlt": "Source page for chapter {{number}}",
+    "locateSource": "Open source",
+    "emptyTitle": "Story research & lore checks",
+    "emptyDescription": "Type a question above or click a common topic. Answers are based strictly on the indexed chapters, character profiles and foreshadowing ledger, and each one lists a traceable source evidence chain underneath."
+  },
+  "pit": {
+    "groupAll": "All foreshadowing ({{count}})",
+    "groupOpen": "Open foreshadowing ({{count}})",
+    "groupResolved": "Resolved ({{count}})",
+    "filterStatusAll": "All statuses",
+    "filterStatusOpen": "Open ({{count}})",
+    "filterStatusResolved": "Resolved ({{count}})",
+    "filterPriorityAll": "All priorities",
+    "filterPriorityHigh": "High priority only (P8+)",
+    "groupByStatus": "Group by status",
+    "legendPlanted": "Planted",
+    "legendClue": "Clue",
+    "legendResolved": "Resolved",
+    "legendHighPriority": "High priority",
+    "zoomOutAria": "Zoom timeline out",
+    "zoomInAria": "Zoom timeline in",
+    "arcRange": "Chapters {{from}}–{{to}}",
+    "emptyTitle": "No matching foreshadowing",
+    "emptyDescription": "No foreshadowing records match the current filters",
+    "trackTitle": "Foreshadowing tracks ({{count}})",
+    "priority": "Priority",
+    "plantedAt": "Planted in chapter {{number}}",
+    "resolvedAt": "Resolved in chapter {{number}}",
+    "inProgress": "In progress",
+    "trackAria": "Foreshadowing timeline for {{title}}",
+    "inspectorTitle": "Foreshadowing record",
+    "statusResolved": "Resolved",
+    "statusOpen": "Open",
+    "inspectorPriority": "Priority P{{priority}}",
+    "details": "Details",
+    "trigger": "Resolution trigger",
+    "sources": "Source manuscript",
+    "plantedIn": "Planted in chapter {{number}}",
+    "resolvedIn": "Resolved in chapter {{number}}",
+    "clueNodes": "Clue progression nodes: {{count}}",
+    "noClues": "No clue progression recorded yet",
+    "emptySelectionTitle": "Nothing selected",
+    "emptySelectionDescription": "Select a foreshadowing track on the left to see details and source references"
+  },
+  "clue": {
+    "tooltipWithEpisode": "Chapter {{number}} clue: {{text}}",
+    "tooltip": "Clue: {{text}}",
+    "fallbackLabel": "Clue"
+  },
+  "role": {
+    "protagonist": "Protagonist",
+    "main": "Main character",
+    "antagonist": "Antagonist",
+    "support": "Supporting"
+  },
+  "vital": {
+    "label": "Vital status",
+    "alive": "Alive",
+    "injured": "Injured / incapacitated",
+    "missing": "Missing",
+    "sealed": "Sealed",
+    "deceased": "Deceased"
+  },
+  "vitalSource": {
+    "auto": "Source: auto-derived from the story"
+  },
+  "vitalLock": {
+    "alive": "Manual lock: Alive",
+    "injured": "Manual lock: Injured / incapacitated",
+    "missing": "Manual lock: Missing",
+    "sealed": "Manual lock: Sealed",
+    "deceased": "Manual lock: Deceased (no revival in continuations)"
+  },
+  "badge": {
+    "deceased": "Dead"
+  },
+  "graph": {
+    "emptyTitle": "No character nodes yet",
+    "emptyNovelDescription": "No character data yet. Analyze the source chapters in the novel studio first.",
+    "emptyDescription": "No character nodes extracted yet. Run multimodal story analysis on an episode first.",
+    "searchPlaceholder": "Search characters or aliases…",
+    "roleFilterAll": "All roles",
+    "roleFilterLabel": "Role",
+    "roleFilterProtagonist": "Protagonist",
+    "roleFilterMain": "Main cast",
+    "roleFilterSupport": "Supporting",
+    "roleFilterAntagonist": "Antagonist",
+    "vitalFilterAll": "Any status",
+    "vitalFilterLabel": "Status",
+    "vitalFilterAlive": "Alive",
+    "vitalFilterDeceased": "Deceased",
+    "vitalFilterInjured": "Injured",
+    "vitalFilterMissing": "Missing",
+    "vitalFilterSealed": "Sealed",
+    "focusToggle": "Focus connections",
+    "statCharacters": "characters",
+    "statNovelEdges": "manga co-occurrences",
+    "statEdges": "links",
+    "ariaLabel_one": "Character graph, {{count}} character",
+    "ariaLabel_other": "Character graph, {{count}} characters",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "zoomReset": "Reset view and node positions",
+    "inspectorTitle": "Graph inspector",
+    "emptySelectionTitle": "Nothing selected",
+    "emptySelectionDescription": "Click a character node or a link in the graph to see details"
+  },
+  "character": {
+    "inspectorTitle": "Character profile",
+    "sourceEvidence_one": "Source evidence in {{count}} chapter",
+    "sourceEvidence_other": "Source evidence in {{count}} chapters",
+    "sourceEvidencePending": "Source chapter evidence",
+    "appearances_one": "Appears in {{count}} episode",
+    "appearances_other": "Appears in {{count}} episodes",
+    "aliases": "Aliases: {{aliases}}",
+    "bio": "Character bio",
+    "speechStyle": "Speech style: ",
+    "sources": "Source chapter references",
+    "sourceChapter": "{{volume}}, {{chapter}}",
+    "paragraph": "Paragraph {{number}}",
+    "coOccurrences": "Adaptation co-occurrences: {{count}}",
+    "related": "Related characters: {{count}}",
+    "viewRelationAria": "View relation with {{name}}",
+    "coOccurrence_one": "{{count}} co-occurrence",
+    "coOccurrence_other": "{{count}} co-occurrences",
+    "outfits": "Outfits: {{count}}",
+    "stateTimelineNovel": "Adaptation state changes: {{count}}",
+    "stateTimeline": "State changes: {{count}}",
+    "noStateChanges": "No cross-episode state changes recorded"
+  },
+  "alias": {
+    "inputAria": "Character aliases",
+    "placeholder": "Separate aliases with commas",
+    "edit": "Edit aliases"
+  },
+  "edge": {
+    "inspectorTitle": "Co-occurrence",
+    "and": "and",
+    "weight": "Co-occurrence weight {{count}}",
+    "sharedEpisodesNovel": "Adaptation chapters together: ",
+    "sharedEpisodes": "Shared chapters: ",
+    "moments": "Shared story moments: {{count}}",
+    "noMoments": "The two appear together in the chapters above."
+  },
+  "toast": {
+    "statusAuto": "{{name}} restored to the auto-derived story state",
+    "statusLocked": "{{name}} locked as \"{{status}}\"",
+    "statusUpdateFailed": "Failed to update the character's vital status",
+    "aliasesSaved": "Character aliases saved"
+  }
+}

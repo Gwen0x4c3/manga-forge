@@ -1,0 +1,109 @@
+{
+  "title": "模型用量与作图日志",
+  "subtitle": "实时统计全部 LLM 对话、向量嵌入与图像生成调用的输入/输出 Token、Prompt 缓存读写命中率、模型分布与耗时。",
+  "op": {
+    "understand": "多模态剧情理解",
+    "understand_novel_chapter": "小说章节理解",
+    "novel_storyboard": "小说改编分镜",
+    "novel_design": "小说资产定稿",
+    "recognize_novel_illustration": "原著插图识别",
+    "analyze_novel_style": "小说画风识别",
+    "novel_lettering": "漫画成稿换字",
+    "script": "分镜剧本生成",
+    "script_retry": "分镜审校重写",
+    "consistency_check": "连续性审校",
+    "story_qa": "剧情侦探 QA",
+    "render_plan": "Render Agent 调度",
+    "summarize_compress": "长程摘要压缩",
+    "embedding": "向量嵌入",
+    "image_generate": "分格作图",
+    "image_inpaint": "局部重绘",
+    "llm_chat": "LLM 对话"
+  },
+  "kind": {
+    "llm": "LLM",
+    "image": "作图",
+    "embedding": "Embedding"
+  },
+  "col": {
+    "model": "模型",
+    "kind": "类型",
+    "calls": "调用数",
+    "callsFailed": "({{count}} 失败)",
+    "inputTokens": "输入 Token",
+    "outputTokens": "输出 Token",
+    "cacheReadWrite": "缓存读 / 写",
+    "cacheRate": "缓存率",
+    "images": "出图数",
+    "avgDuration": "平均耗时",
+    "time": "时间",
+    "kindOp": "类型 / 阶段",
+    "scope": "所属作品 / 章节",
+    "episode": "章节 / 分格",
+    "input": "输入",
+    "output": "输出",
+    "cacheRead": "缓存读",
+    "cacheWrite": "缓存写",
+    "reasoning": "思考",
+    "detail": "作图详情",
+    "duration": "耗时",
+    "status": "状态"
+  },
+  "tooltip": {
+    "cacheReadWrite": "读: {{read}} / 写: {{write}}",
+    "fail": "调用失败"
+  },
+  "episodeLabel": "第{{label}}话",
+  "imagesCount": "{{count}} 张",
+  "refImages": "{{count}} 张参考图",
+  "range": {
+    "all": "全部时间",
+    "last7": "最近 7 天",
+    "last30": "最近 30 天"
+  },
+  "totalDuration": "累计耗时",
+  "refresh": "刷新统计",
+  "loadFailedSummary": "用量统计加载失败，请稍后重试。",
+  "retry": "重试",
+  "stats": {
+    "totalTokens": "总 Token",
+    "exactTotal": "精确总计 {{count}} tokens",
+    "input": "输入",
+    "output": "输出",
+    "cacheHitRate": "缓存命中率",
+    "cacheReadOverInput": "缓存读 / 输入",
+    "cacheRead": "缓存读",
+    "cacheWrite": "缓存写",
+    "requests": "请求次数",
+    "callsUnit": "次对话与理解",
+    "avgDuration": "平均耗时",
+    "embedCalls": "Embed {{count}} 次",
+    "imageRecords": "作图记录",
+    "imagesUnit": "张",
+    "imageCalls": "调用 {{count}} 次",
+    "avg": "平均",
+    "failedCalls": "({{count}} 失败)"
+  },
+  "trend": {
+    "title": "每日 Token 与出图趋势",
+    "days": "{{count}} 天",
+    "tooltip": "{{date}}，总 Token {{tokens}}（缓存读 {{cacheRead}}），LLM {{count}} 次，出图 {{images}} 张",
+    "legendTotal": "总 Token",
+    "legendCache": "其中缓存读"
+  },
+  "byModel": {
+    "title": "按模型统计",
+    "emptyTitle": "暂无模型调用记录",
+    "emptyBody": "执行剧情理解、剧情侦探 QA、分镜生成或渲染作图后将自动记录。"
+  },
+  "records": {
+    "title": "调用与作图明细",
+    "allKinds": "全部类型",
+    "onlyLlm": "仅 LLM",
+    "onlyImage": "仅作图记录",
+    "onlyEmbedding": "仅 Embedding",
+    "allModels": "全部模型",
+    "loadFailed": "调用明细加载失败，请稍后重试。",
+    "emptyTitle": "暂无调用明细记录"
+  }
+}

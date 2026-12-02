@@ -6,6 +6,7 @@ This file records user-facing changes to MangaForge. New entries go under
 ## [Unreleased]
 
 - Manga continuations stage the next novel passage with cast portraits and earlier manga style samples. The illustrated guide shows the source selection, storyboard inputs and a side-by-side comparison with an official panel.
+- The workbench interface switches between Simplified Chinese and English from the header, remembers the choice, and opens in the browser language when it is one of the two. Built-in widget text follows the same language.
 
 ## [0.2.0] - 2026-12-01
 

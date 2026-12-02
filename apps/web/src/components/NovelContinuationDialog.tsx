@@ -7,6 +7,7 @@ import { storageFileUrl } from '@/services/project'
 import type { NovelContinuationSelection, NovelPlan, NovelSourceRange } from '@/services/novel'
 import { Field } from '@/pages/NovelStudio/fields'
 import UploadNovelVolume from './UploadNovelVolume'
+import { Trans, useTranslation } from 'react-i18next'
 
 interface Props {
     projectId: string
@@ -22,6 +23,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
     onPlan: (selection: NovelContinuationSelection) => void
     pending: boolean
 }) {
+    const { t } = useTranslation('novelPlanning')
     const [candidateIndex, setCandidateIndex] = useState<number>()
     const [manual, setManual] = useState(false)
     const [chapterOverride, setChapterOverride] = useState<string>()
@@ -41,7 +43,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
     })
     const chapterOptions = series.data?.volumes.flatMap(volume => volume.chapters
         .filter(chapter => chapter.analysis_status !== 'not_applicable')
-        .map(chapter => ({ value: chapter.id, label: `卷 ${volume.number} · ${chapter.title}`, status: chapter.analysis_status }))) || []
+        .map(chapter => ({ value: chapter.id, label: t('range.chapterOption', { number: volume.number, title: chapter.title }), status: chapter.analysis_status }))) || []
     const match = useQuery({
         queryKey: ['novel-continuation-match', episodeId, sourceId],
         queryFn: () => novelService.matchContinuation(episodeId, sourceId),
@@ -121,39 +123,39 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
     }
 
     if (series.isLoading) return <Spin />
-    if (series.isError) return <Banner type="danger" closeIcon={null} description="无法读取原著章节。" />
-    if (!chapterOptions.length) return <p role="status" className="m-0 text-[14px]">这部原著还没有正文。导入章节后即可定位。</p>
+    if (series.isError) return <Banner type="danger" closeIcon={null} description={t('range.loadError')} />
+    if (!chapterOptions.length) return <p role="status" className="m-0 text-[14px]">{t('range.empty')}</p>
 
     return (
         <div className="space-y-4">
             {previousChapter && established && (
-                <p className="m-0 text-[13px] text-[var(--text-secondary)]">已画至 {previousChapter.label} 第 {established.end} 段。</p>
+                <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('range.established', { label: previousChapter.label, end: established.end })}</p>
             )}
             <div className="flex flex-wrap items-center gap-2">
-                {match.isFetching && !manual && <span role="status" className="text-[13px]"><Spin size="small" /> 正在匹配漫画结尾与原著…</span>}
-                {match.isError && !manual && <span className="text-[13px] text-[var(--status-danger)]">自动定位失败，可重试或手动选择。</span>}
+                {match.isFetching && !manual && <span role="status" className="text-[13px]"><Spin size="small" /> {t('range.matching')}</span>}
+                {match.isError && !manual && <span className="text-[13px] text-[var(--status-danger)]">{t('range.matchError')}</span>}
                 {!manual && (match.isSuccess || match.isError) && <Button size="small" theme="light"
                     disabled={pending || match.isFetching} onClick={() => {
                         selectCandidate()
                         void match.refetch()
-                    }}>重新定位</Button>}
-                {manual ? <Button size="small" theme="light" disabled={pending} onClick={() => selectCandidate()}>使用 AI 定位</Button>
-                    : <Button size="small" theme="light" disabled={pending} onClick={() => setManual(true)}>手动选择章节与段落</Button>}
+                    }}>{t('range.relocate')}</Button>}
+                {manual ? <Button size="small" theme="light" disabled={pending} onClick={() => selectCandidate()}>{t('range.useAi')}</Button>
+                    : <Button size="small" theme="light" disabled={pending} onClick={() => setManual(true)}>{t('range.manual')}</Button>}
             </div>
             {!manual && matchResult && (
-                <section aria-label="自动定位结果" className="space-y-2">
+                <section aria-label={t('range.resultLabel')} className="space-y-2">
                     <p className="m-0 text-[14px]" role="status">
-                        {matchResult.status === 'recommended' ? '已推荐接续位置。' : matchResult.status === 'ambiguous' ? '找到多个可能的接续位置，请核对依据。' : '暂无可靠的接续位置，请手动选择。'}
+                        {t(matchResult.status === 'recommended' ? 'range.recommended' : matchResult.status === 'ambiguous' ? 'range.ambiguous' : 'range.none')}
                         {matchResult.note && ` ${matchResult.note}`}
                     </p>
                     {candidates.map((item, index) => (
                         <button key={index} type="button" aria-pressed={candidate === item} disabled={pending} onClick={() => selectCandidate(index)}
                             className={`mf-well block w-full cursor-pointer border p-3 text-left text-[13px] leading-5 ${candidate === item ? '!border-[var(--accent)]' : 'border-[var(--border)]'}`}>
-                            <strong className="block">{chapterOptions.find(option => option.value === item.chapter_id)?.label || '原著章节'} 第 {item.start} 段</strong>
+                            <strong className="block">{t('range.candidateHeading', { chapter: chapterOptions.find(option => option.value === item.chapter_id)?.label || t('range.chapterFallback'), start: item.start })}</strong>
                             {item.reason && <span className="block">{item.reason}</span>}
-                            {item.base_page_number && <span className="block">漫画依据 · 第 {item.base_page_number} 页</span>}
-                            {item.evidence && <span className="block text-[var(--text-secondary)]">原文依据 · {item.evidence}</span>}
-                            {item.next_action && <span className="block">接续情节 · {item.next_action}</span>}
+                            {item.base_page_number && <span className="block">{t('range.basePage', { number: item.base_page_number })}</span>}
+                            {item.evidence && <span className="block text-[var(--text-secondary)]">{t('range.evidence', { evidence: item.evidence })}</span>}
+                            {item.next_action && <span className="block">{t('range.nextAction', { action: item.next_action })}</span>}
                         </button>
                     ))}
                 </section>
@@ -161,7 +163,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
             {showRange && (
                 <div className="space-y-3">
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
-                        <Field label="起始章节" labelId="continuation-start-chapter">
+                        <Field label={t('range.startChapter')} labelId="continuation-start-chapter">
                             <Select aria-labelledby="continuation-start-chapter" value={chapterId || undefined} optionList={chapterOptions}
                                 disabled={pending} onChange={value => {
                                     setChapterOverride(String(value))
@@ -171,7 +173,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
                                     setManualSkips([])
                                 }} />
                         </Field>
-                        <Field label="从第几段开始" labelId="continuation-start-paragraph">
+                        <Field label={t('range.startParagraph')} labelId="continuation-start-paragraph">
                             <InputNumber aria-labelledby="continuation-start-paragraph" min={1} max={lastParagraph} precision={0}
                                 value={start || ''} disabled={pending || !chapterId} onChange={value => {
                                     setStartOverride(Number(value))
@@ -184,33 +186,33 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
                             {hasCandidateEvidence && candidate?.evidence_page && (
                                 <a className="mf-link shrink-0 text-center" href={storageFileUrl(candidate.evidence_page.image_path)}
                                     target="_blank" rel="noreferrer">
-                                    <img className="mb-1 block h-28 max-w-24 object-contain" alt="用于定位接续点的漫画原稿"
+                                    <img className="mb-1 block h-28 max-w-24 object-contain" alt={t('range.evidenceAlt')}
                                         src={storageFileUrl(candidate.evidence_page.image_path)} />
-                                    漫画第 {candidate.evidence_page.number} 页
+                                    {t('range.mangaPage', { number: candidate.evidence_page.number })}
                                 </a>
                             )}
                             <div className="min-w-0 space-y-1">
                                 <Link target="_blank" rel="noreferrer" className="mf-link"
-                                    to={`/projects/${sourceId}/novel?tab=source&chapter=${encodeURIComponent(chapterId)}&paragraph=${start}`}>核对第 {start} 段原文</Link>
+                                    to={`/projects/${sourceId}/novel?tab=source&chapter=${encodeURIComponent(chapterId)}&paragraph=${start}`}>{t('range.verifyParagraph', { number: start })}</Link>
                                 <p className="m-0 line-clamp-3 whitespace-pre-wrap text-[var(--text-secondary)]">{paragraph.text}</p>
                             </div>
                         </div>
                     )}
-                    {chapter.isError && <Banner type="danger" closeIcon={null} description="无法读取起始章节的段落。" />}
-                    <Field label="截止章节（到章末）" labelId="continuation-end-chapter">
+                    {chapter.isError && <Banner type="danger" closeIcon={null} description={t('range.paragraphError')} />}
+                    <Field label={t('range.endChapter')} labelId="continuation-end-chapter">
                         <Select aria-labelledby="continuation-end-chapter" value={endChapterId || undefined} optionList={endOptions}
                             disabled={pending || !chapterId} onChange={value => setEndOverride(String(value))} />
                     </Field>
                     {skipRanges.length > 0 && (
                         <div className="space-y-1">
                             <Checkbox checked={skipCovered} disabled={pending} onChange={event => setSkipCovered(Boolean(event.target.checked))}>
-                                跳过 AI 标记为已画过的段落
+                                {t('range.skipCovered')}
                             </Checkbox>
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pl-6 text-[13px]">
                                 {skipRanges.map(range => (
                                     <Link key={`${range.chapter_id}-${range.start}-${range.end}`} target="_blank" rel="noreferrer" className="mf-link"
                                         to={`/projects/${sourceId}/novel?tab=source&chapter=${encodeURIComponent(range.chapter_id)}&paragraph=${range.start}&end=${range.end}`}>
-                                        {chapterOptions.find(option => option.value === range.chapter_id)?.label} 第 {range.start}–{range.end} 段
+                                        {t('range.paragraphRange', { chapter: chapterOptions.find(option => option.value === range.chapter_id)?.label, start: range.start, end: range.end })}
                                     </Link>
                                 ))}
                             </div>
@@ -220,43 +222,43 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
                         <div className="space-y-2">
                             <Button size="small" theme="light" disabled={pending || !paragraph || manualSkips.length + (skipCovered ? skipRanges.length : 0) >= 100} onClick={() => setManualSkips(ranges => [
                                 ...ranges, { chapter_id: chapterId, start, end: start },
-                            ])}>添加跳过段落</Button>
+                            ])}>{t('range.addSkip')}</Button>
                             {manualSkips.map((range, index) => (
                                 <div key={index} className="flex flex-wrap items-center gap-2">
-                                    <span id={`continuation-skip-chapter-${index}`} className="sr-only">第 {index + 1} 个跳过范围的章节</span>
+                                    <span id={`continuation-skip-chapter-${index}`} className="sr-only">{t('range.skipChapterAria', { number: index + 1 })}</span>
                                     <Select size="small" aria-labelledby={`continuation-skip-chapter-${index}`} value={range.chapter_id}
                                         optionList={inRange} style={{ minWidth: 180 }} disabled={pending}
                                         onChange={value => updateSkip(index, { chapter_id: String(value) })} />
-                                    <InputNumber size="small" aria-label={`第 ${index + 1} 个跳过范围起始段`} value={range.start || ''}
+                                    <InputNumber size="small" aria-label={t('range.skipStartAria', { number: index + 1 })} value={range.start || ''}
                                         min={range.chapter_id === chapterId ? start : 1} precision={0} style={{ width: 86 }} disabled={pending}
                                         onChange={value => updateSkip(index, { start: Number(value) })} />
-                                    <span className="text-[13px]">至</span>
-                                    <InputNumber size="small" aria-label={`第 ${index + 1} 个跳过范围结束段`} value={range.end || ''}
+                                    <span className="text-[13px]">{t('range.to')}</span>
+                                    <InputNumber size="small" aria-label={t('range.skipEndAria', { number: index + 1 })} value={range.end || ''}
                                         min={range.start || 1} precision={0} style={{ width: 86 }} disabled={pending}
                                         onChange={value => updateSkip(index, { end: Number(value) })} />
-                                    <Button size="small" theme="borderless" aria-label={`移除第 ${index + 1} 个跳过范围`} disabled={pending}
-                                        onClick={() => setManualSkips(ranges => ranges.filter((_, offset) => offset !== index))}>移除</Button>
+                                    <Button size="small" theme="borderless" aria-label={t('range.removeSkipAria', { number: index + 1 })} disabled={pending}
+                                        onClick={() => setManualSkips(ranges => ranges.filter((_, offset) => offset !== index))}>{t('range.remove')}</Button>
                                 </div>
                             ))}
-                            {!validSkips && <p role="alert" className="m-0 text-[13px] text-[var(--status-danger)]">跳过范围须在选定章节与段落内。</p>}
+                            {!validSkips && <p role="alert" className="m-0 text-[13px] text-[var(--status-danger)]">{t('range.invalidSkips')}</p>}
                         </div>
                     )}
-                    <Field label="原文中第一个未画的动作（可选）" labelId="continuation-first-action">
+                    <Field label={t('range.firstAction')} labelId="continuation-first-action">
                         <TextArea aria-labelledby="continuation-first-action" rows={2} maxCount={1200} value={firstAction} disabled={pending}
-                            onChange={setActionOverride} placeholder="同一段只画了一部分时，说明从哪个动作开始" />
+                            onChange={setActionOverride} placeholder={t('range.firstActionPlaceholder')} />
                     </Field>
                     <div className="space-y-2">
                         <Checkbox checked={followMangaStyle} disabled={pending} onChange={event => setFollowMangaStyle(Boolean(event.target.checked))}>
-                            沿用漫画原稿的线条与配色
+                            {t('range.followStyle')}
                         </Checkbox>
-                        <Checkbox checked={manualLength} disabled={pending} onChange={event => setManualLength(Boolean(event.target.checked))}>手动设置分话篇幅</Checkbox>
+                        <Checkbox checked={manualLength} disabled={pending} onChange={event => setManualLength(Boolean(event.target.checked))}>{t('range.manualLength')}</Checkbox>
                         {manualLength && (
                             <div className="flex flex-wrap gap-3">
-                                <Field label="目标话数" labelId="continuation-episode-count">
+                                <Field label={t('range.episodeCount')} labelId="continuation-episode-count">
                                     <InputNumber aria-labelledby="continuation-episode-count" value={episodeCount || ''} min={1} max={100}
                                         precision={0} disabled={pending} onChange={value => setEpisodeCount(Number(value))} />
                                 </Field>
-                                <Field label="每话页数" labelId="continuation-page-count">
+                                <Field label={t('range.pageCount')} labelId="continuation-page-count">
                                     <InputNumber aria-labelledby="continuation-page-count" value={pageCount || ''} min={1} max={50}
                                         precision={0} disabled={pending} onChange={value => setPageCount(Number(value))} />
                                 </Field>
@@ -265,13 +267,14 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
                     </div>
                     {missingAnalysis && (
                         <p className="m-0 text-[13px] text-[var(--text-secondary)]">
-                            完成所选原著章节的理解后即可创建方案。<Link className="mf-link" target="_blank" rel="noreferrer"
-                                to={`/projects/${sourceId}/novel?tab=source&chapter=${encodeURIComponent(missingAnalysis.value)}`}>去理解「{missingAnalysis.label}」</Link>
+                            {t('range.missingAnalysis')}<Trans ns="novelPlanning" i18nKey="range.understand" values={{ chapter: missingAnalysis.label }}
+                                components={{ link: <Link className="mf-link" target="_blank" rel="noreferrer"
+                                    to={`/projects/${sourceId}/novel?tab=source&chapter=${encodeURIComponent(missingAnalysis.value)}`} /> }} />
                         </p>
                     )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="m-0 text-[13px] text-[var(--text-secondary)]">确认范围后生成分话方案，成稿保存在独立分支。</p>
-                        <Button theme="solid" disabled={!canCreate || pending} loading={pending} onClick={submit}>创建续画方案</Button>
+                        <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('range.confirmHint')}</p>
+                        <Button theme="solid" disabled={!canCreate || pending} loading={pending} onClick={submit}>{t('range.create')}</Button>
                     </div>
                 </div>
             )}
@@ -280,6 +283,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
 }
 
 export default function NovelContinuationDialog({ projectId, episodeId, visible, onClose }: Props) {
+    const { t } = useTranslation('novelPlanning')
     const navigate = useNavigate()
     const client = useQueryClient()
     const [selected, setSelected] = useState<string>()
@@ -306,26 +310,26 @@ export default function NovelContinuationDialog({ projectId, episodeId, visible,
 
     return (
         <>
-            <Modal title="按原著续画" visible={visible} footer={null} width={680}
+            <Modal title={t('dialog.title')} visible={visible} footer={null} width={680}
                 onCancel={() => { if (!plan.isPending && !importTarget) onClose() }}>
                 <div className="max-h-[70vh] space-y-4 overflow-y-auto">
                     {options.isLoading && <Spin />}
-                    {options.isError && <Banner type="danger" closeIcon={null} description="无法读取可用的原著。" />}
+                    {options.isError && <Banner type="danger" closeIcon={null} description={t('dialog.loadError')} />}
                     {options.data && (
                         <>
                             <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                                <Field label="原著小说" labelId="continuation-source">
+                                <Field label={t('dialog.source')} labelId="continuation-source">
                                     <Select aria-labelledby="continuation-source" value={current} disabled={plan.isPending || Boolean(importTarget)}
-                                        placeholder="选择已导入的小说" onChange={value => setSelected(value ? String(value) : undefined)}
+                                        placeholder={t('dialog.sourcePlaceholder')} onChange={value => setSelected(value ? String(value) : undefined)}
                                         optionList={sourceList.map(item => ({ value: item.id, label: item.title }))} />
                                 </Field>
-                                <Button theme="light" disabled={plan.isPending || Boolean(importTarget)} onClick={() => setImportTarget(projectId)}>导入原著</Button>
+                                <Button theme="light" disabled={plan.isPending || Boolean(importTarget)} onClick={() => setImportTarget(projectId)}>{t('dialog.import')}</Button>
                             </div>
                             {!current && <p className="m-0 text-[14px] text-[var(--text-secondary)]">
-                                {sourceList.length ? '选定原著后，自动定位当前漫画的接续位置。' : '先导入小说正文，再定位漫画接续位置。'}
+                                {t(sourceList.length ? 'dialog.selectHint' : 'dialog.importHint')}
                             </p>}
                             {current && current !== projectId && (
-                                <Button size="small" theme="light" disabled={plan.isPending || Boolean(importTarget)} onClick={() => setImportTarget(current)}>给所选原著补卷</Button>
+                                <Button size="small" theme="light" disabled={plan.isPending || Boolean(importTarget)} onClick={() => setImportTarget(current)}>{t('dialog.addVolumes')}</Button>
                             )}
                             {visible && current && <ContinuationRange key={current} episodeId={episodeId} sourceId={current}
                                 established={current === options.data.source_series_id ? options.data.previous_end : null}

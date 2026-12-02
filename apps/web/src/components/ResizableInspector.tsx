@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/stores/app'
 import { IconInspectorToggle } from './StudioIcons'
 
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export default function ResizableInspector({ title, subtitle, headerExtra, children }: Props) {
+    const { t } = useTranslation('episode')
     const { inspectorOpen, inspectorWidth, toggleInspector, setInspectorWidth } = useAppStore()
     // Below 60rem the canvas needs the full width: the pane starts closed until the user opens it.
     const [narrowClosed, setNarrowClosed] = useState(
@@ -46,7 +48,7 @@ export default function ResizableInspector({ title, subtitle, headerExtra, child
             >
                 <button
                     type="button"
-                    title={`展开 ${title}`}
+                    title={t('inspectorPane.expand', { title })}
                     onClick={onToggle}
                     className="w-7 h-7 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)]"
                 >
@@ -77,7 +79,7 @@ export default function ResizableInspector({ title, subtitle, headerExtra, child
                 onPointerDown={onResizeDown}
                 onPointerMove={onResizeMove}
                 onPointerUp={onResizeUp}
-                title="拖拽调整属性栏宽度"
+                title={t('inspectorPane.resize')}
                 className="absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-20 group max-[60rem]:hidden"
             >
                 <div className="w-[2px] h-full mx-auto bg-transparent group-hover:bg-[var(--accent)] transition-colors" />
@@ -101,7 +103,7 @@ export default function ResizableInspector({ title, subtitle, headerExtra, child
                     {headerExtra}
                     <button
                         type="button"
-                        title="折叠右侧面板"
+                        title={t('inspectorPane.collapse')}
                         onClick={onToggle}
                         className="w-7 h-7 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-[var(--text-secondary)]"
                     >

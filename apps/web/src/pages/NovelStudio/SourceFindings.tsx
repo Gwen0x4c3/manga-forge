@@ -1,21 +1,22 @@
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Tag } from '@douyinfe/semi-ui'
 import type { NovelFinding, NovelSeries } from '@/services/novel'
 import { Chevron, summaryClass } from './fields'
 
 const groups = [
-    { kind: 'fact', label: '原著事实' },
-    { kind: 'foreshadow', label: '原著伏笔' },
-    { kind: 'character', label: '人物' },
-    { kind: 'location', label: '场景' },
-    { kind: 'item', label: '道具' },
-]
+    { kind: 'fact', labelKey: 'finding.kind.fact' },
+    { kind: 'foreshadow', labelKey: 'finding.kind.foreshadow' },
+    { kind: 'character', labelKey: 'finding.kind.character' },
+    { kind: 'location', labelKey: 'finding.kind.location' },
+    { kind: 'item', labelKey: 'finding.kind.item' },
+] as const
 
-const clueStages: Record<string, string> = {
-    planted: '铺设',
-    echoed: '呼应',
-    resolved: '回收',
-}
+const clueStages = {
+    planted: 'finding.stage.planted',
+    echoed: 'finding.stage.echoed',
+    resolved: 'finding.stage.resolved',
+} as const
 
 export default function SourceFindings({ projectId, series, findings, onJump }: {
     projectId: string
@@ -23,19 +24,20 @@ export default function SourceFindings({ projectId, series, findings, onJump }: 
     findings: NovelFinding[]
     onJump?: (chapterId: string, paragraph: number) => void
 }) {
+    const { t } = useTranslation('novel')
     const chapterLabels = new Map(series.volumes.flatMap((volume) => volume.chapters.map(
         (chapter) => [chapter.id, { volume: volume.title, chapter: chapter.title }] as const,
     )))
 
     return (
         <div className="space-y-6">
-            {groups.map(({ kind, label }) => {
+            {groups.map(({ kind, labelKey }) => {
                 const entries = findings.filter((item) => item.kind === kind)
                 if (!entries.length) return null
                 return (
                     <section key={kind} className="space-y-0">
                         <h3 className="m-0 flex items-baseline gap-2 text-[13px] font-semibold">
-                            <span>{label}</span>
+                            <span>{t(labelKey)}</span>
                             <span className="mf-label mf-num">{entries.length}</span>
                         </h3>
                         <ul className="m-0 list-none p-0">
@@ -45,7 +47,7 @@ export default function SourceFindings({ projectId, series, findings, onJump }: 
                                         <summary className={`${summaryClass} py-2 text-[14px] font-medium`}>
                                             <Chevron />
                                             <span>{item.name}</span>
-                                            <span className="mf-label mf-num">{item.evidence.length} 处原文</span>
+                                            <span className="mf-label mf-num">{t('finding.evidenceCount', { count: item.evidence.length })}</span>
                                         </summary>
                                         <p className="mb-3 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{item.description}</p>
                                         <ul className="m-0 mb-3 list-none space-y-2 p-0">
@@ -58,7 +60,7 @@ export default function SourceFindings({ projectId, series, findings, onJump }: 
                                                     <>
                                                         {source && <span>{source.volume}</span>}
                                                         {source && <span>{source.chapter}</span>}
-                                                        <span>第 <span className="mf-num">{evidence.paragraph_number}</span> 段</span>
+                                                        <span>{t('paragraph.numbered', { number: evidence.paragraph_number })}</span>
                                                     </>
                                                 )
                                                 return (
@@ -70,7 +72,7 @@ export default function SourceFindings({ projectId, series, findings, onJump }: 
                                                             ) : (
                                                                 <Link to={`/projects/${projectId}/novel?${params}`} className="mf-link flex flex-wrap gap-x-2 text-[13px]">{place}</Link>
                                                             ))}
-                                                            {evidence.stage && clueStages[evidence.stage] && <Tag size="small">{clueStages[evidence.stage]}</Tag>}
+                                                            {evidence.stage && evidence.stage in clueStages && <Tag size="small">{t(clueStages[evidence.stage as keyof typeof clueStages])}</Tag>}
                                                         </div>
                                                         <blockquote className="m-0 mt-1 border-l-2 pl-3 text-[14px] leading-[1.7] text-[var(--text-secondary)]"
                                                             style={{ borderColor: 'var(--border)' }}>{evidence.quote}</blockquote>

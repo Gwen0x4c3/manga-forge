@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Input, Toast } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import { memoryService, storageFileUrl } from '@/services/project'
 import type { StoryBibleQAResponse, StoryGraphCharacterNode } from '@/services/project'
 import { IconExternal } from '@/components/StudioIcons'
@@ -88,17 +89,18 @@ function renderResearchMarkdown(md: string): ReactNode {
 }
 
 export default function StoryDetectivePanel({ projectId, branchId, characters }: Props) {
+    const { t } = useTranslation(['storyAtlas', 'common'])
     const navigate = useNavigate()
     const [question, setQuestion] = useState('')
     const [loading, setLoading] = useState(false)
     const [history, setHistory] = useState<StoryBibleQAResponse[]>([])
     const [activeIdx, setActiveIdx] = useState<number>(0)
 
-    const leadName = characters[0]?.name || '主角'
+    const leadName = characters[0]?.name || t('detective.leadFallback')
     const presetQueries = [
-        '总结目前为止主线剧情的关键转折与悬念',
-        `${leadName}在已连载章节中展现过的核心能力、口癖与关键道具`,
-        '梳理当前高优先级未回收伏笔及下话回收切入点',
+        t('detective.presetSummary'),
+        t('detective.presetCharacter', { name: leadName }),
+        t('detective.presetPits'),
     ]
 
     const submitQuestion = async (q: string) => {
@@ -114,7 +116,7 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
             setActiveIdx(0)
             setQuestion('')
         } catch {
-            Toast.error('查询 Story Bible 失败，请检查后端服务状态')
+            Toast.error(t('detective.askFailed'))
         } finally {
             setLoading(false)
         }
@@ -132,15 +134,15 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                             value={question}
                             onChange={setQuestion}
                             onEnterPress={() => submitQuestion(question)}
-                            placeholder="输入考据或叙事检索问题（基于已入库章节记忆与原稿证据回答）…"
+                            placeholder={t('detective.placeholder')}
                             style={{ flex: 1 }}
                         />
                         <Button theme="solid" loading={loading} onClick={() => submitQuestion(question)}>
-                            检索分析
+                            {t('detective.submit')}
                         </Button>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="mf-label mr-1">常用议题</span>
+                        <span className="mf-label mr-1">{t('detective.presets')}</span>
                         {presetQueries.map((pq, i) => (
                             <button
                                 key={i}
@@ -163,7 +165,7 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                 {/* Question history */}
                 {history.length > 0 && (
                     <section className="space-y-2">
-                        <h3 className="mf-label">{`研究记录：${history.length}`}</h3>
+                        <h3 className="mf-label">{t('detective.historyTitle', { count: history.length })}</h3>
                         <ul className="m-0 p-0 list-none">
                             {history.map((item, idx) => {
                                 const active = idx === activeIdx
@@ -185,8 +187,8 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                                                 {item.question}
                                             </span>
                                             <span className="flex shrink-0 items-center gap-3 text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
-                                                <span>{`${item.citations.length} 条原稿引证`}</span>
-                                                <span>{`${item.matched_characters.length} 角色`}</span>
+                                                <span>{t('detective.historyCitations', { count: item.citations.length })}</span>
+                                                <span>{t('detective.historyCharacters', { count: item.matched_characters.length })}</span>
                                             </span>
                                         </button>
                                     </li>
@@ -200,7 +202,7 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                 {loading ? (
                     <div className="space-y-3" role="status" aria-live="polite">
                         <span className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                            正在联合检索篇章摘要、角色状态轨迹、伏笔台账与章节原稿引证…
+                            {t('detective.loading')}
                         </span>
                         <div className="mf-skeleton h-5 w-2/3" />
                         <div className="mf-skeleton h-4 w-full" />
@@ -216,13 +218,13 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                                 {activeReport.question}
                             </h2>
                             <div className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
-                                {`${activeReport.citations.length} 条原稿证据`}
+                                {t('detective.citationCount', { count: activeReport.citations.length })}
                             </div>
 
                             {activeReport.matched_characters.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                     <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                                        关联角色：
+                                        {t('detective.relatedCharacters')}
                                     </span>
                                     {activeReport.matched_characters.map((mc) => (
                                         <span
@@ -250,7 +252,7 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                         {activeReport.citations.length > 0 && (
                             <section className="space-y-2 border-t pt-6" style={{ borderColor: 'var(--border)' }}>
                                 <h3 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                                    {`原稿证据链：${activeReport.citations.length} 处引证`}
+                                    {t('detective.evidenceChain', { count: activeReport.citations.length })}
                                 </h3>
                                 <ul className="m-0 p-0 list-none">
                                     {activeReport.citations.map((ci, idx) => (
@@ -262,14 +264,14 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                                                 >
                                                     <img
                                                         src={storageFileUrl(ci.page_image_path)}
-                                                        alt={`第 ${ci.episode_label} 话原稿`}
+                                                        alt={t('detective.citationArtAlt', { number: ci.episode_label })}
                                                         className="w-full h-full object-cover"
                                                     />
                                                 </div>
                                             )}
                                             <div className="min-w-0 flex-1 space-y-1.5">
                                                 <div className="flex items-center gap-3 text-[12px]">
-                                                    <span className="mf-num" style={{ color: 'var(--text-muted)' }}>{`第 ${ci.episode_label} 话`}</span>
+                                                    <span className="mf-num" style={{ color: 'var(--text-muted)' }}>{t('common:episode.numbered', { number: ci.episode_label })}</span>
                                                     {ci.title && (
                                                         <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
                                                             {ci.title}
@@ -285,7 +287,7 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                                                     onClick={() => navigate(`/projects/${projectId}/episodes/${ci.episode_id}`)}
                                                     className="mf-link inline-flex items-center gap-1 text-[13px] p-0 bg-transparent border-0 cursor-pointer"
                                                 >
-                                                    <span>定位原稿</span>
+                                                    <span>{t('detective.locateSource')}</span>
                                                     <IconExternal size={12} />
                                                 </button>
                                             </div>
@@ -297,9 +299,9 @@ export default function StoryDetectivePanel({ projectId, branchId, characters }:
                     </article>
                 ) : (
                     <div className="mf-empty">
-                        <div className="mf-empty-title text-[16px] font-editorial">剧情研究与设定考据</div>
+                        <div className="mf-empty-title text-[16px] font-editorial">{t('detective.emptyTitle')}</div>
                         <p className="m-0 text-[14px] leading-[1.7] max-w-[60ch]">
-                            在上方输入问题或点击常用议题。系统将严格依据已收录章节、角色档案与伏笔台账输出分析结论，并在回答下方列出可溯源的原稿证据链。
+                            {t('detective.emptyDescription')}
                         </p>
                     </div>
                 )}

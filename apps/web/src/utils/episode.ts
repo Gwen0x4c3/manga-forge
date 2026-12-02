@@ -1,4 +1,5 @@
 import type { Episode } from '@/services/project'
+import i18n from '@/i18n'
 
 export function canStartNovelContinuation(episode: Episode) {
     if (episode.source_series_id || episode.continuation_plan_id) return episode.status === 'published'
@@ -20,15 +21,15 @@ export function formatEpisodeLabel(
     if (!raw || lowered === 'none' || lowered === 'null') {
         const num = Number(number)
         if (Number.isFinite(num) && num < 10000) {
-            return `第 ${number} 话`
+            return i18n.t('common:episode.numbered', { number })
         }
-        return '番外'
+        return i18n.t('common:episode.extra')
     }
     if (/^\d+(?:\.\d+)?$/.test(raw)) {
-        return `第 ${raw} 话`
+        return i18n.t('common:episode.numbered', { number: raw })
     }
     if (/^(第|Vol\.|SP|Extra|Omake|番外|外传|特别篇)/i.test(raw) || /番外|外传|特别篇/i.test(raw)) {
         return raw
     }
-    return `第 ${raw} 话`
+    return i18n.t('common:episode.numbered', { number: raw })
 }

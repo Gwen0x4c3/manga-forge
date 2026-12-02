@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { Button, Input, Select, Toast } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import { assetService, storageFileUrl } from '@/services/project'
 import type { StoryGraphCharacterNode, StoryGraphEdge } from '@/services/project'
 import ResizableInspector from '@/components/ResizableInspector'
@@ -25,19 +26,23 @@ export interface NovelCharacterSource {
     href: string
 }
 
-const ROLE_LABELS: Record<string, string> = {
-    protagonist: '主角',
-    main: '主要角色',
-    antagonist: '对手 / 反派',
-    support: '配角',
+type RoleLabelKey = 'role.protagonist' | 'role.main' | 'role.antagonist' | 'role.support'
+
+const ROLE_LABEL_KEYS: Partial<Record<string, RoleLabelKey>> = {
+    protagonist: 'role.protagonist',
+    main: 'role.main',
+    antagonist: 'role.antagonist',
+    support: 'role.support',
 }
 
-const VITAL_LABELS: Record<string, string> = {
-    alive: '存活',
-    injured: '重伤 / 失能',
-    missing: '失踪',
-    sealed: '封印',
-    deceased: '已故',
+type VitalLabelKey = 'vital.alive' | 'vital.injured' | 'vital.missing' | 'vital.sealed' | 'vital.deceased'
+
+const VITAL_LABEL_KEYS: Partial<Record<string, VitalLabelKey>> = {
+    alive: 'vital.alive',
+    injured: 'vital.injured',
+    missing: 'vital.missing',
+    sealed: 'vital.sealed',
+    deceased: 'vital.deceased',
 }
 
 const CANVAS_W = 1040
@@ -63,6 +68,7 @@ function Section({ children, last = false }: { children: React.ReactNode; last?:
 }
 
 export default function CharacterGraph({ nodes, edges, novelCharacters, sources, onStatusUpdated, toolbarSlot }: Props) {
+    const { t } = useTranslation(['storyAtlas', 'common'])
     const [search, setSearch] = useState('')
     const [roleFilter, setRoleFilter] = useState<string>('all')
     const [vitalFilter, setVitalFilter] = useState<string>('all')
@@ -253,6 +259,15 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
         svgRef.current?.setPointerCapture(e.pointerId)
     }
 
+    const roleLabel = (role: string) => {
+        const key = ROLE_LABEL_KEYS[role]
+        return key ? t(key) : role
+    }
+    const vitalLabel = (status: string) => {
+        const key = VITAL_LABEL_KEYS[status]
+        return key ? t(key) : status
+    }
+
     const handleOverrideStatus = async (node: StoryGraphCharacterNode, nextVal: string) => {
         setSavingStatus(true)
         try {
@@ -266,12 +281,12 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
             await assetService.update(node.id, { tags: nextTags })
             Toast.success(
                 nextVal === 'auto'
-                    ? `已恢复 ${node.name} 为剧情自动推导状态`
-                    : `已锁定 ${node.name} 为「${VITAL_LABELS[nextVal] || nextVal}」`,
+                    ? t('toast.statusAuto', { name: node.name })
+                    : t('toast.statusLocked', { name: node.name, status: vitalLabel(nextVal) }),
             )
             onStatusUpdated?.()
         } catch {
-            Toast.error('更新角色生命状态失败')
+            Toast.error(t('toast.statusUpdateFailed'))
         } finally {
             setSavingStatus(false)
         }
@@ -285,7 +300,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
             await assetService.update(aliasEditor.id, { aliases })
             onStatusUpdated?.()
             setAliasEditor(null)
-            Toast.success('角色别名已保存')
+            Toast.success(t('toast.aliasesSaved'))
         } catch {
             // The API interceptor displays the error. Keep the draft for corrections.
         } finally {
@@ -297,9 +312,9 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
         return (
             <div className="flex-1 min-h-[50vh] flex items-center justify-center p-6">
                 <div className="mf-empty">
-                    <div className="mf-empty-title text-[14px]">还没有人物节点</div>
+                    <div className="mf-empty-title text-[14px]">{t('graph.emptyTitle')}</div>
                     <div className="text-[13px]">
-                        {novelCharacters ? '暂无人物资料，可在小说工作台理解原著章节。' : '暂未提取角色节点，请先对章节执行多模态剧情理解。'}
+                        {novelCharacters ? t('graph.emptyNovelDescription') : t('graph.emptyDescription')}
                     </div>
                 </div>
             </div>
@@ -312,33 +327,35 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                 size="small"
                 value={search}
                 onChange={setSearch}
-                placeholder="检索角色或别名…"
-                style={{ width: 156 }}
+                placeholder={t('graph.searchPlaceholder')}
+                style={{ width: 156, flexShrink: 0 }}
             />
             <Select
+                aria-label={t('graph.roleFilterLabel')}
                 size="small"
                 value={roleFilter}
                 onChange={(v) => setRoleFilter(String(v))}
-                style={{ width: 118 }}
+                style={{ width: 118, flexShrink: 0 }}
             >
-                <Select.Option value="all">定位: 全部</Select.Option>
-                <Select.Option value="protagonist">定位: 主角</Select.Option>
-                <Select.Option value="main">定位: 主要</Select.Option>
-                <Select.Option value="support">定位: 配角</Select.Option>
-                <Select.Option value="antagonist">定位: 反派</Select.Option>
+                <Select.Option value="all">{t('graph.roleFilterAll')}</Select.Option>
+                <Select.Option value="protagonist">{t('graph.roleFilterProtagonist')}</Select.Option>
+                <Select.Option value="main">{t('graph.roleFilterMain')}</Select.Option>
+                <Select.Option value="support">{t('graph.roleFilterSupport')}</Select.Option>
+                <Select.Option value="antagonist">{t('graph.roleFilterAntagonist')}</Select.Option>
             </Select>
             <Select
+                aria-label={t('graph.vitalFilterLabel')}
                 size="small"
                 value={vitalFilter}
                 onChange={(v) => setVitalFilter(String(v))}
-                style={{ width: 114 }}
+                style={{ width: 114, flexShrink: 0 }}
             >
-                <Select.Option value="all">状态: 全部</Select.Option>
-                <Select.Option value="alive">状态: 存活</Select.Option>
-                <Select.Option value="deceased">状态: 已故</Select.Option>
-                <Select.Option value="injured">状态: 重伤</Select.Option>
-                <Select.Option value="missing">状态: 失踪</Select.Option>
-                <Select.Option value="sealed">状态: 封印</Select.Option>
+                <Select.Option value="all">{t('graph.vitalFilterAll')}</Select.Option>
+                <Select.Option value="alive">{t('graph.vitalFilterAlive')}</Select.Option>
+                <Select.Option value="deceased">{t('graph.vitalFilterDeceased')}</Select.Option>
+                <Select.Option value="injured">{t('graph.vitalFilterInjured')}</Select.Option>
+                <Select.Option value="missing">{t('graph.vitalFilterMissing')}</Select.Option>
+                <Select.Option value="sealed">{t('graph.vitalFilterSealed')}</Select.Option>
             </Select>
             <button
                 type="button"
@@ -351,18 +368,18 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                     color: focusMode ? 'var(--accent)' : 'var(--text-primary)',
                 }}
             >
-                聚焦关联
+                {t('graph.focusToggle')}
             </button>
-            <span className="flex items-center gap-2 px-1.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                <span className="mf-num">{filteredNodes.length}</span><span>人物</span>
+            <span className="flex shrink-0 items-center gap-2 whitespace-nowrap px-1.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="mf-num">{filteredNodes.length}</span><span>{t('graph.statCharacters')}</span>
                 {novelCharacters && visibleEdges.length > 0 && (
                     <>
-                        <span className="mf-num">{visibleEdges.length}</span><span>条漫画共现</span>
+                        <span className="mf-num">{visibleEdges.length}</span><span>{t('graph.statNovelEdges')}</span>
                     </>
                 )}
                 {!novelCharacters && (
                     <>
-                        <span className="mf-num">{visibleEdges.length}</span><span>连线</span>
+                        <span className="mf-num">{visibleEdges.length}</span><span>{t('graph.statEdges')}</span>
                     </>
                 )}
             </span>
@@ -380,7 +397,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                 <svg
                     ref={svgRef}
                     role="img"
-                    aria-label={`人物关系图谱，${filteredNodes.length} 个人物`}
+                    aria-label={t('graph.ariaLabel', { count: filteredNodes.length })}
                     onWheel={handleWheel}
                     onPointerDown={handleBgPointerDown}
                     onPointerMove={handleBgPointerMove}
@@ -550,7 +567,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                         fontWeight={500}
                                         fill={isDeceased ? 'var(--status-danger)' : 'var(--text-secondary)'}
                                     >
-                                        {isDeceased ? '已故' : novelCharacters ? (sources ? sources.get(node.id)?.length || 0 : '…') : node.appearances}
+                                        {isDeceased ? t('badge.deceased') : novelCharacters ? (sources ? sources.get(node.id)?.length || 0 : '…') : node.appearances}
                                     </text>
 
                                     {/* Nameplate */}
@@ -585,8 +602,8 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                 <div className="absolute bottom-3.5 left-3.5 z-20 flex items-center gap-1 p-1 rounded-md border bg-[var(--bg-panel)] border-[var(--border)]">
                     <button
                         type="button"
-                        title="缩小"
-                        aria-label="缩小"
+                        title={t('graph.zoomOut')}
+                        aria-label={t('graph.zoomOut')}
                         onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.15).toFixed(2))))}
                         className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                         style={{ color: 'var(--text-secondary)' }}
@@ -598,8 +615,8 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                     </span>
                     <button
                         type="button"
-                        title="放大"
-                        aria-label="放大"
+                        title={t('graph.zoomIn')}
+                        aria-label={t('graph.zoomIn')}
                         onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.15).toFixed(2))))}
                         className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                         style={{ color: 'var(--text-secondary)' }}
@@ -608,8 +625,8 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                     </button>
                     <button
                         type="button"
-                        title="重置视图与节点位置"
-                        aria-label="重置视图与节点位置"
+                        title={t('graph.zoomReset')}
+                        aria-label={t('graph.zoomReset')}
                         onClick={() => {
                             setZoom(1)
                             setPan({ x: 0, y: 0 })
@@ -626,8 +643,8 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
             {/* INSPECTOR */}
             <div className="flex-1 lg:contents min-h-0 flex flex-col max-lg:[&>aside]:w-full!">
                 <ResizableInspector
-                    title={selectedNode ? '角色档案' : selectedEdge ? '共现关系' : '图谱检查器'}
-                    subtitle={selectedNode ? ROLE_LABELS[selectedNode.role] || selectedNode.role : undefined}
+                    title={selectedNode ? t('character.inspectorTitle') : selectedEdge ? t('edge.inspectorTitle') : t('graph.inspectorTitle')}
+                    subtitle={selectedNode ? roleLabel(selectedNode.role) : undefined}
                 >
                     {selectedNode ? (
                         <div className="space-y-1">
@@ -655,19 +672,19 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                 <div className="min-w-0 flex-1 space-y-1.5">
                                     <h3 className="mf-title text-[18px] m-0">{selectedNode.name}</h3>
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                                        <span>{ROLE_LABELS[selectedNode.role] || selectedNode.role}</span>
+                                        <span>{roleLabel(selectedNode.role)}</span>
                                         <span className="mf-num">
                                             {novelCharacters
-                                                ? (sources ? `原著证据见于 ${selectedSources.length} 章` : '原著章节证据')
-                                                : `登场 ${selectedNode.appearances} 话`}
+                                                ? (sources ? t('character.sourceEvidence', { count: selectedSources.length }) : t('character.sourceEvidencePending'))
+                                                : t('character.appearances', { count: selectedNode.appearances })}
                                         </span>
                                         {selectedNode.vital_status_episode && (
-                                            <span className="mf-num">{`第 ${selectedNode.vital_status_episode} 话`}</span>
+                                            <span className="mf-num">{t('common:episode.numbered', { number: selectedNode.vital_status_episode })}</span>
                                         )}
                                     </div>
                                     {selectedNode.aliases.length > 0 && (
                                         <p className="m-0 text-[13px] break-words" style={{ color: 'var(--text-secondary)' }}>
-                                            {`别名：${selectedNode.aliases.join(' / ')}`}
+                                            {t('character.aliases', { aliases: selectedNode.aliases.join(' / ') })}
                                         </p>
                                     )}
                                 </div>
@@ -676,23 +693,23 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                             <Select
                                 size="small"
                                 loading={savingStatus}
-                                aria-label="生命状态"
+                                aria-label={t('vital.label')}
                                 style={{ width: '100%' }}
                                 value={selectedNode.vital_status_override || 'auto'}
                                 onChange={(val) => handleOverrideStatus(selectedNode, String(val || 'auto'))}
                             >
-                                <Select.Option value="auto">状态来源：剧情自动迭代</Select.Option>
-                                <Select.Option value="alive">手动锁定：存活</Select.Option>
-                                <Select.Option value="injured">手动锁定：重伤 / 失能</Select.Option>
-                                <Select.Option value="missing">手动锁定：失踪</Select.Option>
-                                <Select.Option value="sealed">手动锁定：封印</Select.Option>
-                                <Select.Option value="deceased">手动锁定：已故（续画禁活）</Select.Option>
+                                <Select.Option value="auto">{t('vitalSource.auto')}</Select.Option>
+                                <Select.Option value="alive">{t('vitalLock.alive')}</Select.Option>
+                                <Select.Option value="injured">{t('vitalLock.injured')}</Select.Option>
+                                <Select.Option value="missing">{t('vitalLock.missing')}</Select.Option>
+                                <Select.Option value="sealed">{t('vitalLock.sealed')}</Select.Option>
+                                <Select.Option value="deceased">{t('vitalLock.deceased')}</Select.Option>
                             </Select>
 
                             {/* Vital state and alias editing */}
                             <Section>
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                                    <span style={{ color: 'var(--text-muted)' }}>生命状态</span>
+                                    <span style={{ color: 'var(--text-muted)' }}>{t('vital.label')}</span>
                                     <span
                                         className="px-1.5 py-0.5 rounded-[4px] font-medium"
                                         style={{
@@ -700,7 +717,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                             backgroundColor: selectedNode.vital_status === 'deceased' ? 'var(--status-danger-soft)' : 'var(--bg-elevated)',
                                         }}
                                     >
-                                        {VITAL_LABELS[selectedNode.vital_status || 'alive'] || selectedNode.vital_status}
+                                        {vitalLabel(selectedNode.vital_status || 'alive')}
                                     </span>
                                 </div>
                                 {selectedNode.vital_status_note && (
@@ -710,15 +727,15 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                 )}
                                 {aliasEditor?.id === selectedNode.id ? (
                                     <div className="flex items-center gap-2">
-                                        <Input aria-label="角色别名" placeholder="多个别名用逗号隔开" value={aliasEditor.text}
+                                        <Input aria-label={t('alias.inputAria')} placeholder={t('alias.placeholder')} value={aliasEditor.text}
                                             onChange={text => setAliasEditor({ id: selectedNode.id, text })} />
-                                        <Button size="small" theme="light" loading={savingAliases} onClick={() => void saveAliases()}>保存</Button>
-                                        <Button size="small" theme="borderless" disabled={savingAliases} onClick={() => setAliasEditor(null)}>取消</Button>
+                                        <Button size="small" theme="light" loading={savingAliases} onClick={() => void saveAliases()}>{t('common:action.save')}</Button>
+                                        <Button size="small" theme="borderless" disabled={savingAliases} onClick={() => setAliasEditor(null)}>{t('common:action.cancel')}</Button>
                                     </div>
                                 ) : (
                                     <Button size="small" theme="borderless"
-                                        onClick={() => setAliasEditor({ id: selectedNode.id, text: selectedNode.aliases.join('，') })}>
-                                        编辑别名
+                                        onClick={() => setAliasEditor({ id: selectedNode.id, text: selectedNode.aliases.join(t('format.listSeparator')) })}>
+                                        {t('alias.edit')}
                                     </Button>
                                 )}
                             </Section>
@@ -726,13 +743,13 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                             {/* Bio & speech style */}
                             {selectedNode.description && (
                                 <Section>
-                                    <SectionHead>人物设定</SectionHead>
+                                    <SectionHead>{t('character.bio')}</SectionHead>
                                     <p className="text-[14px] leading-[1.7] m-0" style={{ color: 'var(--text-secondary)' }}>
                                         {selectedNode.description}
                                     </p>
                                     {selectedNode.speech_style && (
                                         <div className="text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                                            <span style={{ color: 'var(--text-muted)' }}>语态口癖：</span>
+                                            <span style={{ color: 'var(--text-muted)' }}>{t('character.speechStyle')}</span>
                                             {selectedNode.speech_style}
                                         </div>
                                     )}
@@ -741,14 +758,14 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
 
                             {novelCharacters && selectedSources.length > 0 && (
                                 <Section>
-                                    <SectionHead>原著章节出处</SectionHead>
+                                    <SectionHead>{t('character.sources')}</SectionHead>
                                     <ul className="m-0 p-0 list-none">
                                         {selectedSources.map((source) => (
                                             <li key={source.chapterId} className="border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
                                                 <Link to={source.href} className="mf-link flex flex-col gap-0.5 py-2 text-[13px]">
-                                                    <span>{`${source.volumeTitle}，${source.chapterTitle}`}</span>
+                                                    <span>{t('character.sourceChapter', { volume: source.volumeTitle, chapter: source.chapterTitle })}</span>
                                                     <span className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
-                                                        {`第 ${source.paragraphNumber} 段`}
+                                                        {t('character.paragraph', { number: source.paragraphNumber })}
                                                     </span>
                                                 </Link>
                                             </li>
@@ -760,13 +777,13 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                             {/* Relations */}
                             {selectedNeighbors.length > 0 && (
                                 <Section>
-                                    <SectionHead>{`${novelCharacters ? '改编漫画共现人物' : '关联人物'}：${selectedNeighbors.length}`}</SectionHead>
+                                    <SectionHead>{t(novelCharacters ? 'character.coOccurrences' : 'character.related', { count: selectedNeighbors.length })}</SectionHead>
                                     <ul className="m-0 p-0 list-none">
                                         {selectedNeighbors.slice(0, 8).map(({ edge, other }) => (
                                             <li key={other!.id} className="border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
                                                 <button
                                                     type="button"
-                                                    aria-label={`查看与 ${other!.name} 的关系`}
+                                                    aria-label={t('character.viewRelationAria', { name: other!.name })}
                                                     onClick={() => {
                                                         setSelectedEdgeKey(`${edge.source}__${edge.target}`)
                                                         setSelectedNodeId(null)
@@ -775,8 +792,8 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                                 >
                                                     <span className="truncate" style={{ color: 'var(--text-primary)' }}>{other!.name}</span>
                                                     <span className="flex items-center gap-2 shrink-0 text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
-                                                        <span>{`共现 ${edge.weight}`}</span>
-                                                        <span>{`${edge.shared_episodes.length} 话`}</span>
+                                                        <span>{t('character.coOccurrence', { count: edge.weight })}</span>
+                                                        <span>{t('episode.count', { count: edge.shared_episodes.length })}</span>
                                                     </span>
                                                 </button>
                                             </li>
@@ -788,7 +805,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                             {/* Outfits */}
                             {selectedNode.outfits.length > 0 && (
                                 <Section>
-                                    <SectionHead>{`服装造型：${selectedNode.outfits.length}`}</SectionHead>
+                                    <SectionHead>{t('character.outfits', { count: selectedNode.outfits.length })}</SectionHead>
                                     <ul className="m-0 p-0 list-none">
                                         {selectedNode.outfits.map((of) => (
                                             <li
@@ -815,10 +832,10 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                             {/* State evolution */}
                             {(!novelCharacters || selectedNode.state_timeline.length > 0) && (
                                 <Section last>
-                                    <SectionHead>{`${novelCharacters ? '改编漫画状态演变' : '状态演变记录'}：${selectedNode.state_timeline.length}`}</SectionHead>
+                                    <SectionHead>{t(novelCharacters ? 'character.stateTimelineNovel' : 'character.stateTimeline', { count: selectedNode.state_timeline.length })}</SectionHead>
                                     {selectedNode.state_timeline.length === 0 ? (
                                         <div className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                                            暂无跨话状态变更记录
+                                            {t('character.noStateChanges')}
                                         </div>
                                     ) : (
                                         <ul className="m-0 p-0 list-none">
@@ -826,7 +843,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                                                 <li key={idx} className="space-y-0.5 py-2 border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
                                                     <div className="flex items-baseline gap-2 text-[13px]">
                                                         <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{st.attribute}</span>
-                                                        <span className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>{`第 ${st.episode_label} 话`}</span>
+                                                        <span className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>{t('common:episode.numbered', { number: st.episode_label })}</span>
                                                     </div>
                                                     <div className="text-[13px] leading-relaxed flex flex-wrap items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
                                                         {st.before && (
@@ -849,30 +866,30 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                             <Section>
                                 <h3 className="mf-title text-[18px] m-0 leading-snug">
                                     {nodeById.get(selectedEdge.source)?.name}
-                                    <span className="mx-1.5 text-[13px] font-normal" style={{ color: 'var(--text-muted)' }}>与</span>
+                                    <span className="mx-1.5 text-[13px] font-normal" style={{ color: 'var(--text-muted)' }}>{t('edge.and')}</span>
                                     {nodeById.get(selectedEdge.target)?.name}
                                 </h3>
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                                    <span className="mf-num">{`共现权重 ${selectedEdge.weight}`}</span>
+                                    <span className="mf-num">{t('edge.weight', { count: selectedEdge.weight })}</span>
                                     <span className="mf-num">
-                                        {novelCharacters ? '改编漫画同场分话：' : '同场章节：'}
-                                        {selectedEdge.shared_episodes.map((n) => `第 ${n} 话`).join('，')}
+                                        {novelCharacters ? t('edge.sharedEpisodesNovel') : t('edge.sharedEpisodes')}
+                                        {selectedEdge.shared_episodes.map((n) => t('common:episode.numbered', { number: n })).join(t('format.listSeparator'))}
                                     </span>
                                 </div>
                             </Section>
 
                             <Section last>
-                                <SectionHead>{`交集剧情事件：${selectedEdge.moments.length}`}</SectionHead>
+                                <SectionHead>{t('edge.moments', { count: selectedEdge.moments.length })}</SectionHead>
                                 {selectedEdge.moments.length === 0 ? (
                                     <div className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                                        双方在上述章节中同场登场。
+                                        {t('edge.noMoments')}
                                     </div>
                                 ) : (
                                     <ul className="m-0 p-0 list-none">
                                         {selectedEdge.moments.map((m, idx) => (
                                             <li key={idx} className="space-y-1 py-2 border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
                                                 <div className="flex items-center justify-between gap-2 text-[12px]">
-                                                    <span className="mf-num" style={{ color: 'var(--text-muted)' }}>{`第 ${m.episode_label} 话`}</span>
+                                                    <span className="mf-num" style={{ color: 'var(--text-muted)' }}>{t('common:episode.numbered', { number: m.episode_label })}</span>
                                                     {m.location && <span style={{ color: 'var(--text-muted)' }}>{m.location}</span>}
                                                 </div>
                                                 <div className="text-[13px] leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>
@@ -886,8 +903,8 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                         </div>
                     ) : (
                         <div className="mf-empty">
-                            <div className="mf-empty-title text-[14px]">尚未选择</div>
-                            <div className="text-[13px]">点击图谱中的角色节点或连线查看详情</div>
+                            <div className="mf-empty-title text-[14px]">{t('graph.emptySelectionTitle')}</div>
+                            <div className="text-[13px]">{t('graph.emptySelectionDescription')}</div>
                         </div>
                     )}
                 </ResizableInspector>

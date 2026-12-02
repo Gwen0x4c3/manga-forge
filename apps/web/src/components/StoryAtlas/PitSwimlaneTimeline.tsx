@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Select, Tooltip } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import type { StoryArcSummary, StoryBible, StoryPitSwimlane, StoryTimelineEpisode } from '@/services/project'
 import ResizableInspector from '@/components/ResizableInspector'
 import { IconExternal, IconZoomIn, IconZoomOut } from '@/components/StudioIcons'
@@ -24,6 +25,7 @@ function SectionHead({ children }: { children: string }) {
 }
 
 export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, toolbarSlot }: Props) {
+    const { t } = useTranslation(['storyAtlas', 'common'])
     const navigate = useNavigate()
     const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all')
     const [priorityFilter, setPriorityFilter] = useState<'all' | 'high'>('all')
@@ -54,15 +56,15 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
 
     const groups = useMemo(() => {
         if (!groupByStatus) {
-            return [{ key: 'all', label: `全部伏笔 (${filteredPits.length})`, items: filteredPits }]
+            return [{ key: 'all', label: t('pit.groupAll', { count: filteredPits.length }), items: filteredPits }]
         }
         const open = filteredPits.filter((p) => p.status !== 'resolved')
         const resolved = filteredPits.filter((p) => p.status === 'resolved')
         const list = []
-        if (open.length > 0) list.push({ key: 'open', label: `待回收伏笔 (${open.length})`, items: open })
-        if (resolved.length > 0) list.push({ key: 'resolved', label: `已回收闭环 (${resolved.length})`, items: resolved })
+        if (open.length > 0) list.push({ key: 'open', label: t('pit.groupOpen', { count: open.length }), items: open })
+        if (resolved.length > 0) list.push({ key: 'resolved', label: t('pit.groupResolved', { count: resolved.length }), items: resolved })
         return list
-    }, [filteredPits, groupByStatus])
+    }, [filteredPits, groupByStatus, t])
 
     const selectedPit = pits.find((p) => p.id === selectedPitId) || filteredPits[0] || null
 
@@ -107,9 +109,9 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                 onChange={(v) => setStatusFilter(v as 'all' | 'open' | 'resolved')}
                 style={{ width: 118 }}
             >
-                <Select.Option value="all">全部状态</Select.Option>
-                <Select.Option value="open">待回收 ({openCount})</Select.Option>
-                <Select.Option value="resolved">已回收 ({resolvedCount})</Select.Option>
+                <Select.Option value="all">{t('pit.filterStatusAll')}</Select.Option>
+                <Select.Option value="open">{t('pit.filterStatusOpen', { count: openCount })}</Select.Option>
+                <Select.Option value="resolved">{t('pit.filterStatusResolved', { count: resolvedCount })}</Select.Option>
             </Select>
             <Select
                 size="small"
@@ -117,8 +119,8 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                 onChange={(v) => setPriorityFilter(v as 'all' | 'high')}
                 style={{ width: 126 }}
             >
-                <Select.Option value="all">全部优先级</Select.Option>
-                <Select.Option value="high">仅高优 (P8+)</Select.Option>
+                <Select.Option value="all">{t('pit.filterPriorityAll')}</Select.Option>
+                <Select.Option value="high">{t('pit.filterPriorityHigh')}</Select.Option>
             </Select>
             <button
                 type="button"
@@ -131,7 +133,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                     color: groupByStatus ? 'var(--accent)' : 'var(--text-primary)',
                 }}
             >
-                按状态分组
+                {t('pit.groupByStatus')}
             </button>
 
             {/* Legend + Zoom */}
@@ -140,33 +142,33 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                         <circle cx="5" cy="5" r="3.5" fill="var(--text-muted)" />
                     </svg>
-                    埋设
+                    {t('pit.legendPlanted')}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                         <polygon points="5,1 9,5 5,9 1,5" fill="var(--bg-panel)" stroke="var(--text-primary)" strokeWidth="1.4" />
                     </svg>
-                    线索推进
+                    {t('pit.legendClue')}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                         <circle cx="5" cy="5" r="3.5" fill="none" stroke="var(--status-ok)" strokeWidth="1.5" />
                         <circle cx="5" cy="5" r="1.4" fill="var(--status-ok)" />
                     </svg>
-                    已回收
+                    {t('pit.legendResolved')}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                         <circle cx="5" cy="5" r="3.5" fill="var(--status-warn)" />
                     </svg>
-                    高优先级
+                    {t('pit.legendHighPriority')}
                 </span>
             </div>
 
             <div className="hidden xl:flex items-center gap-1 pl-3 border-l" style={{ borderColor: 'var(--border)' }}>
                 <button
                     type="button"
-                    aria-label="缩小时间线"
+                    aria-label={t('pit.zoomOutAria')}
                     onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
                     className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                     style={{ color: 'var(--text-secondary)' }}
@@ -178,7 +180,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                 </span>
                 <button
                     type="button"
-                    aria-label="放大时间线"
+                    aria-label={t('pit.zoomInAria')}
                     onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
                     className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                     style={{ color: 'var(--text-secondary)' }}
@@ -194,7 +196,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
         <div className="absolute bottom-3.5 right-3.5 z-20 xl:hidden flex items-center gap-1 p-1 rounded-md border bg-[var(--bg-panel)] border-[var(--border)]">
             <button
                 type="button"
-                aria-label="缩小时间线"
+                aria-label={t('pit.zoomOutAria')}
                 onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
                 className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                 style={{ color: 'var(--text-secondary)' }}
@@ -206,7 +208,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
             </span>
             <button
                 type="button"
-                aria-label="放大时间线"
+                aria-label={t('pit.zoomInAria')}
                 onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
                 className="w-8 h-8 rounded flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                 style={{ color: 'var(--text-secondary)' }}
@@ -232,7 +234,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                         {arcs.map((arc, i) => (
                             <div key={arc.key || i} className="flex items-center gap-2 shrink-0 max-w-xl text-[12px]">
                                 <span className="mf-num shrink-0" style={{ color: 'var(--text-muted)' }}>
-                                    {`第 ${arc.start_episode} 至 ${arc.end_episode} 话`}
+                                    {t('pit.arcRange', { from: arc.start_episode, to: arc.end_episode })}
                                 </span>
                                 <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
                                     {arc.summary}
@@ -246,8 +248,8 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                 {filteredPits.length === 0 ? (
                     <div className="flex-1 flex items-center justify-center p-6">
                         <div className="mf-empty">
-                            <div className="mf-empty-title text-[14px]">没有符合条件的伏笔</div>
-                            <div className="text-[13px]">当前筛选条件下暂无伏笔记录</div>
+                            <div className="mf-empty-title text-[14px]">{t('pit.emptyTitle')}</div>
+                            <div className="text-[13px]">{t('pit.emptyDescription')}</div>
                         </div>
                     </div>
                 ) : (
@@ -266,8 +268,8 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                                         color: 'var(--text-muted)',
                                     }}
                                 >
-                                    <span className="mf-num">{`伏笔轨道 (${filteredPits.length})`}</span>
-                                    <span>优先级</span>
+                                    <span className="mf-num">{t('pit.trackTitle', { count: filteredPits.length })}</span>
+                                    <span>{t('pit.priority')}</span>
                                 </div>
                                 <div className="flex" style={{ width: trackWidth }}>
                                     {episodes.map((ep) => (
@@ -280,11 +282,11 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                                         >
                                             <div className="flex items-center justify-between gap-1">
                                                 <span className="text-[12px] font-semibold whitespace-nowrap" style={{ color: 'var(--text-primary)' }}>
-                                                    {`第 ${ep.label} 话`}
+                                                    {t('common:episode.numbered', { number: ep.label })}
                                                 </span>
                                                 {ep.source === 'generated' && (
                                                     <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                                                        续画
+                                                        {t('episode.generated')}
                                                     </span>
                                                 )}
                                             </div>
@@ -357,9 +359,9 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                                                                     {pit.title}
                                                                 </div>
                                                                 <div className="text-[12px] mt-0.5 flex flex-wrap gap-x-2" style={{ color: 'var(--text-muted)' }}>
-                                                                    <span className="mf-num">{`第 ${pit.introduced_episode_label || '?'} 话埋设`}</span>
+                                                                    <span className="mf-num">{t('pit.plantedAt', { number: pit.introduced_episode_label || '?' })}</span>
                                                                     <span className="mf-num">
-                                                                        {isResolved ? `第 ${pit.resolved_episode_label || '?'} 话回收` : '进行中'}
+                                                                        {isResolved ? t('pit.resolvedAt', { number: pit.resolved_episode_label || '?' }) : t('pit.inProgress')}
                                                                     </span>
                                                                 </div>
                                                             </div>
@@ -393,7 +395,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                                                                 width={trackWidth}
                                                                 height={48}
                                                                 role="img"
-                                                                aria-label={`${pit.title}的伏笔时间线`}
+                                                                aria-label={t('pit.trackAria', { title: pit.title })}
                                                                 className="block relative z-10"
                                                             >
                                                                 {/* Horizontal lifecycle track */}
@@ -425,7 +427,9 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                                                                     return (
                                                                         <Tooltip
                                                                             key={ci}
-                                                                            content={`${cl.episode_number ? `第 ${cl.episode_number} 话` : ''}线索：${cl.text}`}
+                                                                            content={cl.episode_number
+                                                                                ? t('clue.tooltipWithEpisode', { number: cl.episode_number, text: cl.text })
+                                                                                : t('clue.tooltip', { text: cl.text })}
                                                                         >
                                                                             <polygon
                                                                                 points={`${cx},18 ${cx + 5},24 ${cx},30 ${cx - 5},24`}
@@ -468,7 +472,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
             {/* INSPECTOR */}
             <div className="flex-1 lg:contents min-h-0 flex flex-col max-lg:[&>aside]:w-full!">
                 <ResizableInspector
-                    title="伏笔档案"
+                    title={t('pit.inspectorTitle')}
                     subtitle={selectedPit ? `P${selectedPit.priority}` : undefined}
                 >
                     {selectedPit ? (
@@ -482,9 +486,9 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                                             color: selectedPit.status === 'resolved' ? 'var(--status-ok)' : 'var(--text-secondary)',
                                         }}
                                     >
-                                        {selectedPit.status === 'resolved' ? '已回收闭环' : '待回收'}
+                                        {selectedPit.status === 'resolved' ? t('pit.statusResolved') : t('pit.statusOpen')}
                                     </span>
-                                    <span className="mf-num" style={{ color: 'var(--text-muted)' }}>{`优先级 P${selectedPit.priority}`}</span>
+                                    <span className="mf-num" style={{ color: 'var(--text-muted)' }}>{t('pit.inspectorPriority', { priority: selectedPit.priority })}</span>
                                 </div>
                                 <h3 className="mf-title text-[18px] m-0 leading-snug">
                                     {selectedPit.title}
@@ -492,7 +496,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                             </div>
 
                             <div className="space-y-2 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                <SectionHead>伏笔详情</SectionHead>
+                                <SectionHead>{t('pit.details')}</SectionHead>
                                 <p className="text-[14px] leading-[1.7] m-0" style={{ color: 'var(--text-secondary)' }}>
                                     {selectedPit.description}
                                 </p>
@@ -500,7 +504,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
 
                             {selectedPit.trigger_hint && (
                                 <div className="space-y-2 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                    <SectionHead>触发回收条件</SectionHead>
+                                    <SectionHead>{t('pit.trigger')}</SectionHead>
                                     <div className="text-[14px] leading-[1.7]" style={{ color: 'var(--text-primary)' }}>
                                         {selectedPit.trigger_hint}
                                     </div>
@@ -509,7 +513,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
 
                             {/* Manuscript Source Links */}
                             <div className="space-y-2 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                                <SectionHead>原稿溯源</SectionHead>
+                                <SectionHead>{t('pit.sources')}</SectionHead>
                                 <ul className="m-0 p-0 list-none">
                                     {selectedPit.introduced_episode_number !== null &&
                                         epByNum.get(selectedPit.introduced_episode_number) && (
@@ -526,7 +530,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                                                     className="w-full -mx-2 px-2 py-2 rounded border-0 bg-transparent text-left flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-[var(--bg-hover)] text-[13px]"
                                                     style={{ color: 'var(--accent)' }}
                                                 >
-                                                    <span className="truncate">{`埋设于第 ${selectedPit.introduced_episode_label} 话`}</span>
+                                                    <span className="truncate">{t('pit.plantedIn', { number: selectedPit.introduced_episode_label })}</span>
                                                     <IconExternal size={12} />
                                                 </button>
                                             </li>
@@ -546,7 +550,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                                                     className="w-full -mx-2 px-2 py-2 rounded border-0 bg-transparent text-left flex items-center justify-between gap-2 cursor-pointer transition-colors hover:bg-[var(--bg-hover)] text-[13px]"
                                                     style={{ color: 'var(--accent)' }}
                                                 >
-                                                    <span className="truncate mf-num">{`回收于第 ${selectedPit.resolved_episode_label} 话`}</span>
+                                                    <span className="truncate mf-num">{t('pit.resolvedIn', { number: selectedPit.resolved_episode_label })}</span>
                                                     <IconExternal size={12} />
                                                 </button>
                                             </li>
@@ -556,17 +560,17 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
 
                             {/* Clue Progression List */}
                             <div className="space-y-2 py-3">
-                                <SectionHead>{`线索推进节点：${selectedPit.clues.length}`}</SectionHead>
+                                <SectionHead>{t('pit.clueNodes', { count: selectedPit.clues.length })}</SectionHead>
                                 {selectedPit.clues.length === 0 ? (
                                     <div className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                                        尚未记录中途线索推进
+                                        {t('pit.noClues')}
                                     </div>
                                 ) : (
                                     <ul className="m-0 p-0 list-none">
                                         {selectedPit.clues.map((c, idx) => (
                                             <li key={idx} className="space-y-0.5 py-2 border-b last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}>
                                                 <div className="text-[12px] mf-num" style={{ color: 'var(--text-muted)' }}>
-                                                    {c.episode_number ? `第 ${c.episode_number} 话` : '线索'}
+                                                    {c.episode_number ? t('common:episode.numbered', { number: c.episode_number }) : t('clue.fallbackLabel')}
                                                 </div>
                                                 <div className="text-[13px] leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>
                                                     {c.text}
@@ -579,8 +583,8 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
                         </div>
                     ) : (
                         <div className="mf-empty">
-                            <div className="mf-empty-title text-[14px]">尚未选择</div>
-                            <div className="text-[13px]">选择左侧伏笔轨道查看详情与原稿溯源</div>
+                            <div className="mf-empty-title text-[14px]">{t('pit.emptySelectionTitle')}</div>
+                            <div className="text-[13px]">{t('pit.emptySelectionDescription')}</div>
                         </div>
                     )}
                 </ResizableInspector>

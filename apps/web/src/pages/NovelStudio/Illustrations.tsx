@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, InputNumber, Modal, Select, Toast } from '@douyinfe/semi-ui'
@@ -9,9 +10,10 @@ import { assetService } from '@/services/project'
 import type { Asset } from '@/services/project'
 import { Field } from './fields'
 
-const illustrationStatuses: Record<NovelIllustration['status'], string> = {
-    pending: '待识别', running: '识别中', assigned: '已关联角色', unassigned: '待确认角色', failed: '识别失败',
-}
+const illustrationStatusKeys = {
+    pending: 'illustration.status.pending', running: 'illustration.status.running', assigned: 'illustration.status.assigned',
+    unassigned: 'illustration.status.unassigned', failed: 'illustration.status.failed',
+} as const satisfies Record<NovelIllustration['status'], string>
 
 function IllustrationCard({ item, characters, onChange, onJump }: {
     item: NovelIllustration
@@ -19,9 +21,10 @@ function IllustrationCard({ item, characters, onChange, onJump }: {
     onChange: () => void
     onJump: (paragraph: number) => void
 }) {
+    const { t } = useTranslation('novel')
     const labelId = useId()
     const [choice, setChoice] = useState<string>()
-    const label = item.caption || item.alt || (item.role === 'cover' ? '原著封面' : item.filename)
+    const label = item.caption || item.alt || (item.role === 'cover' ? t('illustration.cover') : item.filename)
     const current = item.asset_id || ''
     const selected = choice ?? current
     const assign = useMutation({
@@ -37,8 +40,8 @@ function IllustrationCard({ item, characters, onChange, onJump }: {
     })
     const busy = item.status === 'running' || assign.isPending || understand.isPending
     const suggestions = item.suggestions || []
-    const statusText = item.status === 'assigned' && item.assignment === 'manual' ? '已人工确认'
-        : item.status === 'assigned' && item.assignment === 'vision' ? '已自动匹配' : illustrationStatuses[item.status]
+    const statusText = item.status === 'assigned' && item.assignment === 'manual' ? t('illustration.status.manual')
+        : item.status === 'assigned' && item.assignment === 'vision' ? t('illustration.status.vision') : t(illustrationStatusKeys[item.status])
     const statusClass = item.status === 'failed' ? 'text-[var(--status-danger)]'
         : item.status === 'assigned' ? 'text-[var(--status-ok)]' : 'text-[var(--text-muted)]'
 
@@ -60,7 +63,7 @@ function IllustrationCard({ item, characters, onChange, onJump }: {
                     className="mf-link inline-flex h-8 cursor-pointer items-center self-start border-0 bg-transparent p-0 text-[13px]"
                     onClick={() => onJump(item.paragraph_number!)}
                 >
-                    原文依据<span className="ml-1">第 <span className="mf-num">{item.paragraph_number}</span> 段</span>
+                    {t('illustration.source')}<span className="ml-1">{t('paragraph.numbered', { number: item.paragraph_number })}</span>
                 </button>
             )}
             {suggestions.length > 0 && (
@@ -82,13 +85,13 @@ function IllustrationCard({ item, characters, onChange, onJump }: {
             )}
             {item.error && <p className="m-0 text-[12px] leading-4 text-[var(--status-danger)]">{item.error}</p>}
             {characters.length > 0 && (
-                <Field label="关联角色" labelId={labelId}>
+                <Field label={t('illustration.character')} labelId={labelId}>
                     <Select
                         aria-labelledby={labelId}
                         filter
                         disabled={busy}
                         style={{ width: '100%' }}
-                        placeholder="选择人物资产"
+                        placeholder={t('illustration.characterPlaceholder')}
                         value={selected || undefined}
                         onChange={(value) => setChoice(String(value))}
                         optionList={characters.map((character) => ({ value: character.id, label: character.name }))}
@@ -98,13 +101,13 @@ function IllustrationCard({ item, characters, onChange, onJump }: {
             <div className="mt-auto flex flex-wrap gap-2">
                 {item.role !== 'cover' && item.assignment !== 'manual' && (
                     <Button size="small" theme="light" disabled={busy} onClick={() => understand.mutate()}>
-                        {busy && !assign.isPending ? '正在识别' : item.status === 'pending' ? '识别图中角色' : '重新识别图中角色'}
+                        {busy && !assign.isPending ? t('illustration.identifying') : item.status === 'pending' ? t('illustration.identify') : t('illustration.reidentify')}
                     </Button>
                 )}
                 {selected && (selected !== current || item.assignment !== 'manual') && (
-                    <Button size="small" theme="light" disabled={busy} onClick={() => assign.mutate(selected)}>确认角色关联</Button>
+                    <Button size="small" theme="light" disabled={busy} onClick={() => assign.mutate(selected)}>{t('illustration.confirm')}</Button>
                 )}
-                {current && <Button size="small" theme="light" disabled={busy} onClick={() => assign.mutate(null)}>清除关联</Button>}
+                {current && <Button size="small" theme="light" disabled={busy} onClick={() => assign.mutate(null)}>{t('illustration.clear')}</Button>}
             </div>
         </article>
     )
@@ -117,6 +120,7 @@ export default function Illustrations({ projectId, chapterId, count, items, onJu
     items: NovelIllustration[]
     onJump: (paragraph: number) => void
 }) {
+    const { t } = useTranslation('novel')
     const [showUpload, setShowUpload] = useState(false)
     const [file, setFile] = useState<File>()
     const [fileInputVersion, setFileInputVersion] = useState(0)
@@ -151,7 +155,7 @@ export default function Illustrations({ projectId, chapterId, count, items, onJu
         },
         onSuccess: () => {
             invalidate()
-            Toast.success('已添加原著插图')
+            Toast.success(t('illustration.added'))
             setShowUpload(false)
             setFile(undefined)
             setCaption('')
@@ -164,19 +168,19 @@ export default function Illustrations({ projectId, chapterId, count, items, onJu
         <section className="space-y-3 border-t border-[var(--border)] pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="m-0 flex items-baseline gap-2 text-[13px] font-semibold">
-                    <span>原著插图</span>
+                    <span>{t('illustration.title')}</span>
                     <span className="mf-label mf-num">{items.length}</span>
                 </h3>
-                <Button size="small" theme="light" icon={<IconPlus size={14} />} onClick={() => setShowUpload(true)}>添加插图</Button>
+                <Button size="small" theme="light" icon={<IconPlus size={14} />} onClick={() => setShowUpload(true)}>{t('illustration.add')}</Button>
             </div>
             {items.length === 0 && (
                 <div className="mf-empty py-6">
-                    <p className="m-0 text-[13px]">本章暂无原著插图，可用「添加插图」上传书内彩页。</p>
+                    <p className="m-0 text-[13px]">{t('illustration.empty')}</p>
                 </div>
             )}
             {items.length > 0 && !characters.isLoading && (characters.data || []).length === 0 && (
                 <p className="m-0 text-[13px] leading-[1.6] text-[var(--text-secondary)]">
-                    {count > 0 ? '理解本章后可匹配人物。' : '理解本卷的正文章节后可匹配人物。'}也可在 <Link to={`/projects/${projectId}?view=assets`} className="mf-link">创作资产库</Link> 添加人物。
+                    {count > 0 ? t('illustration.matchChapterHint') : t('illustration.matchVolumeHint')}{t('illustration.matchLead')} <Link to={`/projects/${projectId}?view=assets`} className="mf-link">{t('illustration.matchLink')}</Link> {t('illustration.matchTrail')}
                 </p>
             )}
             {items.length > 0 && (
@@ -187,26 +191,26 @@ export default function Illustrations({ projectId, chapterId, count, items, onJu
                 </div>
             )}
             <Modal
-                title="添加原著插图"
+                title={t('illustration.uploadTitle')}
                 visible={showUpload}
                 onCancel={() => { if (!upload.isPending) setShowUpload(false) }}
                 confirmLoading={upload.isPending}
-                okText="添加插图"
-                okButtonProps={{ 'aria-label': '添加原著插图', disabled: !file }}
+                okText={t('illustration.uploadOk')}
+                okButtonProps={{ 'aria-label': t('illustration.uploadOkAria'), disabled: !file }}
                 onOk={() => upload.mutate()}
             >
                 <div className="space-y-4">
-                    <Field label="插图文件">
+                    <Field label={t('illustration.file')}>
                         <input key={fileInputVersion} type="file" accept="image/png,image/jpeg,image/webp,image/gif"
                             onChange={(event) => setFile(event.target.files?.[0])} className="block w-full text-[13px]" />
                     </Field>
                     {count > 0 && (
-                        <Field label="对应原文段落（可选）">
+                        <Field label={t('illustration.paragraph')}>
                             <InputNumber min={1} max={count} precision={0} value={anchor ?? ''}
                                 onChange={(value) => setAnchor(value ? Number(value) : undefined)} />
                         </Field>
                     )}
-                    <Field label="插图说明（可选）"><Input value={caption} maxLength={500} onChange={setCaption} /></Field>
+                    <Field label={t('illustration.caption')}><Input value={caption} maxLength={500} onChange={setCaption} /></Field>
                 </div>
             </Modal>
         </section>

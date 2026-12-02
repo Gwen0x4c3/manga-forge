@@ -1,0 +1,46 @@
+{
+  "nav": {
+    "open": "打开导航",
+    "expand": "展开导航栏",
+    "collapse": "折叠导航栏",
+    "ariaLabel": "全局导航",
+    "studio": "工作室",
+    "recent": "最近作品",
+    "currentProject": "当前连载",
+    "homeAria": "MangaForge 工作台",
+    "projectSwitcher": "切换作品",
+    "allProjects": "全部连载作品",
+    "createProject": "新建作品",
+    "mangadexImport": "MangaDex 导入"
+  },
+  "view": {
+    "overview": "工作台概览",
+    "library": "连载作品库",
+    "models": "模型与服务商",
+    "usage": "用量与作图日志",
+    "novel": "小说改编",
+    "episodes": "章节目录",
+    "characters": "人物关系图谱",
+    "pits": "伏笔追踪",
+    "qa": "剧情侦探 QA",
+    "story": "世界观与设定",
+    "branches": "平行世界线",
+    "assets": "创作资产库",
+    "projectUsage": "模型用量"
+  },
+  "breadcrumb": {
+    "editor": "漫画编辑器",
+    "episode": "章节阅读与原稿",
+    "mangadex": "MangaDex 导入",
+    "novel": "小说改编",
+    "continuation": "原著续画方案",
+    "sourcePits": "原著伏笔",
+    "sourceStory": "原著事实与设定",
+    "continuationPits": "续作伏笔",
+    "continuationStory": "续作设定与剧情记忆",
+    "models": "模型与服务商",
+    "usage": "模型用量与作图日志",
+    "library": "连载作品库",
+    "overview": "工作台概览"
+  }
+}

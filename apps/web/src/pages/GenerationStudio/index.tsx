@@ -1,9 +1,10 @@
-import { CONTINUE_PAGE_ART, describePageArt, getSourcePageArt } from '@/utils/renderArt'
+import { continuePageArt, describePageArt, getSourcePageArt } from '@/utils/renderArt'
 import NovelOutputLanguage from '@/components/NovelOutputLanguage'
 import { novelService } from '@/services/novel'
 import { defaultNovelLanguage, normalizeNovelLanguage, novelLanguageLabel } from '@/utils/novelLanguage'
 import NovelSourceLinks from '@/components/NovelSourceLinks'
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     Spin,
@@ -49,20 +50,21 @@ import {
 } from '@/components/StudioIcons'
 
 const LAYOUT_OPTIONS = [
-    { value: 'splash', label: 'Splash 单幅整页特写 (1格)' },
-    { value: '2_cinematic', label: '双格宽银幕分镜 (2格)' },
-    { value: '2_vertical', label: '上下双格对切 (2格)' },
-    { value: '3_panels', label: '经典上1下2日漫分格 (3格)' },
-    { value: '3_reaction_strip', label: '大格、窄反应格、收束格 (3格)' },
-    { value: '3_vertical', label: '三段纵向叙事 (3格)' },
-    { value: '2x2', label: '标准四格分镜 (4格)' },
-    { value: '4_manga_dynamic', label: '动态不对称四格 (4格)' },
-    { value: '5_panels', label: '快节奏五格蒙太奇 (5格)' },
-    { value: '6_panels', label: '三排双格分镜 (6格)' },
-    { value: '7_panels', label: '三排七格分镜 (7格)' },
-]
+    { value: 'splash', labelKey: 'layout.splash' },
+    { value: '2_cinematic', labelKey: 'layout.twoCinematic' },
+    { value: '2_vertical', labelKey: 'layout.twoVertical' },
+    { value: '3_panels', labelKey: 'layout.threePanels' },
+    { value: '3_reaction_strip', labelKey: 'layout.threeReactionStrip' },
+    { value: '3_vertical', labelKey: 'layout.threeVertical' },
+    { value: '2x2', labelKey: 'layout.twoByTwo' },
+    { value: '4_manga_dynamic', labelKey: 'layout.fourMangaDynamic' },
+    { value: '5_panels', labelKey: 'layout.fivePanels' },
+    { value: '6_panels', labelKey: 'layout.sixPanels' },
+    { value: '7_panels', labelKey: 'layout.sevenPanels' },
+] as const
 
 export default function GenerationStudio() {
+    const { t, i18n } = useTranslation(['generate', 'common'])
     const { projectId, episodeId } = useParams<{ projectId: string; episodeId: string }>()
     const navigate = useNavigate()
     const queryClient = useQueryClient()
@@ -170,7 +172,7 @@ export default function GenerationStudio() {
                 queryClient.invalidateQueries({ queryKey: ['layout-result', episodeId] }),
             ])
             setShowLettering(false)
-            Toast.success(`成稿语言已改为${novelLanguageLabel(output_language)}`)
+            Toast.success(t('toast.letteringLanguageChanged', { language: novelLanguageLabel(output_language) }))
         },
     })
 
@@ -264,7 +266,7 @@ export default function GenerationStudio() {
         onSuccess: () => {
             setEditedStoryboard(null)
             setActiveStep(null, true)
-            Toast.success('分镜脚本生成与一致性审校已启动')
+            Toast.success(t('toast.scriptStarted'))
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
         onError: () => {},
@@ -276,7 +278,7 @@ export default function GenerationStudio() {
             setEditedStoryboard(null)
             queryClient.invalidateQueries({ queryKey: ['episode-memories', episodeId] })
             queryClient.invalidateQueries({ queryKey: ['episode', episodeId] })
-            Toast.success('分镜脚本修改已保存')
+            Toast.success(t('toast.storyboardSaved'))
         },
         onError: () => {},
     })
@@ -295,7 +297,7 @@ export default function GenerationStudio() {
             })
         },
         onSuccess: () => {
-            Toast.success('整页绘制任务已启动')
+            Toast.success(t('toast.renderStarted'))
             setActiveStep(2, true)
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
         },
@@ -315,7 +317,7 @@ export default function GenerationStudio() {
             })
         },
         onSuccess: () => {
-            Toast.success('漫画页排版完成')
+            Toast.success(t('toast.layoutDone'))
             setActiveStep(3, true)
             queryClient.invalidateQueries({ queryKey: ['layout-result', episodeId] })
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
@@ -337,7 +339,7 @@ export default function GenerationStudio() {
             })
         },
         onSuccess: () => {
-            Toast.success(`画格 ${rerenderPanelId} 单格重绘完成，已自动保留历史候选版本`)
+            Toast.success(t('toast.rerenderDone', { panel: rerenderPanelId }))
             setRerenderPanelId(null)
             queryClient.invalidateQueries({ queryKey: ['generated-images', episodeId] })
             queryClient.invalidateQueries({ queryKey: ['generation-runs', episodeId] })
@@ -349,7 +351,7 @@ export default function GenerationStudio() {
         mutationFn: ({ panelId, imageId }: { panelId: string; imageId: string }) =>
             generationService.selectPanelCandidate(episodeId!, panelId, imageId),
         onSuccess: () => {
-            Toast.success('已切换该分格的生效候选原画')
+            Toast.success(t('toast.candidateSelected'))
             queryClient.invalidateQueries({ queryKey: ['generated-images', episodeId] })
         },
         onError: () => {},
@@ -363,7 +365,7 @@ export default function GenerationStudio() {
                 base_episode_number: episode?.number || 1,
             }),
         onSuccess: (data) => {
-            Toast.success('下一话全流程续画已启动')
+            Toast.success(t('toast.continueStarted'))
             navigate(`/projects/${projectId}/episodes/${data.episode_id}/generate`)
         },
         onError: () => {},
@@ -420,8 +422,8 @@ export default function GenerationStudio() {
         return (
             <div className="flex-1 min-h-0 flex flex-col justify-center">
                 <div className="mf-empty">
-                    <span className="mf-empty-title">章节不存在</span>
-                    <span>这一话可能已被删除，或链接有误。</span>
+                    <span className="mf-empty-title">{t('episodeMissing.title')}</span>
+                    <span>{t('episodeMissing.body')}</span>
                 </div>
             </div>
         )
@@ -436,7 +438,7 @@ export default function GenerationStudio() {
     const novelPlanId = episode.continuation_plan_id || novelRun?.params?.plan_id
     const planIndex = novelRun?.params?.index
     const linked = Boolean(episode.continuation_plan_id || episode.source_series_id)
-    const planLabel = linked ? '原著续画方案' : '小说改编方案'
+    const planLabel = linked ? t('plan.continuation') : t('plan.novel')
     const novelPlanUrl = linked
         ? `/projects/${projectId}/continuations?plan=${encodeURIComponent(String(novelPlanId ?? ''))}`
         : `/projects/${projectId}/novel?tab=plan${typeof novelPlanId === 'string' ? `&plan=${encodeURIComponent(novelPlanId)}` : ''}`
@@ -481,19 +483,19 @@ export default function GenerationStudio() {
     }
 
     const STAGES = [
-        { idx: 0, code: '01', label: '剧本策划' },
-        { idx: 1, code: '02', label: '分镜脚本' },
-        { idx: 2, code: '03', label: '原画渲染' },
-        { idx: 3, code: '04', label: '排版与气泡' },
+        { idx: 0, code: '01', label: t('step.planning') },
+        { idx: 1, code: '02', label: t('step.script') },
+        { idx: 2, code: '03', label: t('step.render') },
+        { idx: 3, code: '04', label: t('step.lettering') },
     ]
     const STAGE_NAMES: Record<string, string> = {
-        script: '分镜脚本',
-        render: '原画渲染',
-        layout: '排版',
-        writeback: '回写',
-        novel_adapt: linked ? '原著续画' : '小说改编',
+        script: t('stage.script'),
+        render: t('stage.render'),
+        layout: t('stage.layout'),
+        writeback: t('stage.writeback'),
+        novel_adapt: linked ? t('stage.novelContinuation') : t('stage.novelAdapt'),
     }
-    const panelId = (id: string) => `画格 ${id}`
+    const panelId = (id: string) => t('panel', { id })
     const fieldLabel = 'block mf-label mb-1.5'
 
     return (
@@ -509,7 +511,7 @@ export default function GenerationStudio() {
                         className="h-8 px-2 rounded-md border-0 bg-transparent hover:bg-[var(--bg-hover)] text-[13px] flex items-center gap-1.5 cursor-pointer shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
                     >
                         <IconArrowLeft size={14} />
-                        <span>返回阅读</span>
+                        <span>{t('action.backToReader')}</span>
                     </button>
 
                     <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} />
@@ -526,7 +528,7 @@ export default function GenerationStudio() {
                     <span className="h-4 w-px hidden md:inline-block shrink-0" style={{ backgroundColor: 'var(--border)' }} />
 
                     {/* Step list */}
-                    <ol className="flex items-center gap-1 m-0 p-0 list-none overflow-x-auto whitespace-nowrap max-md:order-last max-md:basis-full" aria-label="制作步骤">
+                    <ol className="flex items-center gap-1 m-0 p-0 list-none overflow-x-auto whitespace-nowrap max-md:order-last max-md:basis-full" aria-label={t('step.ariaLabel')}>
                         {STAGES.map((st) => {
                             const active = activeStep === st.idx
                             return (
@@ -559,23 +561,23 @@ export default function GenerationStudio() {
                             size="small"
                             theme="light"
                             disabled={storyboardDirty || activeStep === 3 && bubbleDirty || activeRuns.length > 0}
-                            title={storyboardDirty || activeStep === 3 && bubbleDirty ? '请先保存分镜或应用气泡重排' : undefined}
+                            title={storyboardDirty || activeStep === 3 && bubbleDirty ? t('lettering.saveFirst') : undefined}
                             loading={lettering.isPending}
                             onClick={() => {
                                 setLetteringLanguage(currentOutputLanguage || defaultNovelLanguage)
                                 setShowLettering(true)
                             }}
-                        >更改排字语言</Button>
+                        >{t('lettering.changeLanguage')}</Button>
                     )}
                     {episode.source === 'novel' ? (
                         <Link to={novelPlanUrl} className="mf-link text-[13px]">{planLabel}</Link>
                     ) : (
                         <Button size="small" theme="light" icon={<IconSearch size={14} />} onClick={() => loadContextPreview()}>
-                            记忆上下文
+                            {t('action.memoryContext')}
                         </Button>
                     )}
                     {composedPages.length > 0 && canStartNovelContinuation(episode) && (
-                        <Link to={`/projects/${projectId}/episodes/${episode.id}?continue=novel`} className="mf-link text-[13px]">按原著续画</Link>
+                        <Link to={`/projects/${projectId}/episodes/${episode.id}?continue=novel`} className="mf-link text-[13px]">{t('action.continueFromSource')}</Link>
                     )}
                     {episode.source !== 'novel' && composedPages.length > 0 && (
                         <Button
@@ -584,36 +586,36 @@ export default function GenerationStudio() {
                             icon={<IconForward size={14} />}
                             loading={continueMutation.isPending}
                             onClick={() => Modal.confirm({
-                                title: '续画下一话',
-                                content: CONTINUE_PAGE_ART,
-                                okText: '启动续画',
+                                title: t('continue.next'),
+                                content: continuePageArt(),
+                                okText: t('continue.ok'),
                                 onOk: () => continueMutation.mutateAsync(),
                             })}
                         >
-                            续画下一话
+                            {t('continue.next')}
                         </Button>
                     )}
                 </div>
             </div>
 
             <Modal
-                title="更改本话排字语言"
+                title={t('lettering.modalTitle')}
                 visible={showLettering}
                 onCancel={() => { if (!lettering.isPending) setShowLettering(false) }}
                 onOk={() => lettering.mutate(targetLanguage)}
-                okText={composedPages.length > 0 ? '翻译并重排本话' : '翻译本话分镜'}
+                okText={t(composedPages.length > 0 ? 'lettering.okRelayout' : 'lettering.okTranslate')}
                 okButtonProps={{
                     disabled: !targetLanguage || targetLanguage === currentOutputLanguage,
-                    'aria-label': composedPages.length > 0 ? '翻译并重排本话' : '翻译本话分镜',
+                    'aria-label': t(composedPages.length > 0 ? 'lettering.okRelayout' : 'lettering.okTranslate'),
                 }}
                 confirmLoading={lettering.isPending}
             >
                 <div className="space-y-3">
                     {currentOutputLanguage && (
-                        <p className="m-0 text-[14px]">当前语言：{novelLanguageLabel(currentOutputLanguage)}</p>
+                        <p className="m-0 text-[14px]">{t('lettering.currentLanguage', { language: novelLanguageLabel(currentOutputLanguage) })}</p>
                     )}
                     <p className="m-0 text-[14px] text-[var(--text-secondary)]">
-                        {composedPages.length > 0 ? '翻译本话对白和旁白，并使用现有原画重新排字。' : '翻译本话分镜的对白和旁白，后续成稿按新语言排字。'}
+                        {t(composedPages.length > 0 ? 'lettering.bodyRelayout' : 'lettering.bodyTranslate')}
                     </p>
                     {showLettering && <NovelOutputLanguage value={letteringLanguage} disabled={lettering.isPending} onChange={setLetteringLanguage} />}
                 </div>
@@ -627,11 +629,11 @@ export default function GenerationStudio() {
                     className="px-4 py-1.5 border-b text-[13px] flex items-center justify-between gap-3 shrink-0 bg-[var(--accent-subtle)] border-[var(--border)] text-[var(--text-primary)]"
                 >
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span>后台任务运行中：</span>
+                        <span>{t('runs.active')}</span>
                         {activeRuns.map((r) => (
                             <span key={r.id} className="flex items-baseline gap-1">
-                                <span>{isSampleRender(r) ? `第 ${r.params?.sample_page_number} 页试绘` : STAGE_NAMES[r.stage] || r.stage}</span>
-                                <span className="text-[var(--text-secondary)]">({r.status === 'queued' ? '已排队' : '运行中'})</span>
+                                <span>{isSampleRender(r) ? t('runs.samplePage', { page: r.params?.sample_page_number }) : STAGE_NAMES[r.stage] || r.stage}</span>
+                                <span className="text-[var(--text-secondary)]">({r.status === 'queued' ? t('runStatus.queued') : t('runStatus.running')})</span>
                             </span>
                         ))}
                     </span>
@@ -656,14 +658,14 @@ export default function GenerationStudio() {
                 ) : (
                     <div className="flex-1 min-h-0 mf-canvas-grid flex flex-col items-center justify-center p-8">
                         <div className="mf-empty">
-                            <span className="mf-empty-title">暂无已排字的漫画页</span>
-                            <span>这一话的原画还没有排入对白气泡。</span>
+                            <span className="mf-empty-title">{t('layoutEmpty.title')}</span>
+                            <span>{t('layoutEmpty.body')}</span>
                             <Button
                                 theme="solid"
                                 loading={layoutMutation.isPending || isLayoutRunning}
                                 onClick={() => layoutMutation.mutate(writingMode)}
                             >
-                                排字出稿
+                                {t('layoutEmpty.action')}
                             </Button>
                         </div>
                     </div>
@@ -681,14 +683,14 @@ export default function GenerationStudio() {
                     <div className="max-w-2xl space-y-3 pt-2">
                         {!runList.some(r => r.stage === 'novel_adapt') &&
                             <div className="mf-empty">
-                                <span className="mf-empty-title">还没有生成记录</span>
-                                <span>分镜根据方案中的提纲和原文段落生成。</span>
-                                <Link to={novelPlanUrl} className="mf-link text-[14px]">打开{planLabel}</Link>
+                                <span className="mf-empty-title">{t('novelStart.emptyTitle')}</span>
+                                <span>{t('novelStart.emptyBody')}</span>
+                                <Link to={novelPlanUrl} className="mf-link text-[14px]">{t('plan.open', { plan: planLabel })}</Link>
                             </div>}
                         {runList.some(r => r.stage === 'novel_adapt') &&
-                            <Link to={novelPlanUrl} className="mf-link text-[14px]">打开{planLabel}</Link>}
+                            <Link to={novelPlanUrl} className="mf-link text-[14px]">{t('plan.open', { plan: planLabel })}</Link>}
                         {draftStoryboard && <Button theme="light" onClick={() => setActiveStep(1)}>
-                            查看已有分镜脚本<IconArrowRight size={14} />
+                            {t('action.viewStoryboard')}<IconArrowRight size={14} />
                         </Button>}
                     </div>
                 )}
@@ -696,42 +698,42 @@ export default function GenerationStudio() {
                     <div className="max-w-2xl space-y-5 pt-2">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label className={fieldLabel}>本话叙事基调</label>
+                                <label className={fieldLabel}>{t('tone.label')}</label>
                                 <Select value={tone} onChange={(v) => setTone(String(v || 'main'))} style={{ width: '100%' }}>
-                                    <Select.Option value="main">主线推进 (承接上话结尾并推进核心矛盾)</Select.Option>
-                                    <Select.Option value="pit_resolve">伏笔揭秘与回收 (优先兑现高优未解伏笔)</Select.Option>
-                                    <Select.Option value="climax">戏剧高潮与转折 (大跨页张力与关键冲突)</Select.Option>
-                                    <Select.Option value="daily">日常互动与人物塑造 (强化性格口癖与关系)</Select.Option>
-                                    <Select.Option value="filler">独立支线短章</Select.Option>
+                                    <Select.Option value="main">{t('tone.main')}</Select.Option>
+                                    <Select.Option value="pit_resolve">{t('tone.pitResolve')}</Select.Option>
+                                    <Select.Option value="climax">{t('tone.climax')}</Select.Option>
+                                    <Select.Option value="daily">{t('tone.daily')}</Select.Option>
+                                    <Select.Option value="filler">{t('tone.filler')}</Select.Option>
                                 </Select>
                             </div>
                             <div>
-                                <label className={fieldLabel}>长程上下文策略</label>
+                                <label className={fieldLabel}>{t('contextProfile.label')}</label>
                                 <Select
                                     value={contextProfile}
                                     onChange={(v) => setContextProfile((v as 'quality' | 'balanced' | 'cost') || 'quality')}
                                     style={{ width: '100%' }}
                                 >
-                                    <Select.Option value="quality">效果优先，200K+ 模型（64K 预算，近 10 话）</Select.Option>
-                                    <Select.Option value="balanced">均衡模式，128K 模型（28K 预算，近 5 话）</Select.Option>
-                                    <Select.Option value="cost">成本优先，32K / 省 Token（10K 预算，近 3 话）</Select.Option>
+                                    <Select.Option value="quality">{t('contextProfile.quality')}</Select.Option>
+                                    <Select.Option value="balanced">{t('contextProfile.balanced')}</Select.Option>
+                                    <Select.Option value="cost">{t('contextProfile.cost')}</Select.Option>
                                 </Select>
                             </div>
                         </div>
                         <div>
-                            <label className={fieldLabel}>导演剧情指令（可选）</label>
+                            <label className={fieldLabel}>{t('config.instructions')}</label>
                             {(characterChips.length > 0 || openPitChips.length > 0) && (
                                 <div className="mb-2 space-y-2 mf-well p-2.5">
                                     {characterChips.length > 0 && (
                                         <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className="mf-label">插入 @角色：</span>
+                                            <span className="mf-label">{t('config.insertCharacter')}</span>
                                             {characterChips.map((ch) => (
                                                 <button
                                                     key={ch.id}
                                                     type="button"
                                                     onClick={() =>
                                                         setCustomInstructions((prev) =>
-                                                            prev ? `${prev} @${ch.name}` : `聚焦 @${ch.name} `,
+                                                            prev ? `${prev} @${ch.name}` : t('config.focusCharacter', { name: ch.name }),
                                                         )
                                                     }
                                                     className={chipButton}
@@ -750,7 +752,7 @@ export default function GenerationStudio() {
                                     )}
                                     {openPitChips.length > 0 && (
                                         <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className="mf-label">回收 #伏笔：</span>
+                                            <span className="mf-label">{t('config.resolvePit')}</span>
                                             {openPitChips.map((pit) => (
                                                 <button
                                                     key={pit.id}
@@ -758,8 +760,8 @@ export default function GenerationStudio() {
                                                     onClick={() =>
                                                         setCustomInstructions((prev) =>
                                                             prev
-                                                                ? `${prev}\n请在本话推进/回收伏笔【${pit.title}】`
-                                                                : `请在本话推进/回收伏笔【${pit.title}】`,
+                                                                ? `${prev}\n${t('config.pushPit', { title: pit.title })}`
+                                                                : t('config.pushPit', { title: pit.title }),
                                                         )
                                                     }
                                                     className={`${chipButton} text-[var(--text-secondary)]`}
@@ -774,7 +776,7 @@ export default function GenerationStudio() {
                             <TextArea
                                 value={customInstructions}
                                 onChange={setCustomInstructions}
-                                placeholder="例如：本话开头紧接上一话发光的信件，揭示爷爷年轻时的约定，并出现关键新道具…"
+                                placeholder={t('config.instructionsPlaceholder')}
                                 rows={4}
                             />
                         </div>
@@ -787,11 +789,11 @@ export default function GenerationStudio() {
                                 disabled={isScriptRunning}
                                 onClick={() => scriptMutation.mutate()}
                             >
-                                {isScriptRunning ? '正在创作并审校分镜脚本...' : draftStoryboard ? '重新生成分镜脚本' : '生成分镜脚本'}
+                                {t(isScriptRunning ? 'script.generating' : draftStoryboard ? 'script.regenerate' : 'script.generate')}
                             </Button>
                             {draftStoryboard && (
                                 <Button size="large" theme="light" onClick={() => setActiveStep(1)}>
-                                    查看已有分镜脚本<IconArrowRight size={15} />
+                                    {t('action.viewStoryboard')}<IconArrowRight size={15} />
                                 </Button>
                             )}
                         </div>
@@ -803,14 +805,14 @@ export default function GenerationStudio() {
                     <div className="space-y-5 pt-2">
                         {!draftStoryboard ? (
                             <div className="mf-empty">
-                                <span className="mf-empty-title">尚未生成分镜脚本</span>
-                                <span>先生成分镜脚本，再在这里逐格调整画面和对白。</span>
+                                <span className="mf-empty-title">{t('storyboardEmpty.title')}</span>
+                                <span>{t('storyboardEmpty.body')}</span>
                             </div>
                         ) : (
                             <>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mf-well p-4">
                                     <div>
-                                        <label className={fieldLabel}>本话标题</label>
+                                        <label className={fieldLabel}>{t('storyboard.title')}</label>
                                         <Input
                                             value={draftStoryboard.title}
                                             onChange={(val) => {
@@ -819,7 +821,7 @@ export default function GenerationStudio() {
                                         />
                                     </div>
                                     <div>
-                                        <label className={fieldLabel}>本话主线衔接说明</label>
+                                        <label className={fieldLabel}>{t('storyboard.arcConnection')}</label>
                                         <Input
                                             value={draftStoryboard.arc_connection || ''}
                                             onChange={(val) => {
@@ -828,7 +830,7 @@ export default function GenerationStudio() {
                                         />
                                     </div>
                                     <div className="md:col-span-2">
-                                        <label className={fieldLabel}>剧情大纲 (Synopsis)</label>
+                                        <label className={fieldLabel}>{t('storyboard.synopsis')}</label>
                                         <TextArea
                                             rows={2}
                                             value={draftStoryboard.synopsis}
@@ -845,11 +847,11 @@ export default function GenerationStudio() {
                                         <div key={pIdx} className="border border-[var(--border)] rounded-lg p-4 space-y-4 bg-[var(--bg-panel)]">
                                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
                                                 <span className="flex items-baseline gap-3 text-[14px] font-semibold text-[var(--text-primary)]">
-                                                    <span>第 <span className="mf-num">{page.page_number}</span> 页</span>
-                                                    <span className="mf-num text-[13px] font-normal text-[var(--text-secondary)]">{page.panels.length} 格</span>
+                                                    <span><Trans ns="generate" i18nKey="page.numberStyled" values={{ number: page.page_number }} components={{ number: <span className="mf-num" /> }} /></span>
+                                                    <span className="mf-num text-[13px] font-normal text-[var(--text-secondary)]">{t('page.panelCount', { count: page.panels.length })}</span>
                                                 </span>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="mf-label">分格模板：</span>
+                                                    <span className="mf-label">{t('storyboard.layoutTemplate')}</span>
                                                     <Select
                                                         size="small"
                                                         value={page.layout}
@@ -862,7 +864,7 @@ export default function GenerationStudio() {
                                                     >
                                                         {LAYOUT_OPTIONS.map((opt) => (
                                                             <Select.Option key={opt.value} value={opt.value}>
-                                                                {opt.label}
+                                                                {t(opt.labelKey)}
                                                             </Select.Option>
                                                         ))}
                                                     </Select>
@@ -879,11 +881,11 @@ export default function GenerationStudio() {
                                                             <span className="text-[13px] font-semibold text-[var(--text-primary)]">
                                                                 {panelId(panel.panel_id)}
                                                             </span>
-                                                            <span className="text-[12px] text-[var(--text-muted)]">景别：{panel.camera}</span>
+                                                            <span className="text-[12px] text-[var(--text-muted)]">{t('storyboard.shot', { camera: panel.camera })}</span>
                                                         </div>
                                                         {projectId && panel.source_refs && <NovelSourceLinks projectId={episode.source_series_id || projectId} sources={panel.source_refs} />}
                                                         <div>
-                                                            <label className="block mf-label mb-1">画面动作与场景</label>
+                                                            <label className="block mf-label mb-1">{t('storyboard.scene')}</label>
                                                             <Input
                                                                 size="small"
                                                                 value={panel.scene}
@@ -895,7 +897,7 @@ export default function GenerationStudio() {
                                                             />
                                                         </div>
                                                         <div>
-                                                            <label className="block mf-label mb-1">英文生图 Prompt</label>
+                                                            <label className="block mf-label mb-1">{t('storyboard.prompt')}</label>
                                                             <TextArea
                                                                 rows={2}
                                                                 value={panel.prompt}
@@ -908,13 +910,13 @@ export default function GenerationStudio() {
                                                         </div>
                                                         {panel.dialogue.length > 0 && (
                                                             <div className="space-y-1.5 pt-1">
-                                                                <div className="mf-label">对白与旁白气泡</div>
+                                                                <div className="mf-label">{t('storyboard.dialogue')}</div>
                                                                 {panel.dialogue.map((dlg, dIdx) => (
                                                                     <div key={dIdx} className="flex gap-1.5">
                                                                         <Input
                                                                             size="small"
                                                                             style={{ width: 96 }}
-                                                                            placeholder="说话人"
+                                                                            placeholder={t('storyboard.speaker')}
                                                                             value={dlg.speaker}
                                                                             onChange={(val) => {
                                                                                 const next = structuredClone(draftStoryboard)
@@ -944,7 +946,7 @@ export default function GenerationStudio() {
 
                                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                                     <Button theme="light" onClick={() => setActiveStep(0)}>
-                                        <IconArrowLeft size={15} />返回重写分镜
+                                        <IconArrowLeft size={15} />{t('action.backToRewrite')}
                                     </Button>
                                     <div className="flex gap-2">
                                         {storyboardDirty && (
@@ -953,11 +955,11 @@ export default function GenerationStudio() {
                                                 loading={saveStoryboardMutation.isPending}
                                                 onClick={() => saveStoryboardMutation.mutate(draftStoryboard)}
                                             >
-                                                保存分镜修改
+                                                {t('storyboard.save')}
                                             </Button>
                                         )}
                                         <Button theme="solid" onClick={() => setActiveStep(2)}>
-                                            {firstNovelRender ? '下一步预览整页绘制' : '确认分镜，下一步整页绘制'}<IconArrowRight size={15} />
+                                            {t(firstNovelRender ? 'storyboard.nextPreview' : 'storyboard.nextRender')}<IconArrowRight size={15} />
                                         </Button>
                                     </div>
                                 </div>
@@ -971,7 +973,7 @@ export default function GenerationStudio() {
                     <div className="space-y-5 pt-2">
                         {episode.source === 'novel' && !runs ? (runsError ? (
                             <div role="alert" className="rounded-md bg-[var(--status-danger-soft)] px-4 py-3 text-[14px] text-[var(--status-danger)]">
-                                读取本话任务失败，请刷新页面重试。
+                                {t('render.loadFailed')}
                             </div>
                         ) : (
                             <div className="space-y-3" aria-busy="true">
@@ -979,14 +981,14 @@ export default function GenerationStudio() {
                                 <div className="mf-skeleton h-24 w-2/3 rounded-md" />
                             </div>
                         )) : firstNovelRender ? (
-                            <section aria-label="本话绘制预览" className="space-y-3">
+                            <section aria-label={t('preview.ariaLabel')} className="space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">本话绘制预览</h2>
-                                    <Button size="small" theme="light" onClick={() => setActiveStep(1)}>返回分镜脚本</Button>
+                                    <h2 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">{t('preview.title')}</h2>
+                                    <Button size="small" theme="light" onClick={() => setActiveStep(1)}>{t('action.backToStoryboard')}</Button>
                                 </div>
                                 {storyboardDirty && draftStoryboard ? (
                                     <Button theme="light" loading={saveStoryboardMutation.isPending}
-                                        onClick={() => saveStoryboardMutation.mutate(draftStoryboard)}>保存分镜修改并预览</Button>
+                                        onClick={() => saveStoryboardMutation.mutate(draftStoryboard)}>{t('preview.saveAndPreview')}</Button>
                                 ) : storyboardMemory && serverStoryboard && typeof planIndex === 'number' && projectId ? (
                                     <ReviewForm key={storyboardMemory.id} projectId={projectId} sourceSeriesId={episode.source_series_id || undefined} episodeId={episode.id}
                                         title={episode.title || episode.label} memoryId={storyboardMemory.id} initial={serverStoryboard}
@@ -999,34 +1001,34 @@ export default function GenerationStudio() {
                                                 queryClient.invalidateQueries({ queryKey: ['novel-plans', projectId] }),
                                             ])
                                         }} />
-                                ) : serverStoryboard ? <Link to={novelPlanUrl} className="mf-link text-[14px]">查看{planLabel}</Link>
-                                    : <p className="text-[14px] text-[var(--text-secondary)]">本话分镜完成后可预览。</p>}
+                                ) : serverStoryboard ? <Link to={novelPlanUrl} className="mf-link text-[14px]">{t('plan.view', { plan: planLabel })}</Link>
+                                    : <p className="text-[14px] text-[var(--text-secondary)]">{t('preview.pending')}</p>}
                             </section>
                         ) : <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mf-well p-4 items-end">
                             <div>
-                                <label className={fieldLabel}>图像后端</label>
+                                <label className={fieldLabel}>{t('render.backend')}</label>
                                 <Select
                                     value={imageBackend}
                                     onChange={(v) => setImageBackend(v ? String(v) : undefined)}
                                     style={{ width: '100%' }}
-                                    placeholder="使用系统默认"
+                                    placeholder={t('render.backendDefault')}
                                 >
-                                    <Select.Option value="antigravity">Antigravity (原生生图)</Select.Option>
-                                    <Select.Option value="codex_imagegen">Codex ImageGen（本机）</Select.Option>
+                                    <Select.Option value="antigravity">{t('backend.antigravity')}</Select.Option>
+                                    <Select.Option value="codex_imagegen">{t('backend.codex')}</Select.Option>
                                     <Select.Option value="openai">OpenAI (GPT-Image)</Select.Option>
                                     <Select.Option value="gemini">Gemini (Nano Banana)</Select.Option>
-                                    <Select.Option value="comfyui">ComfyUI (本地工作流)</Select.Option>
+                                    <Select.Option value="comfyui">{t('backend.comfyui')}</Select.Option>
                                     <Select.Option value="custom">Custom HTTP</Select.Option>
-                                    <Select.Option value="mock">Mock 本地打样</Select.Option>
+                                    <Select.Option value="mock">{t('backend.mock')}</Select.Option>
                                 </Select>
                             </div>
                             <div>
-                                <label className={fieldLabel}>模型覆盖</label>
+                                <label className={fieldLabel}>{t('render.modelOverride')}</label>
                                 <Select
                                     value={imageModel}
                                     onChange={(v) => setImageModel(v ? String(v) : undefined)}
                                     style={{ width: '100%' }}
-                                    placeholder="使用默认模型"
+                                    placeholder={t('render.modelDefault')}
                                 >
                                     <Select.Option value="gpt-image-2">gpt-image-2</Select.Option>
                                     <Select.Option value="gemini-3.1-flash-image">gemini-3.1-flash-image</Select.Option>
@@ -1034,13 +1036,13 @@ export default function GenerationStudio() {
                                 </Select>
                             </div>
                             <div>
-                                <label className={fieldLabel}>整页画幅</label>
+                                <label className={fieldLabel}>{t('render.pageSize')}</label>
                                 <Select
                                     value={imageSize}
                                     onChange={(v) => setImageSize(String(v || '1024x1024'))}
                                     style={{ width: '100%' }}
                                 >
-                                    <Select.Option value="1024x1024">自动（竖版漫画页）</Select.Option>
+                                    <Select.Option value="1024x1024">{t('render.sizeAuto')}</Select.Option>
                                     <Select.Option value="1024x1536">1024x1536</Select.Option>
                                 </Select>
                             </div>
@@ -1050,13 +1052,13 @@ export default function GenerationStudio() {
                                 loading={renderMutation.isPending || isRenderRunning}
                                 disabled={isNovelRunning || isRenderRunning || !draftStoryboard?.pages?.length}
                                 onClick={() => Modal.confirm({
-                                    title: '确认整页绘制',
+                                    title: t('render.confirmTitle'),
                                     content: describePageArt(draftStoryboard),
-                                    okText: '开始绘制',
+                                    okText: t('render.confirmOk'),
                                     onOk: () => renderMutation.mutateAsync(),
                                 })}
                             >
-                                {isRenderRunning ? '整页绘制中…' : generatedImages.length > 0 ? '再次按整页绘制' : '开始整页绘制'}
+                                {t(isRenderRunning ? 'render.buttonRunning' : generatedImages.length > 0 ? 'render.buttonAgain' : 'render.buttonStart')}
                             </Button>
                         </div>}
 
@@ -1064,7 +1066,7 @@ export default function GenerationStudio() {
                             <div className="space-y-2" role="status">
                                 <div className="mf-skeleton h-4 w-48 mx-auto" />
                                 <div className="text-[14px] text-[var(--text-secondary)] text-center">
-                                    正在按各页版式绘制漫画原画…
+                                    {t('render.inProgressHint')}
                                 </div>
                                 <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
                                     {[0, 1, 2, 3].map((i) => (
@@ -1096,7 +1098,7 @@ export default function GenerationStudio() {
                                                         icon={<IconRefresh size={14} />}
                                                         onClick={() => openPanelRerender(img)}
                                                     >
-                                                        单格重绘
+                                                        {t('rerender.button')}
                                                     </Button>
                                                 </div>
                                                 <div className="mf-paper-sheet rounded-[4px] overflow-hidden">
@@ -1109,17 +1111,17 @@ export default function GenerationStudio() {
                                                     />
                                                 </div>
                                                 <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[13px] text-[var(--text-secondary)]">
-                                                    <span>{sourcePage ? '整页切出的画格' : '单格原画'}</span>
+                                                    <span>{t(sourcePage ? 'render.croppedFromPage' : 'render.singlePanelArt')}</span>
                                                     {sourcePage && (
                                                         <a href={storageFileUrl(sourcePage.path)} target="_blank" rel="noreferrer"
-                                                            className="mf-link">查看{sourcePage.label}</a>
+                                                            className="mf-link">{t('render.viewSource', { label: sourcePage.label })}</a>
                                                     )}
                                                 </div>
                                                 {refNames.length > 0 && (
                                                     <div className="flex flex-wrap gap-1">
                                                         {refNames.slice(0, 3).map((rn, idx) => (
                                                             <span key={idx} className="text-[12px] px-1.5 py-0.5 rounded-[4px] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
-                                                                参考：{rn}
+                                                                {t('render.reference', { name: rn })}
                                                             </span>
                                                         ))}
                                                     </div>
@@ -1127,7 +1129,7 @@ export default function GenerationStudio() {
                                                 {candidates.length > 1 && (
                                                     <div className="pt-1 border-t border-[var(--border)] space-y-1">
                                                         <div className="mf-label">
-                                                            候选版本 <span className="mf-num">{candidates.length}</span>
+                                                            <Trans ns="generate" i18nKey="render.candidates" count={candidates.length} components={{ count: <span className="mf-num" /> }} />
                                                         </div>
                                                         <div className="flex flex-wrap gap-1">
                                                             {candidates.map((cand, cIdx) => {
@@ -1164,14 +1166,14 @@ export default function GenerationStudio() {
                                 </div>
                                 <div className="flex justify-between gap-2 pt-2">
                                     <Button theme="light" onClick={() => setActiveStep(1)}>
-                                        <IconArrowLeft size={15} />返回调整分镜
+                                        <IconArrowLeft size={15} />{t('action.backToEdit')}
                                     </Button>
                                     <Button
                                         theme="solid"
                                         loading={layoutMutation.isPending}
                                         onClick={() => layoutMutation.mutate(writingMode)}
                                     >
-                                        进入排版与气泡画布<IconArrowRight size={15} />
+                                        {t('render.goToLettering')}<IconArrowRight size={15} />
                                     </Button>
                                 </div>
                             </div>
@@ -1184,18 +1186,18 @@ export default function GenerationStudio() {
 
             {/* SINGLE PANEL RERENDER MODAL */}
             <Modal
-                title={`单格精修重绘：画格 ${rerenderPanelId || ''}`}
+                title={t('rerender.title', { id: rerenderPanelId || '' })}
                 visible={Boolean(rerenderPanelId)}
                 onCancel={() => setRerenderPanelId(null)}
-                okText="立即重绘此格（保留旧版候选）"
+                okText={t('rerender.ok')}
                 confirmLoading={rerenderPanelMutation.isPending}
                 onOk={() => rerenderPanelMutation.mutate()}
                 width={680}
             >
                 <div className="space-y-3.5 text-[13px]">
-                    <p className="m-0 text-[var(--text-secondary)]">本次生图只针对选中的画格。重绘后可重新排字出稿。</p>
+                    <p className="m-0 text-[var(--text-secondary)]">{t('rerender.body')}</p>
                     <div>
-                        <label className={fieldLabel}>单格画幅</label>
+                        <label className={fieldLabel}>{t('rerender.size')}</label>
                         <Select value={rerenderSize} onChange={(value) => setRerenderSize(String(value || '1024x1024'))} style={{ width: '100%' }}>
                             <Select.Option value="1024x1024">1024x1024</Select.Option>
                             <Select.Option value="1024x1536">1024x1536</Select.Option>
@@ -1203,11 +1205,11 @@ export default function GenerationStudio() {
                         </Select>
                     </div>
                     <div>
-                        <label className={fieldLabel}>本格生图 Prompt</label>
+                        <label className={fieldLabel}>{t('rerender.prompt')}</label>
                         <TextArea rows={4} value={rerenderPrompt} onChange={setRerenderPrompt} />
                     </div>
                     <div>
-                        <label className={fieldLabel}>负向约束 (Negative Prompt)</label>
+                        <label className={fieldLabel}>{t('rerender.negativePrompt')}</label>
                         <Input
                             value={rerenderNegPrompt}
                             onChange={setRerenderNegPrompt}
@@ -1216,14 +1218,14 @@ export default function GenerationStudio() {
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
-                            <label className={fieldLabel}>显式挂载参考资产（角色、道具、场景）</label>
+                            <label className={fieldLabel}>{t('rerender.referenceAssets')}</label>
                             <Select
                                 multiple
                                 filter
                                 style={{ width: '100%' }}
                                 value={rerenderRefIds}
                                 onChange={(vals) => setRerenderRefIds(Array.isArray(vals) ? vals.map(String) : [])}
-                                placeholder="留空则按分镜角色自动匹配"
+                                placeholder={t('rerender.referencePlaceholder')}
                             >
                                 {studioAssets.map((a) => (
                                     <Select.Option key={a.id} value={a.id}>
@@ -1233,19 +1235,19 @@ export default function GenerationStudio() {
                             </Select>
                         </div>
                         <div>
-                            <label className={fieldLabel}>生图后端</label>
+                            <label className={fieldLabel}>{t('rerender.backend')}</label>
                             <Select
                                 style={{ width: '100%' }}
                                 value={rerenderBackend}
                                 onChange={(v) => setRerenderBackend(v ? String(v) : undefined)}
-                                placeholder="沿用当前后端"
+                                placeholder={t('rerender.backendDefault')}
                             >
                                 <Select.Option value="antigravity">Antigravity</Select.Option>
-                                <Select.Option value="codex_imagegen">Codex ImageGen（本机）</Select.Option>
+                                <Select.Option value="codex_imagegen">{t('backend.codex')}</Select.Option>
                                 <Select.Option value="openai">OpenAI (GPT-Image)</Select.Option>
                                 <Select.Option value="gemini">Gemini</Select.Option>
-                                <Select.Option value="comfyui">ComfyUI (本地工作流)</Select.Option>
-                                <Select.Option value="mock">Mock 打样</Select.Option>
+                                <Select.Option value="comfyui">{t('backend.comfyui')}</Select.Option>
+                                <Select.Option value="mock">{t('backend.mockShort')}</Select.Option>
                             </Select>
                         </div>
                     </div>
@@ -1254,20 +1256,20 @@ export default function GenerationStudio() {
 
             {/* CONTEXT PREVIEW MODAL */}
             <Modal
-                title={`第 ${episode.label} 话 LLM 续画上下文预览（严格截至前一话）`}
+                title={t('context.title', { label: episode.label })}
                 visible={showContextModal}
                 onCancel={() => setShowContextModal(false)}
                 footer={null}
                 width={860}
             >
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--border)]">
-                    <span className="text-[13px] text-[var(--text-secondary)]">切换预算策略实时预览动态裁剪效果：</span>
+                    <span className="text-[13px] text-[var(--text-secondary)]">{t('context.switchHint')}</span>
                     <div className="flex items-center gap-1.5">
                         {(
                             [
-                                { key: 'quality', label: '效果优先 (64K)' },
-                                { key: 'balanced', label: '均衡 (28K)' },
-                                { key: 'cost', label: '成本优先 (10K)' },
+                                { key: 'quality', label: t('contextProfile.qualityShort') },
+                                { key: 'balanced', label: t('contextProfile.balancedShort') },
+                                { key: 'cost', label: t('contextProfile.costShort') },
                             ] as const
                         ).map((p) => {
                             const active = (previewContext?.context_budget?.profile || contextProfile) === p.key
@@ -1308,12 +1310,14 @@ export default function GenerationStudio() {
                             <div className="rounded-md bg-[var(--bg-elevated)] p-3.5 space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="font-semibold text-[var(--text-primary)]">
-                                        动态 Token 预算：{previewContext.context_budget.profile_label}
+                                        {t('context.tokenBudget', { label: previewContext.context_budget.profile_label })}
                                     </span>
                                     <span className="mf-num text-[var(--text-primary)]">
-                                        约 {previewContext.context_budget.estimated_tokens_after.toLocaleString()} /{' '}
-                                        {previewContext.context_budget.budget_tokens.toLocaleString()} tokens (
-                                        {previewContext.context_budget.utilization_pct}%)
+                                        {t('context.tokenUsage', {
+                                            used: previewContext.context_budget.estimated_tokens_after.toLocaleString(i18n.language),
+                                            budget: previewContext.context_budget.budget_tokens.toLocaleString(i18n.language),
+                                            percent: previewContext.context_budget.utilization_pct,
+                                        })}
                                     </span>
                                 </div>
                                 <div className="w-full h-1.5 rounded bg-[var(--bg-hover)] overflow-hidden">
@@ -1329,12 +1333,12 @@ export default function GenerationStudio() {
                                     />
                                 </div>
                                 <div className="flex flex-wrap gap-x-3 gap-y-1 mf-num text-[12px] text-[var(--text-muted)]">
-                                    <span>史料 {previewContext.context_budget.section_tokens.long_summary || 0}</span>
-                                    <span>近窗 {previewContext.context_budget.section_tokens.recent_episodes || 0}</span>
-                                    <span>角色 {previewContext.context_budget.section_tokens.character_dossier || 0}</span>
-                                    <span>伏笔 {previewContext.context_budget.section_tokens.active_pits || 0}</span>
+                                    <span>{t('context.section.longSummary', { tokens: previewContext.context_budget.section_tokens.long_summary || 0 })}</span>
+                                    <span>{t('context.section.recent', { tokens: previewContext.context_budget.section_tokens.recent_episodes || 0 })}</span>
+                                    <span>{t('context.section.characters', { tokens: previewContext.context_budget.section_tokens.character_dossier || 0 })}</span>
+                                    <span>{t('context.section.pits', { tokens: previewContext.context_budget.section_tokens.active_pits || 0 })}</span>
                                     <span>RAG {previewContext.context_budget.section_tokens.rag_memories || 0}</span>
-                                    <span>桥接 {previewContext.context_budget.section_tokens.previous_bridge || 0}</span>
+                                    <span>{t('context.section.bridge', { tokens: previewContext.context_budget.section_tokens.previous_bridge || 0 })}</span>
                                 </div>
                                 {previewContext.context_budget.trim_actions.length > 0 && (
                                     <ul className="pt-1.5 border-t border-[var(--border)] m-0 pl-4 list-disc space-y-0.5 text-[12px] text-[var(--text-secondary)]">
@@ -1348,32 +1352,32 @@ export default function GenerationStudio() {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div className="rounded-md bg-[var(--bg-elevated)] p-3.5 space-y-1">
-                                <div className="font-semibold text-[var(--text-primary)]">主线核心矛盾</div>
-                                <div>{previewContext.story_bible?.main_plot?.core_conflict || '（将从历史摘要推导）'}</div>
+                                <div className="font-semibold text-[var(--text-primary)]">{t('context.coreConflict')}</div>
+                                <div>{previewContext.story_bible?.main_plot?.core_conflict || t('context.coreConflictFallback')}</div>
                             </div>
                             <div className="rounded-md bg-[var(--bg-elevated)] p-3.5 space-y-1">
-                                <div className="font-semibold text-[var(--text-primary)]">上一话结尾无缝桥接</div>
+                                <div className="font-semibold text-[var(--text-primary)]">{t('context.previousBridge')}</div>
                                 <div>
                                     {previewContext.previous_bridge
                                         ? <span className="flex flex-col gap-0.5">
-                                            <span>第 <span className="mf-num">{previewContext.previous_bridge.episode_number}</span> 话</span>
+                                            <Trans ns="generate" i18nKey="episode.numberStyled" values={{ number: previewContext.previous_bridge.episode_number }} components={{ number: <span className="mf-num" /> }} />
                                             <span>{previewContext.previous_bridge.ending_state?.cliffhanger || previewContext.previous_bridge.summary}</span>
                                           </span>
-                                        : '暂无前置理解章节'}
+                                        : t('context.noPreviousEpisode')}
                                 </div>
                             </div>
                         </div>
 
                         <div className="rounded-md border border-[var(--border)] bg-[var(--bg-panel)] p-3.5 space-y-1.5">
                             <div className="font-semibold text-[var(--text-primary)]">
-                                传入的角色档案与原声样本 <span className="mf-num">({previewContext.character_dossier?.length || 0})</span>
+                                {t('context.dossierTitle')} <span className="mf-num">({previewContext.character_dossier?.length || 0})</span>
                             </div>
                             {(previewContext.character_dossier || []).map((c) => (
                                 <div key={c.id} className="mf-well p-2">
-                                    <span className="font-semibold text-[var(--text-primary)]">{c.name}</span>：{c.description}
-                                    {c.current_state && <div className="text-[var(--status-ok)] mt-0.5">累积状态：{c.current_state}</div>}
+                                    <Trans ns="generate" i18nKey="context.character" values={{ name: c.name, description: c.description }} components={{ name: <span className="font-semibold text-[var(--text-primary)]" /> }} />
+                                    {c.current_state && <div className="text-[var(--status-ok)] mt-0.5">{t('context.characterState', { state: c.current_state })}</div>}
                                     {c.speech_samples && c.speech_samples.length > 0 && (
-                                        <div className="text-[var(--text-muted)] mt-0.5">原声台词：{c.speech_samples.join(' / ')}</div>
+                                        <div className="text-[var(--text-muted)] mt-0.5">{t('context.speechSamples', { samples: c.speech_samples.join(' / ') })}</div>
                                     )}
                                 </div>
                             ))}
@@ -1382,21 +1386,21 @@ export default function GenerationStudio() {
                         {(previewContext.unavailable_characters || []).length > 0 && (
                             <div className="rounded-md bg-[var(--status-warn-soft)] p-3.5 space-y-1" role="status">
                                 <div className="font-semibold text-[var(--status-warn)]">
-                                    已故 / 封印 / 失踪状态硬锁定 <span className="mf-num">({previewContext.unavailable_characters?.length})</span>
+                                    {t('context.unavailableTitle')} <span className="mf-num">({previewContext.unavailable_characters?.length})</span>
                                 </div>
                                 {(previewContext.unavailable_characters || []).map((uc) => (
                                     <div key={uc.id} className="flex flex-wrap items-baseline gap-x-2 text-[var(--text-primary)]">
                                         <strong>{uc.name}</strong>
                                         <span className="text-[var(--text-secondary)]">{uc.vital_status}</span>
-                                        {uc.vital_status_episode && <span className="mf-num text-[var(--text-secondary)]">第 {uc.vital_status_episode} 话</span>}
-                                        {uc.vital_status_note && <span>：{uc.vital_status_note}</span>}
+                                        {uc.vital_status_episode && <span className="mf-num text-[var(--text-secondary)]">{t('common:episode.numbered', { number: uc.vital_status_episode })}</span>}
+                                        {uc.vital_status_note && <span>{t('context.vitalNote', { note: uc.vital_status_note })}</span>}
                                     </div>
                                 ))}
                             </div>
                         )}
 
                         <div className="rounded-md border border-[var(--border)] bg-[var(--bg-panel)] p-3.5 space-y-1">
-                            <div className="font-semibold text-[var(--text-primary)]">活跃待填伏笔 <span className="mf-num">({previewContext.active_pits.length})</span></div>
+                            <div className="font-semibold text-[var(--text-primary)]">{t('context.activePitsTitle')} <span className="mf-num">({previewContext.active_pits.length})</span></div>
                             {previewContext.active_pits.map((p, idx) => (
                                 <div key={idx}>
                                     [{p.priority_label || p.priority}] {p.description}
@@ -1406,8 +1410,8 @@ export default function GenerationStudio() {
                     </div>
                 ) : (
                     <div className="mf-empty">
-                        <span className="mf-empty-title">暂无上下文</span>
-                        <span>这一话之前还没有可续画的历史记录。</span>
+                        <span className="mf-empty-title">{t('context.emptyTitle')}</span>
+                        <span>{t('context.emptyBody')}</span>
                     </div>
                 )}
             </Modal>

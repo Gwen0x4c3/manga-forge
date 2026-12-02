@@ -18,14 +18,19 @@ import DeleteProjectButton from '@/components/DeleteProjectButton'
 import { projectTypeLabel, projectWorkspace } from '@/utils/project'
 import type { CreateProjectRequest } from '@/services/project'
 import { IconPlus, IconLink, IconSearch, IconArrowRight } from "@/components/StudioIcons"
+import { useTranslation } from 'react-i18next'
 
-const LANG_LABELS: Record<string, string> = {
-    zh: '中文连载 (ZH)',
-    ja: '日漫原版 (JA)',
-    en: '英文连载 (EN)',
+/** Label key per known project language; other codes are shown as is. */
+type LangLabelKey = 'language.zh' | 'language.ja' | 'language.en'
+
+const LANG_LABEL_KEYS: Record<string, LangLabelKey> = {
+    zh: 'language.zh',
+    ja: 'language.ja',
+    en: 'language.en',
 }
 
 export default function ProjectList() {
+    const { t, i18n } = useTranslation(['projects', 'common'])
     const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
     const queryClient = useQueryClient()
@@ -64,7 +69,7 @@ export default function ProjectList() {
         onSuccess: (created) => {
             queryClient.invalidateQueries({ queryKey: ['projects'] })
             setShowCreate(false)
-            Toast.success('连载项目已创建')
+            Toast.success(t('toast.created'))
             queryClient.invalidateQueries({ queryKey: ['projects-nav'] })
             navigate(projectWorkspace(created))
         },
@@ -84,7 +89,7 @@ export default function ProjectList() {
             setShowMangaDexCreate(false)
             setMdUrl('')
             setMdCurl('')
-            Toast.success('已从 MangaDex 创建项目并发现章节')
+            Toast.success(t('toast.mangadexCreated'))
             navigate(`/projects/${res.project.id}/imports/mangadex`)
         },
         onError: () => {},
@@ -94,17 +99,17 @@ export default function ProjectList() {
         <div className="space-y-6">
             <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div className="flex items-baseline gap-3">
-                    <h1 className="mf-title text-[24px] m-0">连载作品库</h1>
+                    <h1 className="mf-title text-[24px] m-0">{t('title')}</h1>
                     <span className="flex items-baseline gap-1 text-[var(--text-muted)]">
                         <span className="mf-num text-[14px] font-semibold text-[var(--text-primary)]">{data?.total ?? 0}</span>
-                        <span className="text-[12px]">部作品</span>
+                        <span className="text-[12px]">{t('countLabel', { count: data?.total ?? 0 })}</span>
                     </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <Input
                         size="small"
                         prefix={<IconSearch />}
-                        placeholder="检索作品名…"
+                        placeholder={t('search.placeholder')}
                         value={keyword}
                         onChange={(v: string) => {
                             setKeyword(v)
@@ -113,26 +118,26 @@ export default function ProjectList() {
                         style={{ width: 200 }}
                     />
                     <Button size="small" theme="light" icon={<IconLink />} onClick={() => setShowMangaDexCreate(true)}>
-                        MangaDex 导入
+                        {t('mangadex.importButton')}
                     </Button>
                     <Button size="small" theme="light" onClick={() => openCreate(true)}>
-                        新建小说改编
+                        {t('create.novel')}
                     </Button>
                     <Button size="small" icon={<IconPlus />} theme="solid" onClick={() => openCreate(false)}>
-                        新建漫画作品
+                        {t('create.manga')}
                     </Button>
                 </div>
             </header>
 
             <RadioGroup
-                aria-label="作品类型"
+                aria-label={t('filter.ariaLabel')}
                 type="button"
                 value={kind}
                 onChange={(e) => { setKind(e.target.value); setPage(1) }}
                 options={[
-                    { label: '全部作品', value: 'all' },
-                    { label: '漫画创作', value: 'manga' },
-                    { label: '小说改编', value: 'novel' },
+                    { label: t('filter.all'), value: 'all' },
+                    { label: t('common:project.type.manga'), value: 'manga' },
+                    { label: t('common:project.type.novel'), value: 'novel' },
                 ]}
             />
 
@@ -153,14 +158,14 @@ export default function ProjectList() {
 
             {!isLoading && (!data?.items || data.items.length === 0) && (
                 <div className="mf-empty">
-                    <div className="mf-empty-title">没有符合条件的作品</div>
-                    <div>这里列出全部连载作品，可以调整筛选条件，或新建一部。</div>
+                    <div className="mf-empty-title">{t('empty.title')}</div>
+                    <div>{t('empty.description')}</div>
                     <div className="flex gap-2">
                         <Button size="small" icon={<IconPlus />} theme="light" onClick={() => openCreate(kind === 'novel')}>
-                            {kind === 'novel' ? '新建小说改编' : '新建漫画作品'}
+                            {t(kind === 'novel' ? 'create.novel' : 'create.manga')}
                         </Button>
                         <Button size="small" theme="light" icon={<IconLink />} onClick={() => setShowMangaDexCreate(true)}>
-                            从 MangaDex 导入
+                            {t('empty.mangadexImport')}
                         </Button>
                     </div>
                 </div>
@@ -176,8 +181,8 @@ export default function ProjectList() {
                             const epDone = project.understood_count ?? 0
                             const pct = epTotal > 0 ? Math.round((epDone / epTotal) * 100) : 0
                             const summary = mainPlot?.current_arc
-                                ? `当前篇章：${mainPlot.current_arc}`
-                                : project.description || '尚未导入或解析章节内容'
+                                ? t('item.currentArc', { arc: mainPlot.current_arc })
+                                : project.description || t('item.noSummary')
 
                             return (
                                 <article
@@ -186,7 +191,7 @@ export default function ProjectList() {
                                 >
                                     <Link
                                         to={projectWorkspace(project)}
-                                        aria-label={`打开《${project.title}》`}
+                                        aria-label={t('item.openAria', { title: project.title })}
                                         className="block h-[76px] w-14 shrink-0 overflow-hidden rounded-[var(--radius-md)]"
                                         style={{ backgroundColor: 'var(--bg-elevated)' }}
                                     >
@@ -214,7 +219,7 @@ export default function ProjectList() {
                                             <Tag size="small" className="self-start">{projectTypeLabel(project)}</Tag>
                                             {project.language && (
                                                 <span className="text-[12px] text-[var(--text-muted)]">
-                                                    {LANG_LABELS[project.language] || project.language}
+                                                    {LANG_LABEL_KEYS[project.language] ? t(LANG_LABEL_KEYS[project.language]) : project.language}
                                                 </span>
                                             )}
                                         </div>
@@ -224,16 +229,16 @@ export default function ProjectList() {
                                     </div>
 
                                     <div className="hidden w-28 shrink-0 sm:block">
-                                        <div className="mf-num text-[13px] text-[var(--text-primary)]">{epTotal} 话</div>
+                                        <div className="mf-num text-[13px] text-[var(--text-primary)]">{t('item.episodeTotal', { count: epTotal })}</div>
                                         <div className="mt-1 h-[2px] w-full overflow-hidden rounded" style={{ backgroundColor: 'var(--border)' }}>
                                             <div className="h-full" style={{ width: `${pct}%`, backgroundColor: 'var(--accent)' }} />
                                         </div>
-                                        <div className="mf-num mt-1 text-[12px] text-[var(--text-muted)]">已解析 {epDone} / {epTotal} 话</div>
+                                        <div className="mf-num mt-1 text-[12px] text-[var(--text-muted)]">{t('item.episodeParsed', { done: epDone, count: epTotal })}</div>
                                     </div>
 
                                     <div className="hidden w-24 shrink-0 text-right md:block">
                                         <div className="mf-num text-[12px] text-[var(--text-muted)]">
-                                            {new Date(project.updated_at).toLocaleDateString()}
+                                            {new Date(project.updated_at).toLocaleDateString(i18n.language)}
                                         </div>
                                     </div>
 
@@ -244,7 +249,7 @@ export default function ProjectList() {
                                             icon={<IconArrowRight size={14} />}
                                             onClick={() => navigate(projectWorkspace(project))}
                                         >
-                                            打开
+                                            {t('common:action.open')}
                                         </Button>
                                         <DeleteProjectButton project={project} onDeleted={() => {
                                             if (data.items.length === 1 && page > 1) setPage(page - 1)
@@ -273,7 +278,7 @@ export default function ProjectList() {
             )}
 
             <Modal
-                title={createNovel ? '新建小说改编项目' : '新建连载漫画项目'}
+                title={t(createNovel ? 'create.modalTitleNovel' : 'create.modalTitleManga')}
                 visible={showCreate}
                 onCancel={() => setShowCreate(false)}
                 footer={null}
@@ -284,41 +289,41 @@ export default function ProjectList() {
                     }}
                 >
                     <RadioGroup
-                        aria-label="新作品类型"
+                        aria-label={t('create.typeAriaLabel')}
                         type="button"
                         value={createNovel ? 'novel' : 'manga'}
-                        options={[{ label: '漫画创作', value: 'manga' }, { label: '小说改编', value: 'novel' }]}
+                        options={[{ label: t('common:project.type.manga'), value: 'manga' }, { label: t('common:project.type.novel'), value: 'novel' }]}
                         onChange={(e) => setCreateNovel(e.target.value === 'novel')}
                     />
                     <Form.Input
                         field="title"
-                        label="作品标题"
-                        placeholder="例如：星之匣物语 / 葬送的芙莉莲"
-                        rules={[{ required: true, message: '请输入作品标题' }]}
+                        label={t('create.titleLabel')}
+                        placeholder={t('create.titlePlaceholder')}
+                        rules={[{ required: true, message: t('create.titleRequired') }]}
                     />
-                    <Form.Select field="language" label={createNovel ? '原著语言' : '对白与剧本语言'} initValue="zh" style={{ width: '100%' }}>
-                        <Select.Option value="zh">{createNovel ? '简体中文' : '简体中文 (国漫 / 汉化连载)'}</Select.Option>
-                        <Select.Option value="ja">{createNovel ? '日本語' : '日本語 (日漫原版连载)'}</Select.Option>
-                        <Select.Option value="en">{createNovel ? 'English' : 'English (美漫 / 英文版)'}</Select.Option>
+                    <Form.Select field="language" label={t(createNovel ? 'create.sourceLanguageLabel' : 'create.scriptLanguageLabel')} initValue="zh" style={{ width: '100%' }}>
+                        <Select.Option value="zh">{t(createNovel ? 'create.sourceZh' : 'create.scriptZh')}</Select.Option>
+                        <Select.Option value="ja">{t(createNovel ? 'create.sourceJa' : 'create.scriptJa')}</Select.Option>
+                        <Select.Option value="en">{t(createNovel ? 'create.sourceEn' : 'create.scriptEn')}</Select.Option>
                     </Form.Select>
                     <Form.TextArea
                         field="description"
-                        label="世界观或作品简介（可选）"
-                        placeholder="简要描述故事背景或题材风格，后续系统也会从漫画页面中自动提炼主线与设定…"
+                        label={t('create.descriptionLabel')}
+                        placeholder={t('create.descriptionPlaceholder')}
                         maxLength={800}
                         rows={4}
                     />
                     <div className="flex justify-end gap-2 mt-5">
-                        <Button onClick={() => setShowCreate(false)}>取消</Button>
+                        <Button onClick={() => setShowCreate(false)}>{t('common:action.cancel')}</Button>
                         <Button htmlType="submit" theme="solid" loading={createMutation.isPending}>
-                            创建并进入工作台
+                            {t('create.submit')}
                         </Button>
                     </div>
                 </Form>
             </Modal>
 
             <Modal
-                title="从 MangaDex 一键创建连载工程"
+                title={t('mangadex.title')}
                 visible={showMangaDexCreate}
                 onCancel={() => setShowMangaDexCreate(false)}
                 footer={null}
@@ -326,7 +331,7 @@ export default function ProjectList() {
             >
                 <div className="space-y-4">
                     <div>
-                        <label className="mf-label block mb-1">MangaDex 作品主页链接</label>
+                        <label className="mf-label block mb-1">{t('mangadex.urlLabel')}</label>
                         <Input
                             value={mdUrl}
                             onChange={setMdUrl}
@@ -334,23 +339,23 @@ export default function ProjectList() {
                         />
                     </div>
                     <div>
-                        <label className="mf-label block mb-1">浏览器请求 cURL（可选，遇到 401 时粘贴）</label>
+                        <label className="mf-label block mb-1">{t('mangadex.curlLabel')}</label>
                         <TextArea
                             value={mdCurl}
                             onChange={setMdCurl}
                             rows={4}
-                            placeholder="可选：粘贴任意 MangaDex 请求的 curl 以自动携带鉴权请求头"
+                            placeholder={t('mangadex.curlPlaceholder')}
                         />
                     </div>
                     <div className="flex justify-end gap-2 pt-2">
-                        <Button onClick={() => setShowMangaDexCreate(false)}>取消</Button>
+                        <Button onClick={() => setShowMangaDexCreate(false)}>{t('common:action.cancel')}</Button>
                         <Button
                             theme="solid"
                             loading={mdCreateMutation.isPending}
                             disabled={!mdUrl.trim()}
                             onClick={() => mdCreateMutation.mutate()}
                         >
-                            解析作品并发现章节
+                            {t('mangadex.submit')}
                         </Button>
                     </div>
                 </div>

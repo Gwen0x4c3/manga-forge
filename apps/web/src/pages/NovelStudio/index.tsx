@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Banner, Button, Input, Select, TextArea, Toast } from '@douyinfe/semi-ui'
 import { novelService } from '@/services/novel'
 import type { NovelBulkRun, NovelChapter, NovelSeries, NovelVisualProfile } from '@/services/novel'
@@ -16,16 +17,16 @@ import Illustrations from './Illustrations'
 import ImportChapter from './ImportChapter'
 import StyleReferences from './StyleReferences'
 import SourceFindings from './SourceFindings'
-import { colorLabels, presetLabels } from './visualLabels'
+import { colorLabelKeys, presetLabelKeys } from './visualLabels'
 import { Chevron, Field, summaryClass, TextSkeleton } from './fields'
 
-const analysisLabels: Record<NovelChapter['analysis_status'], string> = {
-    pending: '待理解',
-    running: '理解中',
-    completed: '已理解',
-    failed: '理解失败',
-    not_applicable: '插图集',
-}
+const analysisLabelKeys = {
+    pending: 'analysis.pending',
+    running: 'analysis.running',
+    completed: 'analysis.completed',
+    failed: 'analysis.failed',
+    not_applicable: 'analysis.notApplicable',
+} as const satisfies Record<NovelChapter['analysis_status'], string>
 
 const analysisStatusClass: Record<NovelChapter['analysis_status'], string> = {
     pending: 'text-[var(--text-secondary)]',
@@ -36,9 +37,9 @@ const analysisStatusClass: Record<NovelChapter['analysis_status'], string> = {
 }
 
 const TAB_ITEMS = [
-    { key: 'source', label: '原著与证据' },
-    { key: 'visual', label: '视觉设定' },
-    { key: 'plan', label: '分话与资产预设计' },
+    { key: 'source', labelKey: 'tab.source' },
+    { key: 'visual', labelKey: 'tab.visual' },
+    { key: 'plan', labelKey: 'tab.plan' },
 ] as const
 type TabKey = (typeof TAB_ITEMS)[number]['key']
 
@@ -60,24 +61,26 @@ function isBulkActive(status?: NovelBulkRun['status']) {
 }
 
 function ChapterStatus({ status }: { status: NovelChapter['analysis_status'] }) {
+    const { t } = useTranslation('novel')
     return (
         <span className={`flex items-center gap-1.5 text-[12px] leading-4 ${analysisStatusClass[status]}`} role={status === 'running' ? 'status' : undefined}>
             {status === 'running' && (
                 <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-secondary)]" />
             )}
-            {analysisLabels[status]}
+            {t(analysisLabelKeys[status])}
         </span>
     )
 }
 
 /** The chapter list of the reading pane: label, title, status on 36px rows */
 function ChapterList({ series, chapterId, onJump }: { series: NovelSeries; chapterId?: string; onJump: (id: string) => void }) {
+    const { t } = useTranslation('novel')
     return (
-        <nav aria-label="原文目录">
+        <nav aria-label={t('chapter.listAria')}>
             {series.volumes.map((volume) => (
                 <div key={volume.id}>
                     <h3 className="m-0 flex h-8 items-center gap-2 px-3 text-[13px] font-semibold">
-                        <span className="mf-label mf-num shrink-0">卷 {volume.number}</span>
+                        <span className="mf-label mf-num shrink-0">{t('volume.label', { number: volume.number })}</span>
                         <span className="truncate">{volume.title}</span>
                     </h3>
                     {volume.chapters.map((item) => {
@@ -92,7 +95,7 @@ function ChapterList({ series, chapterId, onJump }: { series: NovelSeries; chapt
                                 onClick={() => onJump(item.id)}
                             >
                                 <span className="flex items-center justify-between gap-2 text-[13px] font-medium leading-4">
-                                    <span>第 <span className="mf-num">{item.number}</span> 话</span>
+                                    <span>{t('chapter.numbered', { number: item.number })}</span>
                                     <ChapterStatus status={item.analysis_status} />
                                 </span>
                                 <span className="block truncate text-[13px] leading-4 text-[var(--text-secondary)]">{item.title}</span>
@@ -158,6 +161,7 @@ const needsUnderstanding = (chapter: NovelChapter) =>
     chapter.analysis_status !== 'completed' && chapter.analysis_status !== 'not_applicable'
 
 function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; series: NovelSeries; bulkRun?: NovelBulkRun }) {
+    const { t } = useTranslation('novel')
     const [params, setParams] = useSearchParams()
     const [scope, setScope] = useState(() => params.get('source-volume') || 'all')
     const queryClient = useQueryClient()
@@ -174,7 +178,7 @@ function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; s
         mutationFn: () => novelService.understandSeries(projectId, scopeValue === 'all' ? undefined : scopeValue),
         onSuccess: ({ task_id, chapter_count }) => {
             if (!task_id || !chapter_count) {
-                Toast.info('所选范围的章节均已理解')
+                Toast.info(t('understand.allDone'))
                 queryClient.invalidateQueries({ queryKey: ['novel', projectId] })
                 return
             }
@@ -190,13 +194,13 @@ function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; s
         },
     })
     const total = bulkRun?.chapter_count ?? (Number(params.get('source-total')) || 0)
-    const progress = `${bulkRun?.completed_count ?? 0} / ${total} 章`
+    const progress = t('understand.progress', { completed: bulkRun?.completed_count ?? 0, total })
 
     return (
         <div className="space-y-2">
             {incompleteVolumes.length > 0 && (
                 <>
-                    <Field label="批量理解范围" labelId="novel-understand-scope">
+                    <Field label={t('understand.scope')} labelId="novel-understand-scope">
                         <Select
                             aria-labelledby="novel-understand-scope"
                             value={scopeValue}
@@ -204,13 +208,13 @@ function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; s
                             style={{ width: '100%' }}
                             onChange={(value) => setScope(String(value))}
                             optionList={[
-                                { value: 'all', label: '所有待处理章节' },
-                                ...incompleteVolumes.map((volume) => ({ value: volume.id, label: `卷 ${volume.number} ${volume.title}` })),
+                                { value: 'all', label: t('understand.scopeAll') },
+                                ...incompleteVolumes.map((volume) => ({ value: volume.id, label: t('volume.titled', { number: volume.number, title: volume.title }) })),
                             ]}
                         />
                     </Field>
                     <Button size="small" theme="light" loading={bulk.isPending} disabled={bulkActive} onClick={() => bulk.mutate()}>
-                        {scopeValue === 'all' ? '理解全部待处理章节' : '理解本卷'}
+                        {scopeValue === 'all' ? t('understand.scopeAllButton') : t('understand.scopeVolumeButton')}
                     </Button>
                 </>
             )}
@@ -218,18 +222,18 @@ function UnderstandSource({ projectId, series, bulkRun }: { projectId: string; s
                 <div role="status" className="space-y-1 text-[12px] leading-4">
                     <div className={`flex flex-wrap items-baseline gap-x-2 text-[13px] font-semibold ${bulkRun.status === 'failed' ? 'text-[var(--status-danger)]' : 'text-[var(--text-primary)]'}`}>
                         <span>
-                            {bulkRun.status === 'completed' && '理解完成'}
-                            {bulkRun.status === 'failed' && '理解任务结束'}
-                            {bulkRun.status === 'queued' && '已排队'}
-                            {bulkRun.status === 'retrying' && '重试中'}
-                            {bulkRun.status === 'running' && '理解中'}
+                            {bulkRun.status === 'completed' && t('understand.status.completed')}
+                            {bulkRun.status === 'failed' && t('understand.status.failed')}
+                            {bulkRun.status === 'queued' && t('understand.status.queued')}
+                            {bulkRun.status === 'retrying' && t('understand.status.retrying')}
+                            {bulkRun.status === 'running' && t('understand.status.running')}
                         </span>
-                        {bulkRun.status === 'failed' ? <span>已完成 <span className="mf-num font-medium">{progress}</span></span>
+                        {bulkRun.status === 'failed' ? <span>{t('understand.failedProgress')} <span className="mf-num font-medium">{progress}</span></span>
                             : <span className="mf-num font-medium">{progress}</span>}
                     </div>
                     {bulkActive && activeChapter && (
                         <div className="flex flex-wrap gap-x-2 text-[var(--text-secondary)]">
-                            <span className="mf-num">卷 {activeVolume?.number}</span>
+                            <span className="mf-num">{t('volume.label', { number: activeVolume?.number })}</span>
                             <span>{activeChapter.title}</span>
                         </div>
                     )}
@@ -249,6 +253,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
     wide: boolean
     importControls: ReactNode
 }) {
+    const { t } = useTranslation('novel')
     const [params] = useSearchParams()
     const queryClient = useQueryClient()
     const chapterFindings = series.findings.flatMap((item) => {
@@ -266,7 +271,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
     })
     const understand = useMutation({
         mutationFn: novelService.understand,
-        onSuccess: () => Toast.success('章节理解完成'),
+        onSuccess: () => Toast.success(t('understand.chapterDone')),
         onSettled: (_, __, id) => {
             queryClient.invalidateQueries({ queryKey: ['novel-chapter', id] })
             queryClient.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId, id] })
@@ -289,13 +294,13 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
         <div className="mx-auto w-full max-w-[68ch] space-y-6 text-[16px]">
             {!chapterId && (
                 <div className="mf-empty">
-                    <p className="mf-empty-title m-0 text-[14px]">导入后可在此查看原文并理解章节。</p>
-                    <p className="m-0 text-[13px]">可从第一话开始逐章录入，也可一次导入整卷。</p>
+                    <p className="mf-empty-title m-0 text-[14px]">{t('source.emptyTitle')}</p>
+                    <p className="m-0 text-[13px]">{t('source.emptyHint')}</p>
                     {importControls}
                 </div>
             )}
             {chapter.isLoading && <ReadingSkeleton />}
-            {chapter.isError && <Banner type="danger" description="无法加载章节原文。" closeIcon={null} />}
+            {chapter.isError && <Banner type="danger" description={t('chapter.loadError')} closeIcon={null} />}
             {chapter.data && (
                 <>
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -308,7 +313,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
                                 disabled={isBulkActive(bulkRun?.status)}
                                 onClick={() => understand.mutate(chapter.data.id)}
                             >
-                                {chapter.data.analysis_status === 'failed' ? '重试理解' : '理解本章'}
+                                {chapter.data.analysis_status === 'failed' ? t('understand.retry') : t('understand.chapter')}
                             </Button>
                         )}
                     </div>
@@ -320,7 +325,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
                                 <details className="group">
                                     <summary className={`${summaryClass} -mx-2 h-9 rounded-md px-2 text-[13px] font-semibold transition-colors hover:bg-[var(--bg-hover)]`}>
                                         <Chevron />
-                                        <span>场景分段</span>
+                                        <span>{t('source.scenes')}</span>
                                         <span className="mf-label mf-num">{scenes.length}</span>
                                     </summary>
                                     <ul className="m-0 list-none p-0 pt-1">
@@ -336,7 +341,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
                                                                 className="mf-link inline-flex h-8 cursor-pointer items-center border-0 bg-transparent p-0 text-[13px]"
                                                                 onClick={() => onJump(chapter.data.id, number)}
                                                             >
-                                                                第 <span className="mf-num">{number}</span> 段
+                                                                {t('paragraph.numbered', { number })}
                                                             </button>
                                                         ))}
                                                     </span>
@@ -349,7 +354,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
                             )}
                         </div>
                     )}
-                    <div aria-label="章节原文" className="space-y-0.5">
+                    <div aria-label={t('chapter.textAria')} className="space-y-0.5">
                         {chapter.data.paragraphs.map((paragraph) => {
                             const inRange = paragraph.number >= selectedParagraph && paragraph.number <= endParagraph
                             return (
@@ -382,20 +387,20 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
                                 <details key={`evidence-${chapterId}`} className="group min-w-0 flex-1">
                                     <summary className={`${summaryClass} h-9 text-[13px] font-semibold`}>
                                         <Chevron />
-                                        <span>本章原著证据</span>
-                                        <span className="mf-label mf-num">{chapterFindings.length} 条</span>
+                                        <span>{t('source.evidence')}</span>
+                                        <span className="mf-label mf-num">{t('source.evidenceCount', { count: chapterFindings.length })}</span>
                                     </summary>
                                     <div className="pt-3"><SourceFindings projectId={projectId} series={series} findings={chapterFindings} onJump={onJump} /></div>
                                 </details>
                             ) : (
-                                <h2 className="m-0 flex h-9 items-center text-[13px] font-semibold">本章原著证据</h2>
+                                <h2 className="m-0 flex h-9 items-center text-[13px] font-semibold">{t('source.evidence')}</h2>
                             )}
                             <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-                                <Link to={`/projects/${projectId}?view=pits&mode=source`} className="mf-link">全书伏笔</Link>
-                                <Link to={`/projects/${projectId}?view=story&mode=source`} className="mf-link">全书事实与设定</Link>
+                                <Link to={`/projects/${projectId}?view=pits&mode=source`} className="mf-link">{t('source.allForeshadowing')}</Link>
+                                <Link to={`/projects/${projectId}?view=story&mode=source`} className="mf-link">{t('source.allFacts')}</Link>
                             </div>
                         </div>
-                        {chapterFindings.length === 0 && <p className="m-0 text-[13px] text-[var(--text-muted)]">本章暂无证据条目。</p>}
+                        {chapterFindings.length === 0 && <p className="m-0 text-[13px] text-[var(--text-muted)]">{t('source.noEvidence')}</p>}
                     </section>
                 </>
             )}
@@ -410,8 +415,8 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
                     style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border)' }}
                 >
                     <div className="sticky top-0 z-[1] flex h-11 shrink-0 items-center justify-between px-4" style={{ backgroundColor: 'var(--bg-panel)' }}>
-                        <h2 className="m-0 text-[13px] font-semibold">原文目录</h2>
-                        <span className="mf-label mf-num">{chapterCount} 章</span>
+                        <h2 className="m-0 text-[13px] font-semibold">{t('chapter.listAria')}</h2>
+                        <span className="mf-label mf-num">{t('chapter.count', { count: chapterCount })}</span>
                     </div>
                     {showBulk ? (
                         <div className="px-3 pt-1 pb-3">
@@ -420,7 +425,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
                     ) : <div className="h-3" />}
                     <div className="px-2 pb-3"><ChapterList series={series} chapterId={chapterId} onJump={onJump} /></div>
                 </aside>
-                <section aria-label="章节阅读" className="min-w-0 flex-1 overflow-y-auto">
+                <section aria-label={t('chapter.readingAria')} className="min-w-0 flex-1 overflow-y-auto">
                     <div className="px-6 py-6">{reading}</div>
                 </section>
             </div>
@@ -429,9 +434,9 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
     return (
         <div className="space-y-4">
             {chapterCount > 0 && (
-                <Select aria-label="选择章节" value={chapterId} style={{ width: '100%' }} onChange={(value) => onJump(String(value))}>
+                <Select aria-label={t('chapter.select')} value={chapterId} style={{ width: '100%' }} onChange={(value) => onJump(String(value))}>
                     {series.volumes.map((volume) => (
-                        <Select.OptGroup key={volume.id} label={`卷 ${volume.number} ${volume.title}`}>
+                        <Select.OptGroup key={volume.id} label={t('volume.titled', { number: volume.number, title: volume.title })}>
                             {volume.chapters.map((item) => (
                                 <Select.Option key={item.id} value={item.id} label={item.title}>{item.title}</Select.Option>
                             ))}
@@ -443,7 +448,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
                 <details className="group">
                     <summary className={`${summaryClass} h-9 text-[13px] font-semibold`}>
                         <Chevron />
-                        <span>批量理解</span>
+                        <span>{t('understand.batch')}</span>
                     </summary>
                     <div className="mt-3 mf-well p-3"><UnderstandSource projectId={projectId} series={series} bulkRun={bulkRun} /></div>
                 </details>
@@ -454,6 +459,7 @@ function SourceView({ projectId, series, bulkRun, chapterId, onJump, wide, impor
 }
 
 function VisualForm({ projectId, profile }: { projectId: string; profile: NovelVisualProfile }) {
+    const { t } = useTranslation(['novel', 'common'])
     const [draft, setDraft] = useState(() => ({
         ...profile,
         style_preset: profile.style_preset || (profile.style ? 'custom' : 'anime_cel'),
@@ -468,57 +474,57 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
         onSuccess: (saved) => {
             client.setQueryData(['novel-visual', projectId], saved)
             void client.invalidateQueries({ queryKey: ['novel-asset-readiness', projectId, 'plan'] })
-            Toast.success('视觉设定已保存')
+            Toast.success(t('visual.saved'))
         },
     })
 
     return (
         <section className="max-w-[960px] space-y-6">
             <div>
-                <h2 className="m-0 text-[16px] font-semibold">项目视觉设定</h2>
-                <p className="m-0 mt-1 text-[14px] leading-[1.7] text-[var(--text-secondary)]">创建分话方案时确定成稿语言。每话首次生成分镜时采用当时的作品画风，续跑时沿用。</p>
+                <h2 className="m-0 text-[16px] font-semibold">{t('visual.title')}</h2>
+                <p className="m-0 mt-1 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{t('visual.description')}</p>
             </div>
             <div className="mf-well space-y-4 p-4">
                 <div className="grid gap-4 md:grid-cols-2">
-                    <Field label="世界观"><Input maxLength={500} value={draft.world} onChange={(world) => setDraft({ ...draft, world })} /></Field>
-                    <Field label="年代"><Input maxLength={500} value={draft.era} onChange={(era) => setDraft({ ...draft, era })} /></Field>
-                    <Field label="地域"><Input maxLength={500} value={draft.region} onChange={(region) => setDraft({ ...draft, region })} /></Field>
-                    <Field label="色彩方案" labelId="novel-color-mode">
+                    <Field label={t('visual.world')}><Input maxLength={500} value={draft.world} onChange={(world) => setDraft({ ...draft, world })} /></Field>
+                    <Field label={t('visual.era')}><Input maxLength={500} value={draft.era} onChange={(era) => setDraft({ ...draft, era })} /></Field>
+                    <Field label={t('visual.region')}><Input maxLength={500} value={draft.region} onChange={(region) => setDraft({ ...draft, region })} /></Field>
+                    <Field label={t('visual.colorMode')} labelId="novel-color-mode">
                         <Select
                             aria-labelledby="novel-color-mode"
                             value={draft.color_mode}
                             style={{ width: '100%' }}
                             onChange={(color) => setDraft((current) => ({ ...current, color_mode: color as NovelVisualProfile['color_mode'] }))}
-                            optionList={Object.entries(colorLabels).map(([value, label]) => ({ value, label }))}
+                            optionList={Object.entries(colorLabelKeys).map(([value, key]) => ({ value, label: t(key) }))}
                         />
                     </Field>
                     <NovelOutputLanguage value={draft.output_language} onChange={(output_language) => setDraft((current) => ({ ...current, output_language }))} />
-                    <Field label="项目生图后端" labelId="novel-image-backend">
+                    <Field label={t('visual.imageBackend')} labelId="novel-image-backend">
                         <Select
                             aria-labelledby="novel-image-backend"
                             value={draft.image_backend || 'default'}
                             style={{ width: '100%' }}
                             onChange={(backend) => setDraft({ ...draft, image_backend: backend === 'codex_imagegen' || backend === 'antigravity' ? backend : '' })}
                             optionList={[
-                                { value: 'default', label: '沿用模型中心的生图绑定' },
-                                { value: 'codex_imagegen', label: '当前项目使用本地 Codex 生图' },
-                                { value: 'antigravity', label: '当前项目使用 Agy 生图' },
+                                { value: 'default', label: t('visual.backendDefault') },
+                                { value: 'codex_imagegen', label: t('visual.backendCodex') },
+                                { value: 'antigravity', label: t('visual.backendAgy') },
                             ]}
                         />
                     </Field>
                 </div>
-                <Field label="画风预设" labelId="novel-style-preset">
+                <Field label={t('visual.stylePreset')} labelId="novel-style-preset">
                     <Select
                         aria-labelledby="novel-style-preset"
                         value={draft.style_preset}
                         style={{ width: '100%' }}
                         onChange={(preset) => setDraft((current) => ({ ...current, style_preset: preset as NovelVisualProfile['style_preset'] }))}
-                        optionList={Object.entries(presetLabels).map(([value, label]) => ({ value, label }))}
+                        optionList={Object.entries(presetLabelKeys).map(([value, key]) => ({ value, label: t(key) }))}
                     />
                 </Field>
-                <Field label="画风描述"><TextArea maxCount={2000} value={draft.style} rows={3} onChange={(style) => setDraft({ ...draft, style })} /></Field>
-                <Field label="角色造型约束"><TextArea maxCount={2000} value={draft.cast_notes} rows={3} onChange={(cast_notes) => setDraft({ ...draft, cast_notes })} /></Field>
-                <Field label="风格标签（以逗号分隔）"><Input value={tags} onChange={setTags} /></Field>
+                <Field label={t('visual.style')}><TextArea maxCount={2000} value={draft.style} rows={3} onChange={(style) => setDraft({ ...draft, style })} /></Field>
+                <Field label={t('visual.castNotes')}><TextArea maxCount={2000} value={draft.cast_notes} rows={3} onChange={(cast_notes) => setDraft({ ...draft, cast_notes })} /></Field>
+                <Field label={t('visual.tags')}><Input value={tags} onChange={setTags} /></Field>
             </div>
             <StyleReferences
                 projectId={projectId}
@@ -535,13 +541,14 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
                     ...draft,
                     output_language: outputLanguage,
                     tags: tags.split(/[,，\n]/).map((tag) => tag.trim()).filter(Boolean),
-                })}>保存视觉设定</Button>
+                })}>{t('visual.save')}</Button>
             </div>
         </section>
     )
 }
 
 function VisualView({ projectId }: { projectId: string }) {
+    const { t } = useTranslation('novel')
     const visual = useQuery({
         queryKey: ['novel-visual', projectId],
         queryFn: () => novelService.visual(projectId),
@@ -564,11 +571,12 @@ function VisualView({ projectId }: { projectId: string }) {
             </div>
         )
     }
-    if (!visual.data) return <Banner type="danger" description="无法加载视觉设定。" closeIcon={null} />
+    if (!visual.data) return <Banner type="danger" description={t('visual.loadError')} closeIcon={null} />
     return <VisualForm projectId={projectId} profile={visual.data} />
 }
 
 function Workspace({ projectId }: { projectId: string }) {
+    const { t } = useTranslation('novel')
     const [params, setParams] = useSearchParams()
     const client = useQueryClient()
     const wide = useWideLayout()
@@ -640,7 +648,7 @@ function Workspace({ projectId }: { projectId: string }) {
     const readingLayout = tab === 'source' && wide && (project.isLoading || series.isLoading || chapters.length > 0)
     const importControls = series.data && (
         <>
-            <Button size="small" theme="light" onClick={() => setShowUpload(true)}>整卷导入</Button>
+            <Button size="small" theme="light" onClick={() => setShowUpload(true)}>{t('source.importVolume')}</Button>
             <ImportChapter projectId={projectId} volumes={series.data.volumes}
                 initialVolume={series.data.volumes.find((v) => v.chapters.some((c) => c.id === chapterId)) ?? series.data.volumes.at(-1)}
                 onSaved={async (id) => {
@@ -659,10 +667,10 @@ function Workspace({ projectId }: { projectId: string }) {
                 className="z-[var(--z-sticky)] flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 border-b px-4 lg:px-6"
                 style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border)' }}
             >
-                <h1 className="m-0 shrink-0 text-[13px] font-semibold">小说改编</h1>
+                <h1 className="m-0 shrink-0 text-[13px] font-semibold">{t('title')}</h1>
                 {project.data && <p className="mf-title m-0 min-w-0 max-w-[40ch] truncate text-[16px]">{project.data.title}</p>}
                 {series.data && (
-                    <nav aria-label="改编视图" className="-mb-px order-last flex basis-full items-center gap-1 lg:order-none lg:basis-auto lg:shrink-0">
+                    <nav aria-label={t('nav.aria')} className="-mb-px order-last flex basis-full items-center gap-1 lg:order-none lg:basis-auto lg:shrink-0">
                         {TAB_ITEMS.map((item) => {
                             const active = item.key === tab
                             return (
@@ -677,14 +685,14 @@ function Workspace({ projectId }: { projectId: string }) {
                                             : 'font-medium border-b-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                                     }`}
                                 >
-                                    {item.label}
+                                    {t(item.labelKey)}
                                 </button>
                             )
                         })}
                     </nav>
                 )}
                 <div className="ml-auto flex basis-full flex-wrap items-center justify-end gap-2 py-1 lg:basis-auto lg:shrink-0 lg:py-0">
-                    <Link to={`/projects/${projectId}?view=episodes&source=novel`} className="mf-link text-[13px]">查看改编漫画目录</Link>
+                    <Link to={`/projects/${projectId}?view=episodes&source=novel`} className="mf-link text-[13px]">{t('nav.viewEpisodes')}</Link>
                     {tab === 'source' && chapters.length > 0 && importControls}
                     {project.data && <DeleteProjectButton project={project.data} onDeleted={() => navigate('/projects', { replace: true })} />}
                 </div>
@@ -697,12 +705,12 @@ function Workspace({ projectId }: { projectId: string }) {
             ) : (
                 <div className="flex-1 min-h-0 space-y-4 overflow-y-auto px-4 py-4 lg:space-y-6 lg:px-6 lg:py-6">
                     {(project.isLoading || series.isLoading) && <BlockSkeleton />}
-                    {(project.isError || series.isError) && <Banner type="danger" description="无法加载小说资料库。" closeIcon={null} />}
+                    {(project.isError || series.isError) && <Banner type="danger" description={t('source.loadError')} closeIcon={null} />}
                     {project.isSuccess && !exists && (
                         <div className="mf-empty">
-                            <p className="mf-empty-title m-0 text-[16px]">建立小说资料库</p>
-                            <p className="m-0 text-[14px]">导入小说原文后，即可逐章理解并规划漫画分话。</p>
-                            <Button theme="solid" loading={create.isPending} onClick={() => create.mutate()}>建立小说资料库</Button>
+                            <p className="mf-empty-title m-0 text-[16px]">{t('source.createTitle')}</p>
+                            <p className="m-0 text-[14px]">{t('source.createHint')}</p>
+                            <Button theme="solid" loading={create.isPending} onClick={() => create.mutate()}>{t('source.createButton')}</Button>
                         </div>
                     )}
                     {series.data && (tab === 'source' ? (

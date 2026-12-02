@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Banner, Button, Input, InputNumber, Modal, RadioGroup, Select, TextArea, Toast } from '@douyinfe/semi-ui'
+import { useTranslation } from 'react-i18next'
 import { useMutation } from '@tanstack/react-query'
 import { novelService, type NovelVolume } from '@/services/novel'
 import { Field } from './fields'
@@ -16,6 +17,7 @@ export default function ImportChapter({ projectId, volumes, initialVolume, onSav
     initialVolume?: NovelVolume
     onSaved: (id: string) => Promise<void>
 }) {
+    const { t } = useTranslation('novel')
     const [visible, setVisible] = useState(false)
     const [target, setTarget] = useState(initialVolume?.id ?? 'new')
     const [newNumber, setNewNumber] = useState((volumes.at(-1)?.number ?? 0) + 1)
@@ -41,7 +43,7 @@ export default function ImportChapter({ projectId, volumes, initialVolume, onSav
             return novelService.importChapter(projectId, volumeNumber!, order, body)
         },
         onSuccess: async (chapter) => {
-            Toast.success(album ? '插图集已保存，可以添加图片' : '章节已保存')
+            Toast.success(album ? t('import.albumSaved') : t('import.chapterSaved'))
             await onSaved(chapter.id)
             setVisible(false)
         },
@@ -58,8 +60,8 @@ export default function ImportChapter({ projectId, volumes, initialVolume, onSav
                 setFile(undefined)
                 setAlbum(false)
                 setVisible(true)
-            }}>导入单章</Button>
-            <Modal visible={visible} title="导入单章" width={620} okText={album ? '保存插图集' : '保存本章'}
+            }}>{t('import.button')}</Button>
+            <Modal visible={visible} title={t('import.title')} width={620} okText={album ? t('import.saveAlbum') : t('import.saveChapter')}
                 confirmLoading={submit.isPending}
                 okButtonProps={{ disabled: !volumeNumber || volumeTaken || !order || !title.trim() || tooLarge
                     || (!album && !file && !text.trim()) }}
@@ -67,41 +69,41 @@ export default function ImportChapter({ projectId, volumes, initialVolume, onSav
                 onCancel={() => { if (!submit.isPending) setVisible(false) }}>
                 <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-3">
-                        <Field label="所属卷">
+                        <Field label={t('import.volume')}>
                             <Select value={target} style={{ width: '100%' }}
-                                optionList={[...volumes.map((v) => ({ value: v.id, label: `卷 ${v.number} ${v.title}` })),
-                                    { value: 'new', label: '新建卷' }]}
+                                optionList={[...volumes.map((v) => ({ value: v.id, label: t('volume.titled', { number: v.number, title: v.title }) })),
+                                    { value: 'new', label: t('import.newVolume') }]}
                                 onChange={(id) => {
                                     setTarget(String(id))
                                     setOrder(nextChapter(volumes.find((v) => v.id === id)))
                                 }} />
                         </Field>
-                        <Field label="卷内序号"><InputNumber value={order || ''} min={1} max={2147483647} precision={0}
+                        <Field label={t('import.order')}><InputNumber value={order || ''} min={1} max={2147483647} precision={0}
                             onChange={(v) => setOrder(Number(v))} style={{ width: '100%' }} /></Field>
                     </div>
                     {target === 'new' && (
                         <div className="grid grid-cols-2 gap-3">
-                            <Field label="新卷卷号"><InputNumber value={newNumber || ''} min={1} max={2147483647}
+                            <Field label={t('import.newVolumeNumber')}><InputNumber value={newNumber || ''} min={1} max={2147483647}
                                 precision={0} onChange={(v) => setNewNumber(Number(v))} style={{ width: '100%' }} /></Field>
-                            <Field label="卷名（可选）"><Input value={volumeTitle} onChange={setVolumeTitle} maxLength={255} /></Field>
+                            <Field label={t('import.volumeTitle')}><Input value={volumeTitle} onChange={setVolumeTitle} maxLength={255} /></Field>
                         </div>
                     )}
-                    {volumeTaken && <Banner type="warning" description="这个卷号已存在，请在所属卷中选取。" closeIcon={null} />}
-                    <RadioGroup type="button" aria-label="章节类型" value={album ? 'illustrations' : 'text'}
-                        options={[{ label: '正文章节', value: 'text' }, { label: '插图集', value: 'illustrations' }]}
+                    {volumeTaken && <Banner type="warning" description={t('import.volumeTaken')} closeIcon={null} />}
+                    <RadioGroup type="button" aria-label={t('import.kindAria')} value={album ? 'illustrations' : 'text'}
+                        options={[{ label: t('import.kindText'), value: 'text' }, { label: t('import.kindIllustrations'), value: 'illustrations' }]}
                         onChange={(e) => {
                             const isAlbum = e.target.value === 'illustrations'
                             setAlbum(isAlbum)
                             if (isAlbum) setFile(undefined)
-                            if (isAlbum && !title) setTitle('插图')
-                            else if (!isAlbum && title === '插图') setTitle('')
+                            if (isAlbum && !title) setTitle(t('import.defaultAlbumTitle'))
+                            else if (!isAlbum && title === t('import.defaultAlbumTitle')) setTitle('')
                         }} />
-                    <Field label="章节标题"><Input value={title} onChange={setTitle} maxLength={255}
-                        placeholder={album ? '卷首彩页' : '第一话 初恋×前奏曲'} /></Field>
-                    {album ? <p className="m-0 text-[13px] leading-[1.6] text-[var(--text-secondary)]">保存后，在「原著插图」中上传本章图片。</p> : <>
-                        <Field label="本章正文"><TextArea value={text} onChange={setText} disabled={Boolean(file)}
-                            rows={7} placeholder="直接粘贴这一话的正文，小标题会保留在本章内。" /></Field>
-                        <Field label="或上传单章文件（UTF-8 TXT / MD，最多 16 MiB）">
+                    <Field label={t('import.chapterTitle')}><Input value={title} onChange={setTitle} maxLength={255}
+                        placeholder={album ? t('import.titlePlaceholderAlbum') : t('import.titlePlaceholder')} /></Field>
+                    {album ? <p className="m-0 text-[13px] leading-[1.6] text-[var(--text-secondary)]">{t('import.albumHint')}</p> : <>
+                        <Field label={t('import.body')}><TextArea value={text} onChange={setText} disabled={Boolean(file)}
+                            rows={7} placeholder={t('import.bodyPlaceholder')} /></Field>
+                        <Field label={t('import.file')}>
                             <input ref={fileInput} type="file" accept=".txt,.md,text/plain,text/markdown" className="block w-full text-[13px]"
                                 onChange={(e) => {
                                     const selected = e.target.files?.[0]
@@ -112,8 +114,8 @@ export default function ImportChapter({ projectId, volumes, initialVolume, onSav
                         {file && <Button size="small" theme="light" onClick={() => {
                             setFile(undefined)
                             if (fileInput.current) fileInput.current.value = ''
-                        }}>移除所选文件</Button>}
-                        {tooLarge && <Banner type="warning" description="本章正文超过 16 MiB，请检查所选内容。" closeIcon={null} />}
+                        }}>{t('import.removeFile')}</Button>}
+                        {tooLarge && <Banner type="warning" description={t('import.tooLarge')} closeIcon={null} />}
                     </>}
                 </div>
             </Modal>

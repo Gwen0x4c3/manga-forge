@@ -1,0 +1,143 @@
+{
+  "roles": {
+    "main_llm": {
+      "title": "Main reasoning & storyboard writer",
+      "subtitle": "Generates storyboard scripts, runs continuity review and story QA, and dispatches the Render Agent"
+    },
+    "vision_llm": {
+      "title": "Multimodal manga vision",
+      "subtitle": "Reads manga pages, runs per-page OCR and extracts characters / foreshadowing (leave blank to reuse the main model)"
+    },
+    "image_gen": {
+      "title": "Artwork rendering & image engine",
+      "subtitle": "Draws manga panel artwork. Manga-to-video uses the frames already present in the episode."
+    },
+    "embedding": {
+      "title": "Vector retrieval embedding (optional)",
+      "subtitle": "Used for cross-chapter semantic recall; when blank, gracefully falls back to the built-in multi-path CJK tokenizer search"
+    },
+    "bindLabels": {
+      "main_llm": "Main reasoning / writer model",
+      "vision_llm": "Manga vision model",
+      "image_gen": "Image engine",
+      "embedding": "Embedding"
+    }
+  },
+  "categories": {
+    "aggregator": "Aggregator routing",
+    "global": "International mainstream models",
+    "china": "Mainland models & coding plans",
+    "image": "Image & video workflows",
+    "custom": "Custom OpenAI-compatible gateway"
+  },
+  "toast": {
+    "nameRequired": "Enter a display name for the provider",
+    "updated": "Provider configuration updated (effective immediately)",
+    "created": "Provider connected and effective immediately",
+    "saveFailed": "Save failed",
+    "removed": "Provider removed",
+    "roleSwitched": "{{role}} switched to {{model}}",
+    "probeFailed": "Connection probe request failed",
+    "quickOk": "{{name}}: {{message}} ({{latency}} ms)",
+    "quickFail": "{{name}}: {{message}}",
+    "quickFailed": "Connection test failed"
+  },
+  "header": {
+    "title": "Models & providers",
+    "subtitle": "Configure providers and the Flow extension here, then assign reasoning, vision, image and embedding models to each role.",
+    "refresh": "Refresh status",
+    "addCustom": "Add custom provider",
+    "loadFailed": "Failed to load the provider list. Please try again later.",
+    "retry": "Retry"
+  },
+  "flow": {
+    "title": "Manga to video (Google Flow)",
+    "subtitle": "Pick a Google account on the Flow website, then choose the connection and video model in the episode.",
+    "add": "Add Flow connection",
+    "account": "{{name}}: {{status}}"
+  },
+  "routing": {
+    "title": "Route models by task role",
+    "hint": "Mix freely, e.g. DeepSeek for storyboards + GLM/Gemini for manga vision + Nano Banana / GPT-Image for artwork",
+    "sourceWeb": "Active in web",
+    "sourceEnv": ".env fallback",
+    "current": "Active now: ",
+    "notEnabled": "Not enabled",
+    "placeholderAuto": "Auto fallback (.env / inherit main model)",
+    "inheritMain": "Inherit main model",
+    "useEnvDefault": "Use .env defaults",
+    "modelPlaceholder": "Enter model ID",
+    "apply": "Apply",
+    "concurrencyTitle": "Per-episode vision concurrency",
+    "concurrencyHint": "Episodes always run strictly in sequence; with a high-concurrency API provider (e.g. Gemini / OpenRouter / OpenAI), raising this speeds things up proportionally",
+    "concurrency": {
+      "c1": "1x, strictly serial (no blind spots)",
+      "c2": "2x, light concurrency",
+      "c3": "3x, moderate concurrency",
+      "c4": "4x, fast concurrency",
+      "c6": "6x, very fast concurrency",
+      "c8": "8x, max concurrency"
+    }
+  },
+  "providers": {
+    "title": "Connected providers",
+    "emptyTitle": "Currently using environment configuration",
+    "emptyBody": "Connected providers will be listed here. Pick a provider below or a local connector to get started.",
+    "colName": "Name",
+    "colRoles": "Roles",
+    "colModels": "Model",
+    "colKey": "Key",
+    "colStatus": "Status",
+    "colActions": "Actions",
+    "flowVideo": "Manga to video",
+    "defaultEndpoint": "(default endpoint)",
+    "browserLogin": "Browser sign-in",
+    "chatgptLogin": "ChatGPT sign-in",
+    "noAuth": "No auth",
+    "legacyDisabled": "Legacy relay disabled",
+    "ok": "Connected",
+    "untested": "Not tested",
+    "test": "Test connection",
+    "configure": "Configure connection",
+    "edit": "Edit",
+    "removeTitle": "Remove provider \"{{name}}\"?",
+    "removeContent": "Roles bound to this provider will fall back to the .env configuration.",
+    "remove": "Remove provider"
+  },
+  "presets": {
+    "title": "Quick presets",
+    "vision": "Vision",
+    "image": "Image",
+    "connected": "Connected",
+    "add": "Connect"
+  },
+  "modal": {
+    "flowTitle": "Google Flow video connection",
+    "editTitle": "Edit provider: {{name}}",
+    "addTitle": "Connect provider: {{name}}",
+    "customFallback": "Custom",
+    "testFlow": "Test Flow connection",
+    "checkCodex": "Check Codex sign-in",
+    "test": "Test and fetch models",
+    "cancel": "Cancel",
+    "save": "Save changes",
+    "saveEnable": "Save and enable",
+    "getKey": "Get key",
+    "displayName": "Display name",
+    "displayNamePlaceholder": "e.g. Zhipu Coding Plan",
+    "defaultModelId": "Default model ID (any recent model can be typed in)",
+    "modelPlaceholder": "e.g. glm-5.4 / gpt-4.1 / claude-sonnet-4-5",
+    "agyLabel": "agy command path or bridge directory (optional, defaults to the local agy)",
+    "flowLabel": "Google Flow website",
+    "baseUrlLabel": "API Base URL",
+    "agyPlaceholder": "Leave blank for the default agy, or enter /usr/local/bin/agy or a bridge directory path",
+    "baseUrlPlaceholder": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "apiKey": "API Key",
+    "apiKeySaved": " (saved {{masked}}, leave blank to keep)",
+    "pickHint": "Click to fill in a recommended or fetched model ID:",
+    "bindTitle": "Bind to roles immediately after saving:",
+    "connectOk": "Connected: ",
+    "connectFail": "Connection failed: ",
+    "latency": " ({{ms}} ms)"
+  }
+}

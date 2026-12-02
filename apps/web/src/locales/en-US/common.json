@@ -1,0 +1,103 @@
+{
+  "app": {
+    "name": "MangaForge",
+    "title": "MangaForge · AI Manga Studio",
+    "description": "MangaForge: import a manga or a novel, understand its story and characters, then break it down, draw, letter and export the next episode."
+  },
+  "language": {
+    "label": "Interface language",
+    "zh": "Simplified Chinese",
+    "en": "English"
+  },
+  "theme": {
+    "label": "Interface theme",
+    "light": "Light",
+    "dark": "Dark",
+    "sepia": "Sepia",
+    "lightAria": "Light theme",
+    "darkAria": "Dark theme",
+    "sepiaAria": "Sepia theme"
+  },
+  "action": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "ok": "OK",
+    "close": "Close",
+    "edit": "Edit",
+    "retry": "Retry",
+    "copy": "Copy",
+    "copied": "Copied",
+    "download": "Download",
+    "refresh": "Refresh",
+    "search": "Search",
+    "back": "Back",
+    "create": "New",
+    "upload": "Upload",
+    "preview": "Preview",
+    "submit": "Submit",
+    "reset": "Reset",
+    "more": "More",
+    "collapse": "Collapse",
+    "expand": "Expand",
+    "loading": "Loading…",
+    "open": "Open",
+    "remove": "Remove",
+    "apply": "Apply",
+    "start": "Start",
+    "stop": "Stop",
+    "regenerate": "Regenerate",
+    "insert": "Insert",
+    "import": "Import",
+    "export": "Export",
+    "selectAll": "Select all",
+    "clear": "Clear"
+  },
+  "state": {
+    "empty": "No data",
+    "error": "Failed to load",
+    "success": "Success",
+    "failed": "Failed",
+    "running": "Running",
+    "pending": "Pending",
+    "unknown": "Unknown"
+  },
+  "project": {
+    "type": {
+      "manga": "Manga creation",
+      "novel": "Novel adaptation",
+      "mixed": "Manga creation / Novel adaptation"
+    }
+  },
+  "episode": {
+    "numbered": "Chapter {{number}}",
+    "extra": "Extra"
+  },
+  "renderArt": {
+    "lettering": "Dialogue and speech balloons are added by the local lettering step.",
+    "continuePage": "Once the storyboard is locked, the art model draws each full page in one pass from its layout — one manga art request per page. {{lettering}}",
+    "describePage": "{{pages}} pages, {{panels}} panels. Each page is drawn in one pass from its layout: {{pages}} manga art requests planned, fewer when existing art is reused. {{lettering}}",
+    "sourcePage": "Page {{number}} art",
+    "sourcePageWhole": "Full-page art"
+  },
+  "visual": {
+    "preset": {
+      "mangaInk": "Manga interior (inked characters)",
+      "animeCel": "Anime (cel-shaded)",
+      "animeKeyVisual": "Anime (key visual)",
+      "custom": "Custom"
+    },
+    "colorMode": {
+      "color": "Full color",
+      "monochrome": "Monochrome",
+      "limited": "Limited palette"
+    },
+    "source": {
+      "book": "Source novel",
+      "upload": "Upload",
+      "official": "Official manga",
+      "continuation": "Previous episode pages"
+    }
+  }
+}

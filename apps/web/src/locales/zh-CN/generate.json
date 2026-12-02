@@ -1,0 +1,338 @@
+{
+  "action": {
+    "backToReader": "返回阅读",
+    "memoryContext": "记忆上下文",
+    "continueFromSource": "按原著续画",
+    "viewStoryboard": "查看已有分镜脚本",
+    "backToStoryboard": "返回分镜脚本",
+    "backToRewrite": "返回重写分镜",
+    "backToEdit": "返回调整分镜"
+  },
+  "plan": {
+    "novel": "小说改编方案",
+    "continuation": "原著续画方案",
+    "open": "打开{{plan}}",
+    "view": "查看{{plan}}"
+  },
+  "step": {
+    "ariaLabel": "制作步骤",
+    "planning": "剧本策划",
+    "script": "分镜脚本",
+    "render": "原画渲染",
+    "lettering": "排版与气泡"
+  },
+  "stage": {
+    "script": "分镜脚本",
+    "render": "原画渲染",
+    "layout": "排版",
+    "writeback": "回写",
+    "novelAdapt": "小说改编",
+    "novelContinuation": "原著续画"
+  },
+  "runStatus": {
+    "queued": "已排队",
+    "running": "运行中",
+    "succeeded": "已完成",
+    "failed": "失败"
+  },
+  "toast": {
+    "letteringLanguageChanged": "成稿语言已改为{{language}}",
+    "scriptStarted": "分镜脚本生成与一致性审校已启动",
+    "storyboardSaved": "分镜脚本修改已保存",
+    "renderStarted": "整页绘制任务已启动",
+    "layoutDone": "漫画页排版完成",
+    "rerenderDone": "画格 {{panel}} 单格重绘完成，已自动保留历史候选版本",
+    "candidateSelected": "已切换该分格的生效候选原画",
+    "continueStarted": "下一话全流程续画已启动",
+    "storyboardMissing": "未找到对应分镜数据"
+  },
+  "episodeMissing": {
+    "title": "章节不存在",
+    "body": "这一话可能已被删除，或链接有误。"
+  },
+  "lettering": {
+    "changeLanguage": "更改排字语言",
+    "saveFirst": "请先保存分镜或应用气泡重排",
+    "modalTitle": "更改本话排字语言",
+    "okRelayout": "翻译并重排本话",
+    "okTranslate": "翻译本话分镜",
+    "currentLanguage": "当前语言：{{language}}",
+    "bodyRelayout": "翻译本话对白和旁白，并使用现有原画重新排字。",
+    "bodyTranslate": "翻译本话分镜的对白和旁白，后续成稿按新语言排字。"
+  },
+  "continue": {
+    "next": "续画下一话",
+    "ok": "启动续画"
+  },
+  "runs": {
+    "active": "后台任务运行中：",
+    "samplePage": "第 {{page}} 页试绘"
+  },
+  "layoutEmpty": {
+    "title": "暂无已排字的漫画页",
+    "body": "这一话的原画还没有排入对白气泡。",
+    "action": "排字出稿"
+  },
+  "novelStart": {
+    "emptyTitle": "还没有生成记录",
+    "emptyBody": "分镜根据方案中的提纲和原文段落生成。"
+  },
+  "tone": {
+    "label": "本话叙事基调",
+    "main": "主线推进 (承接上话结尾并推进核心矛盾)",
+    "pitResolve": "伏笔揭秘与回收 (优先兑现高优未解伏笔)",
+    "climax": "戏剧高潮与转折 (大跨页张力与关键冲突)",
+    "daily": "日常互动与人物塑造 (强化性格口癖与关系)",
+    "filler": "独立支线短章"
+  },
+  "contextProfile": {
+    "label": "长程上下文策略",
+    "quality": "效果优先，200K+ 模型（64K 预算，近 10 话）",
+    "balanced": "均衡模式，128K 模型（28K 预算，近 5 话）",
+    "cost": "成本优先，32K / 省 Token（10K 预算，近 3 话）",
+    "qualityShort": "效果优先 (64K)",
+    "balancedShort": "均衡 (28K)",
+    "costShort": "成本优先 (10K)"
+  },
+  "config": {
+    "instructions": "导演剧情指令（可选）",
+    "insertCharacter": "插入 @角色：",
+    "focusCharacter": "聚焦 @{{name}} ",
+    "resolvePit": "回收 #伏笔：",
+    "pushPit": "请在本话推进/回收伏笔【{{title}}】",
+    "instructionsPlaceholder": "例如：本话开头紧接上一话发光的信件，揭示爷爷年轻时的约定，并出现关键新道具…"
+  },
+  "script": {
+    "generating": "正在创作并审校分镜脚本...",
+    "regenerate": "重新生成分镜脚本",
+    "generate": "生成分镜脚本"
+  },
+  "storyboardEmpty": {
+    "title": "尚未生成分镜脚本",
+    "body": "先生成分镜脚本，再在这里逐格调整画面和对白。"
+  },
+  "storyboard": {
+    "title": "本话标题",
+    "arcConnection": "本话主线衔接说明",
+    "synopsis": "剧情大纲 (Synopsis)",
+    "layoutTemplate": "分格模板：",
+    "shot": "景别：{{camera}}",
+    "scene": "画面动作与场景",
+    "prompt": "英文生图 Prompt",
+    "dialogue": "对白与旁白气泡",
+    "speaker": "说话人",
+    "save": "保存分镜修改",
+    "nextPreview": "下一步预览整页绘制",
+    "nextRender": "确认分镜，下一步整页绘制"
+  },
+  "layout": {
+    "splash": "Splash 单幅整页特写 (1格)",
+    "twoCinematic": "双格宽银幕分镜 (2格)",
+    "twoVertical": "上下双格对切 (2格)",
+    "threePanels": "经典上1下2日漫分格 (3格)",
+    "threeReactionStrip": "大格、窄反应格、收束格 (3格)",
+    "threeVertical": "三段纵向叙事 (3格)",
+    "twoByTwo": "标准四格分镜 (4格)",
+    "fourMangaDynamic": "动态不对称四格 (4格)",
+    "fivePanels": "快节奏五格蒙太奇 (5格)",
+    "sixPanels": "三排双格分镜 (6格)",
+    "sevenPanels": "三排七格分镜 (7格)"
+  },
+  "page": {
+    "number": "第 {{number}} 页",
+    "numberStyled": "第 <number>{{number}}</number> 页",
+    "panelCount": "{{count}} 格"
+  },
+  "episode": {
+    "numberStyled": "第 <number>{{number}}</number> 话"
+  },
+  "preview": {
+    "ariaLabel": "本话绘制预览",
+    "title": "本话绘制预览",
+    "saveAndPreview": "保存分镜修改并预览",
+    "pending": "本话分镜完成后可预览。"
+  },
+  "render": {
+    "loadFailed": "读取本话任务失败，请刷新页面重试。",
+    "backend": "图像后端",
+    "backendDefault": "使用系统默认",
+    "modelOverride": "模型覆盖",
+    "modelDefault": "使用默认模型",
+    "pageSize": "整页画幅",
+    "sizeAuto": "自动（竖版漫画页）",
+    "confirmTitle": "确认整页绘制",
+    "confirmOk": "开始绘制",
+    "buttonRunning": "整页绘制中…",
+    "buttonAgain": "再次按整页绘制",
+    "buttonStart": "开始整页绘制",
+    "inProgressHint": "正在按各页版式绘制漫画原画…",
+    "croppedFromPage": "整页切出的画格",
+    "singlePanelArt": "单格原画",
+    "viewSource": "查看{{label}}",
+    "reference": "参考：{{name}}",
+    "candidates": "候选版本 <count>{{count}}</count>",
+    "goToLettering": "进入排版与气泡画布"
+  },
+  "backend": {
+    "antigravity": "Antigravity (原生生图)",
+    "codex": "Codex ImageGen（本机）",
+    "comfyui": "ComfyUI (本地工作流)",
+    "mock": "Mock 本地打样",
+    "mockShort": "Mock 打样"
+  },
+  "panel": "画格 {{id}}",
+  "bubble": "气泡 {{index}}",
+  "rerender": {
+    "button": "单格重绘",
+    "title": "单格精修重绘：画格 {{id}}",
+    "ok": "立即重绘此格（保留旧版候选）",
+    "body": "本次生图只针对选中的画格。重绘后可重新排字出稿。",
+    "size": "单格画幅",
+    "prompt": "本格生图 Prompt",
+    "negativePrompt": "负向约束 (Negative Prompt)",
+    "referenceAssets": "显式挂载参考资产（角色、道具、场景）",
+    "referencePlaceholder": "留空则按分镜角色自动匹配",
+    "backend": "生图后端",
+    "backendDefault": "沿用当前后端"
+  },
+  "context": {
+    "title": "第 {{label}} 话 LLM 续画上下文预览（严格截至前一话）",
+    "switchHint": "切换预算策略实时预览动态裁剪效果：",
+    "tokenBudget": "动态 Token 预算：{{label}}",
+    "tokenUsage": "约 {{used}} / {{budget}} tokens ({{percent}}%)",
+    "section": {
+      "longSummary": "史料 {{tokens}}",
+      "recent": "近窗 {{tokens}}",
+      "characters": "角色 {{tokens}}",
+      "pits": "伏笔 {{tokens}}",
+      "rag": "RAG {{tokens}}",
+      "bridge": "桥接 {{tokens}}"
+    },
+    "coreConflict": "主线核心矛盾",
+    "coreConflictFallback": "（将从历史摘要推导）",
+    "previousBridge": "上一话结尾无缝桥接",
+    "noPreviousEpisode": "暂无前置理解章节",
+    "dossierTitle": "传入的角色档案与原声样本",
+    "character": "<name>{{name}}</name>：{{description}}",
+    "characterState": "累积状态：{{state}}",
+    "speechSamples": "原声台词：{{samples}}",
+    "unavailableTitle": "已故 / 封印 / 失踪状态硬锁定",
+    "vitalNote": "：{{note}}",
+    "activePitsTitle": "活跃待填伏笔",
+    "emptyTitle": "暂无上下文",
+    "emptyBody": "这一话之前还没有可续画的历史记录。"
+  },
+  "progress": {
+    "ariaLabel": "逐页生成进度",
+    "cell": {
+      "hasArt": "已有原画",
+      "drawing": "绘制中",
+      "drawFailed": "绘制失败",
+      "storyboard": "分镜",
+      "pending": "待写"
+    },
+    "storyboardSaved": "分镜已保存 {{completed}} / {{planned}} 页",
+    "pagesWithArt": "已有整页原画 {{count}} 页",
+    "selectPageAria": "选择预览页",
+    "storyboardProgressAria": "分镜生成进度",
+    "storyboardQueued": "分镜任务排队中",
+    "writingPage": "正在编写第 {{page}} 页分镜",
+    "confirmToDraw": "确认分镜后开始绘制",
+    "openPlanRetry": "打开方案重试",
+    "pageSummary": "第 <page>{{number}}</page> 页分镜，<panels>{{panels}}</panels> 格，查看画面与草稿提示词",
+    "panelHeading": "第 <index>{{index}}</index> 格，",
+    "noModelInput": "这页只保留了分镜草稿，未记录当时的模型输入。",
+    "viewRequestSummary": "查看第 <number>{{number}}</number> 页实际分镜模型输入",
+    "requestFailed": "读取分镜请求失败",
+    "requestLoading": "读取分镜请求中…",
+    "inFlightDrawing": "正在绘制",
+    "inFlightFailed": "绘制失败",
+    "inFlightSummary": "第 <number>{{number}}</number> 页{{status}}，查看本次作画提示词",
+    "negativePrompt": "负面提示词：{{prompt}}",
+    "pageArtAlt": "第 {{number}} 页整页原画",
+    "viewPagePrompt": "查看这张原画实际使用的整页提示词",
+    "previewPrompt": "预览整页作画提示词和参考图"
+  },
+  "renderProgress": {
+    "ariaLabel": "整页绘制进度",
+    "preparing": "正在准备绘制",
+    "pageFailed": "第 {{page}} 页绘制失败",
+    "failed": "绘制失败",
+    "done": "整话原画已完成",
+    "queued": "绘制任务排队中",
+    "drawingPage": "正在绘制第 {{page}} 页",
+    "preparingPage": "正在准备第 {{page}} 页素材",
+    "finishing": "正在收尾",
+    "cell": {
+      "done": "已完成",
+      "failed": "失败",
+      "drawing": "绘制中",
+      "pending": "待绘制"
+    },
+    "completed": "已完成 {{completed}} / {{total}} 页",
+    "progressAria": "整页绘制完成比例"
+  },
+  "bubbleStyle": {
+    "speech": "标准对白",
+    "offscreen": "画外对白（无尾尖）",
+    "shout": "呐喊尖刺",
+    "thought": "心声云朵",
+    "whisper": "低语虚线",
+    "narration": "旁白方框",
+    "sfx": "拟声特效"
+  },
+  "tail": {
+    "center": "自动朝向",
+    "topLeft": "左上",
+    "topRight": "右上",
+    "bottomLeft": "左下",
+    "bottomRight": "右下",
+    "left": "偏左",
+    "right": "偏右"
+  },
+  "writingMode": {
+    "verticalManga": "竖排日漫",
+    "horizontal": "横排",
+    "vertical": "竖排"
+  },
+  "canvas": {
+    "pages": "页面 <count>{{count}}</count>",
+    "collapsePageRail": "折叠页面栏",
+    "expandPageRail": "展开页面缩略图",
+    "pageArtAlt": "第 {{number}} 页成稿",
+    "dragBubble": "拖动调整气泡坐标",
+    "toolbarAria": "画布工具栏",
+    "zoomOutTitle": "缩小 (-)",
+    "zoomOut": "缩小",
+    "zoomInTitle": "放大 (+)",
+    "zoomIn": "放大",
+    "fitTitle": "适应画布 (0)",
+    "fit": "适应画布",
+    "writingModeGroupAria": "排字方向与热区",
+    "overlayTitle": "显示/隐藏气泡热区 (H)",
+    "overlay": "热区",
+    "applyRecompose": "应用重排"
+  },
+  "export": {
+    "webtoon": "条漫"
+  },
+  "inspector": {
+    "title": "编辑属性",
+    "bubbleCount": "{{count}} 气泡",
+    "tabsAria": "检查器视图",
+    "tab": {
+      "props": "属性",
+      "layers": "图层",
+      "history": "历史"
+    },
+    "noBubbles": "当前页暂无气泡图层，点击底部「应用重排」生成可交互气泡。",
+    "resetPosition": "重置坐标",
+    "speaker": "说话人",
+    "dialogueText": "台词文案",
+    "bubbleStyle": "气泡形态",
+    "bubblePosition": "气泡位置",
+    "tailDirection": "尾尖方向",
+    "fontScale": "字号比例",
+    "noRuns": "暂无执行记录"
+  }
+}

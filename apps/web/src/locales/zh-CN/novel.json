@@ -1,0 +1,196 @@
+{
+  "title": "小说改编",
+  "tab": {
+    "source": "原著与证据",
+    "visual": "视觉设定",
+    "plan": "分话与资产预设计"
+  },
+  "nav": {
+    "aria": "改编视图",
+    "viewEpisodes": "查看改编漫画目录"
+  },
+  "volume": {
+    "label": "卷 {{number}}",
+    "titled": "卷 {{number}} {{title}}"
+  },
+  "chapter": {
+    "numbered": "第 {{number}} 话",
+    "listAria": "原文目录",
+    "select": "选择章节",
+    "count": "{{count}} 章",
+    "readingAria": "章节阅读",
+    "textAria": "章节原文",
+    "loadError": "无法加载章节原文。"
+  },
+  "analysis": {
+    "pending": "待理解",
+    "running": "理解中",
+    "completed": "已理解",
+    "failed": "理解失败",
+    "notApplicable": "插图集"
+  },
+  "paragraph": {
+    "numbered": "第 {{number}} 段"
+  },
+  "understand": {
+    "scope": "批量理解范围",
+    "scopeAll": "所有待处理章节",
+    "scopeAllButton": "理解全部待处理章节",
+    "scopeVolumeButton": "理解本卷",
+    "allDone": "所选范围的章节均已理解",
+    "chapterDone": "章节理解完成",
+    "progress": "{{completed}} / {{total}} 章",
+    "status": {
+      "completed": "理解完成",
+      "failed": "理解任务结束",
+      "queued": "已排队",
+      "retrying": "重试中",
+      "running": "理解中"
+    },
+    "failedProgress": "已完成",
+    "retry": "重试理解",
+    "chapter": "理解本章",
+    "batch": "批量理解"
+  },
+  "source": {
+    "emptyTitle": "导入后可在此查看原文并理解章节。",
+    "emptyHint": "可从第一话开始逐章录入，也可一次导入整卷。",
+    "scenes": "场景分段",
+    "evidence": "本章原著证据",
+    "evidenceCount": "{{count}} 条",
+    "allForeshadowing": "全书伏笔",
+    "allFacts": "全书事实与设定",
+    "noEvidence": "本章暂无证据条目。",
+    "importVolume": "整卷导入",
+    "loadError": "无法加载小说资料库。",
+    "createTitle": "建立小说资料库",
+    "createHint": "导入小说原文后，即可逐章理解并规划漫画分话。",
+    "createButton": "建立小说资料库"
+  },
+  "finding": {
+    "kind": {
+      "fact": "原著事实",
+      "foreshadow": "原著伏笔",
+      "character": "人物",
+      "location": "场景",
+      "item": "道具"
+    },
+    "stage": {
+      "planted": "铺设",
+      "echoed": "呼应",
+      "resolved": "回收"
+    },
+    "evidenceCount": "{{count}} 处原文"
+  },
+  "visual": {
+    "title": "项目视觉设定",
+    "description": "创建分话方案时确定成稿语言。每话首次生成分镜时采用当时的作品画风，续跑时沿用。",
+    "world": "世界观",
+    "era": "年代",
+    "region": "地域",
+    "colorMode": "色彩方案",
+    "imageBackend": "项目生图后端",
+    "backendDefault": "沿用模型中心的生图绑定",
+    "backendCodex": "当前项目使用本地 Codex 生图",
+    "backendAgy": "当前项目使用 Agy 生图",
+    "stylePreset": "画风预设",
+    "style": "画风描述",
+    "castNotes": "角色造型约束",
+    "tags": "风格标签（以逗号分隔）",
+    "save": "保存视觉设定",
+    "saved": "视觉设定已保存",
+    "loadError": "无法加载视觉设定。"
+  },
+  "style": {
+    "referencesTitle": "画风参考图",
+    "hint": "选择原著书封、插图或上传自己的图片。保存后即可用于绘制，也可以先识别画风，再编辑建议。",
+    "loadError": "无法加载画风参考图。",
+    "referenceTag": "参考 {{number}}",
+    "uploadLabel": "上传画风参考图",
+    "analyzeSelected": "识别所选图片的画风",
+    "analyzeBook": "从原著图片识别画风",
+    "suggestionAria": "画风识别建议",
+    "suggested": "建议画风",
+    "apply": "采用画风建议",
+    "applyColor": "采用建议色彩（{{mode}}）"
+  },
+  "import": {
+    "button": "导入单章",
+    "title": "导入单章",
+    "saveAlbum": "保存插图集",
+    "saveChapter": "保存本章",
+    "albumSaved": "插图集已保存，可以添加图片",
+    "chapterSaved": "章节已保存",
+    "volume": "所属卷",
+    "newVolume": "新建卷",
+    "order": "卷内序号",
+    "newVolumeNumber": "新卷卷号",
+    "volumeTitle": "卷名（可选）",
+    "volumeTaken": "这个卷号已存在，请在所属卷中选取。",
+    "kindAria": "章节类型",
+    "kindText": "正文章节",
+    "kindIllustrations": "插图集",
+    "chapterTitle": "章节标题",
+    "titlePlaceholderAlbum": "卷首彩页",
+    "titlePlaceholder": "第一话 初恋×前奏曲",
+    "defaultAlbumTitle": "插图",
+    "albumHint": "保存后，在「原著插图」中上传本章图片。",
+    "body": "本章正文",
+    "bodyPlaceholder": "直接粘贴这一话的正文，小标题会保留在本章内。",
+    "file": "或上传单章文件（UTF-8 TXT / MD，最多 16 MiB）",
+    "removeFile": "移除所选文件",
+    "tooLarge": "本章正文超过 16 MiB，请检查所选内容。"
+  },
+  "illustration": {
+    "title": "原著插图",
+    "add": "添加插图",
+    "added": "已添加原著插图",
+    "empty": "本章暂无原著插图，可用「添加插图」上传书内彩页。",
+    "cover": "原著封面",
+    "source": "原文依据",
+    "status": {
+      "pending": "待识别",
+      "running": "识别中",
+      "assigned": "已关联角色",
+      "unassigned": "待确认角色",
+      "failed": "识别失败",
+      "manual": "已人工确认",
+      "vision": "已自动匹配"
+    },
+    "character": "关联角色",
+    "characterPlaceholder": "选择人物资产",
+    "identifying": "正在识别",
+    "identify": "识别图中角色",
+    "reidentify": "重新识别图中角色",
+    "confirm": "确认角色关联",
+    "clear": "清除关联",
+    "matchChapterHint": "理解本章后可匹配人物。",
+    "matchVolumeHint": "理解本卷的正文章节后可匹配人物。",
+    "matchLead": "也可在",
+    "matchLink": "创作资产库",
+    "matchTrail": "添加人物。",
+    "uploadTitle": "添加原著插图",
+    "uploadOk": "添加插图",
+    "uploadOkAria": "添加原著插图",
+    "file": "插图文件",
+    "paragraph": "对应原文段落（可选）",
+    "caption": "插图说明（可选）"
+  },
+  "uploadVolume": {
+    "title": "导入小说卷",
+    "imported": "已导入小说卷",
+    "ok": "导入并识别章节",
+    "titleField": "卷名（可选）",
+    "number": "卷号（可选）",
+    "file": "上传 TXT、Markdown 或 EPUB",
+    "paste": "或粘贴小说原文",
+    "placeholder": "第一章 雨夜\n\n把每个章节标题放在单独一行。"
+  },
+  "output": {
+    "label": "生成与排字语言",
+    "custom": "其他语言代码（BCP 47）",
+    "code": "语言代码",
+    "codePlaceholder": "例如 pt-BR",
+    "invalid": "请输入有效的语言代码"
+  }
+}

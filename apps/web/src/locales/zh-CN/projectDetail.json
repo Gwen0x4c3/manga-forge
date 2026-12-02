@@ -1,0 +1,457 @@
+{
+  "status": {
+    "imported": "已导入，待理解",
+    "understood": "已理解剧情",
+    "scripted": "已生成分镜",
+    "rendered": "已生成原画",
+    "published": "已排版成稿",
+    "draft": "草稿",
+    "generating": "生成中"
+  },
+  "pitStatus": {
+    "open": "待回收伏笔",
+    "resolved": "已回收",
+    "abandoned": "已搁置"
+  },
+  "pitPriority": {
+    "main": "主线核心",
+    "major": "重要支线",
+    "detail": "细节线索"
+  },
+  "category": {
+    "regular": "正篇",
+    "special": "番外",
+    "extra": "加笔"
+  },
+  "source": {
+    "manga": "漫画原作",
+    "novel": "小说改编",
+    "generated": "自由续画",
+    "linked": "原著续画",
+    "importMangadex": "原作 (MangaDex)",
+    "mangadexOriginal": "原作 MangaDex"
+  },
+  "sourceFilter": {
+    "all": "全部章节"
+  },
+  "assetType": {
+    "character": "核心角色",
+    "item": "关键物品/道具",
+    "location": "重要场景/地点",
+    "outfit": "服装造型",
+    "style": "画风基准"
+  },
+  "assetTypeShort": {
+    "character": "角色",
+    "item": "道具物品",
+    "location": "关键场景",
+    "outfit": "服装造型",
+    "style": "画风基准"
+  },
+  "unit": {
+    "episode": "话",
+    "items": "项",
+    "pits": "条",
+    "episodeCount": "{{count}} 话"
+  },
+  "fallback": {
+    "notYet": "暂无",
+    "none": "无"
+  },
+  "episodeOption": "第 {{number}} 话：{{title}}",
+  "toast": {
+    "referenceUploaded": "参考图已上传",
+    "setPrimary": "已设为主图，后续出图将优先使用",
+    "episodeImported": "章节已导入",
+    "nothingToUnderstand": "当前分支没有待理解的新章节",
+    "batchSubmitted": "已提交 {{count}} 话按序理解任务（单话并发 x{{concurrency}}）",
+    "singleStarted": "已启动本话多模态理解（并发 x{{concurrency}}）",
+    "continueStarted": "全流程续画流水线已启动",
+    "pitCreated": "伏笔已记录",
+    "pitResolved": "伏笔已标记为回收",
+    "episodeDeleted": "章节已删除",
+    "branchCreated": "分支已创建",
+    "branchDeleted": "分支已删除",
+    "branchForked": "已从指定章节派生平行世界线分支",
+    "mergeWithWarnings": "已合并 {{count}} 项，警告：{{warnings}}",
+    "mergeSuccess": "成功合并 {{count}} 项变更",
+    "assetCreated": "视觉资产已创建",
+    "assetSaved": "资产信息已保存",
+    "assetDeleted": "资产已删除",
+    "assetsMerged": "同名/相似资产已合并",
+    "languageUpdated": "记忆与输出偏好语言已更新",
+    "memoryConsolidated": "记忆库整理完成",
+    "longSummarySaved": "长程摘要已保存",
+    "canonSaved": "硬设定已更新"
+  },
+  "notice": {
+    "batchUnderstanding": "正在按话数顺序理解全书（共 {{count}} 话，并发 x{{concurrency}}），人物设定、主线脉络与伏笔将自动跨话传递...",
+    "singleUnderstanding": "正在执行章节多模态剧情与人物识别..."
+  },
+  "error": {
+    "chooseBaseEpisode": "请选择作为续画起点的基础章节",
+    "projectLoad": "作品信息加载失败，请稍后刷新重试。",
+    "projectNotFound": "未找到该连载项目",
+    "episodesLoad": "章节目录加载失败，请稍后刷新重试。",
+    "assetsLoad": "创作资产加载失败，请稍后刷新重试。",
+    "pitsLoad": "伏笔加载失败，请稍后刷新重试。",
+    "branchesLoad": "分支加载失败，请稍后刷新重试。"
+  },
+  "episodeCol": {
+    "number": "话数",
+    "title": "章节标题",
+    "untitled": "（未命名章节）",
+    "category": "类型",
+    "source": "来源",
+    "status": "当前状态",
+    "understandingPhase": "正在执行多模态剧情理解...",
+    "understanding": "理解中 {{pct}}%",
+    "queued": "排队等待理解",
+    "updatedAt": "更新时间",
+    "actions": "操作",
+    "understandingEllipsis": "理解中...",
+    "queuedShort": "排队中",
+    "understandOne": "理解本话"
+  },
+  "pitCol": {
+    "priority": "优先级",
+    "detail": "伏笔与悬念详情",
+    "status": "状态",
+    "episodes": "埋设 / 回收章节",
+    "introduced": "埋设：",
+    "resolved": "回收：",
+    "viewEpisode": "查看章节",
+    "triggerHint": "回收触发条件",
+    "actions": "操作"
+  },
+  "branchCol": {
+    "name": "分支名称",
+    "main": "主世界线",
+    "description": "分支说明",
+    "episodeCount": "章节数",
+    "latestEpisode": "最新话数",
+    "forkedFrom": "派生自",
+    "actions": "操作"
+  },
+  "action": {
+    "readAndAnalyze": "阅读与解析",
+    "storyboardStudio": "分镜工坊",
+    "continue": "续画",
+    "deleteEpisode": "删除章节",
+    "deleteBranch": "删除分支",
+    "markResolved": "标记回收",
+    "mangadexFetch": "MangaDex 抓取",
+    "importEpisodes": "导入章节",
+    "understandAll": "一键理解全书",
+    "continueNext": "续画下一话",
+    "consolidateMemory": "一键整理记忆库",
+    "rerunUnderstand": "全分支重跑理解"
+  },
+  "confirm": {
+    "deleteEpisodeTitle": "确认删除该章节？",
+    "deleteEpisodeContent": "将删除“第 {{number}} 话 {{title}}”，关联伏笔状态将自动安全回退。",
+    "deleteBranchTitle": "删除平行分支",
+    "deleteBranchContent": "确认删除分支 \"{{name}}\" 及其下属章节？",
+    "rerunTitle": "重新按序理解全部章节？",
+    "rerunContent": "将从第 1 话起按顺序重新分析本分支所有章节，刷新人物档案、主线与伏笔。",
+    "deleteAssetTitle": "确认删除资产 \"{{name}}\"？"
+  },
+  "pitsToolbar": {
+    "continuationTimeline": "续作伏笔时间线",
+    "timeline": "伏笔追踪时间线",
+    "count": "{{count}} 条",
+    "openCount": "{{count}} 条待回收",
+    "viewSourcePits": "查看原著伏笔",
+    "manageList": "管理列表",
+    "createPit": "手动埋设伏笔",
+    "backToTimeline": "返回时间线轨道视图",
+    "createPitNew": "手动埋设新伏笔"
+  },
+  "pitsTable": {
+    "statusLabel": "伏笔状态",
+    "all": "全部伏笔",
+    "resolved": "已回收伏笔"
+  },
+  "header": {
+    "artStyleAnchored": "画风已锚定",
+    "descriptionPlaceholder": "导入连载章节并执行多模态理解后，系统将自动提取人物/道具/场景设定、主线脉络与伏笔。",
+    "concurrencyTooltip": "单话内多模态读图与裁剪并发度（话间始终严格串行；高并发 API 服务商建议调至 3x～6x）",
+    "concurrencyAria": "单话理解并发度",
+    "languageAria": "记忆与输出偏好语言"
+  },
+  "concurrency": {
+    "option": "并发 {{value}}x",
+    "optionSerial": "并发 {{value}}x (串行)",
+    "label": "并发 x{{value}}"
+  },
+  "stat": {
+    "episodes": "连载",
+    "understood": "已理解",
+    "assets": "资产",
+    "pits": "伏笔",
+    "currentArc": "当前篇章",
+    "outputLanguage": "输出语言"
+  },
+  "progress": {
+    "understandingActive": "正在按序理解剧情",
+    "title": "全书理解进度",
+    "batch": "批次 {{done}} / {{count}} 话",
+    "total": "{{done}} / {{count}} 话",
+    "library": "总库 {{done}} / {{count}} 话",
+    "current": "当前：第 {{number}} 话",
+    "episodeStage": "本话阶段进度"
+  },
+  "episodes": {
+    "sourceAria": "章节来源",
+    "branchLabel": "世界线分支",
+    "allBranches": "全部分支",
+    "defaultSuffix": "(默认)",
+    "continuationPlans": "原著续画方案",
+    "emptyTitle": "还没有章节",
+    "emptyBody": "导入漫画章节或从 MangaDex 抓取后，这里会按话数列出目录。",
+    "filteredEmpty": "当前筛选下没有章节"
+  },
+  "story": {
+    "continuationTitle": "续作设定与剧情记忆",
+    "viewSourceFacts": "查看原著事实与设定",
+    "mainPlotTitle": "主线核心脉络与篇章追踪",
+    "mainPlotHint": "由多模态理解引擎随章节推进自动提炼，续画分镜时作为最高优先级叙事纲领注入",
+    "syncedTo": "同步至第 <number>{{number}}</number> 话",
+    "mainPlotEmpty": "尚未提炼主线脉络",
+    "mainPlotEmptyBody": "请先导入章节并执行「一键理解全书」。",
+    "coreConflict": "全书核心矛盾",
+    "currentArc": "当前所在篇章",
+    "protagonistGoal": "主角当前目标",
+    "nextHook": "下一话衔接钩子",
+    "artStyleAnchor": "原作画风特征锚点",
+    "coreRules": "奠基核心设定法则",
+    "discoveredRules": "自动提炼的世界观与设定法则",
+    "arcSummaries": "层级篇章压缩摘要",
+    "arcRange": "第 {{start}} 至 {{end}} 话",
+    "longSummaryTitle": "长程滚动剧情记忆 (Long Summary)",
+    "longSummaryHint": "按话数去重累积，超出预算时自动保真压缩关键状态与伏笔",
+    "reviseSummary": "修订摘要",
+    "longSummaryEmpty": "暂无长程摘要，执行章节理解后自动生成。",
+    "canonTitle": "作者硬设定 (Canon Rules JSON)",
+    "canonHint": "人工录入不可违背的世界法则、战力体系或人物铁律（自动保留 story_bible）",
+    "canonPlaceholder": "{\"魔法规则\": \"咏唱需要星之匣共鸣\", \"禁忌\": \"不可在白天开启阁楼暗门\"}",
+    "saveCanon": "保存硬设定",
+    "canonInvalid": "JSON 格式有误",
+    "ragTitle": "跨章节剧情记忆检索 (RAG / 分词召回)",
+    "ragHint": "输入人物、道具或事件关键词，测试跨话历史记忆召回效果",
+    "ragAria": "检索跨章节剧情记忆",
+    "ragPlaceholder": "例如：星之匣 / 炎龙 / 冰精灵…",
+    "ragSearch": "检索"
+  },
+  "assets": {
+    "typeAria": "资产类型",
+    "allTypes": "全部资产类型",
+    "viewAria": "资产视图",
+    "galleryView": "图鉴",
+    "listView": "列表",
+    "mergeSelected": "合并选中 ({{count}})",
+    "cluster": "相似聚类去重",
+    "create": "新增资产",
+    "emptyTitle": "暂无资产记录",
+    "emptyBody": "理解漫画章节后会自动识别角色、关键道具与场景，并截取参考图；也可以手动新增。",
+    "viewReferencesAria": "查看 {{name}} 的参考图",
+    "selectAria": "选择 {{name}}",
+    "aliasesLabel": "别名：",
+    "noDescription": "暂无外貌或设定描述",
+    "speechStyle": "语气：",
+    "references": "参考图 ({{count}})",
+    "findSimilarAria": "查看相似资产",
+    "deleteAria": "删除 {{name}}",
+    "colDescription": "外貌与设定描述",
+    "colReferences": "参考图",
+    "imageCount": "{{count}} 张",
+    "colActions": "操作",
+    "referencesShort": "参考图"
+  },
+  "branches": {
+    "hint": "从选定章节派生分支续画 IF 剧情。成稿写回可能更新项目共享的故事圣经、资产和伏笔。",
+    "fork": "派生分支 (Fork)",
+    "diff": "对比差异",
+    "merge": "合并成果",
+    "createEmpty": "新建空分支"
+  },
+  "importModal": {
+    "title": "导入漫画章节 (图片或 ZIP)",
+    "branch": "所属分支",
+    "order": "排序序号",
+    "displayLabel": "展示话数 (如 12, 12.5, 番外1)",
+    "category": "章节分类",
+    "titleField": "章节标题（可选）",
+    "autoUnderstand": "导入后立即执行多模态剧情理解（若一次导入多话，建议取消勾选后用「一键按序理解全书」）",
+    "filesLabel": "漫画页面图片或单话 ZIP 压缩包",
+    "filesSelected": "已选择 {{count}} 个文件（将按文件名自然序排列页码）",
+    "submit": "开始导入"
+  },
+  "continueModal": {
+    "baseLabel": "接续自哪一话（严格截断未来剧透）",
+    "basePlaceholder": "选择基础章节",
+    "bySource": "按原著续画",
+    "freeHint": "根据上话结尾、角色状态和未解伏笔编写并审校分镜。",
+    "tone": "本话叙事基调",
+    "contextProfile": "上下文预算策略",
+    "customTitle": "自定义新话标题（可选）",
+    "customTitlePlaceholder": "留空则由编剧模型自动拟定",
+    "instructions": "导演剧情指令（可选）",
+    "instructionsPlaceholder": "例如：本话让小樱和阿明解读爷爷留下的发光信件，揭示星之匣真正的来历，结尾引出新的神秘人物…",
+    "imageBackend": "生图引擎",
+    "defaultBackend": "默认配置",
+    "imageModel": "生图模型",
+    "defaultModel": "默认模型",
+    "imageSize": "整页画幅",
+    "start": "启动自由续画"
+  },
+  "tone": {
+    "main": "主线推进 (Main Plot)",
+    "pitResolve": "伏笔回收揭秘 (Resolve Pit)",
+    "climax": "高潮决战 / 转折 (Climax)",
+    "daily": "日常互动 / 羁绊升温 (Daily)",
+    "filler": "支线过渡章 (Side Story)"
+  },
+  "contextProfile": {
+    "quality": "效果优先 200K+ (64K 预算)",
+    "balanced": "均衡模式 128K (28K 预算)",
+    "cost": "成本优先 32K (10K 预算)"
+  },
+  "imageBackend": {
+    "antigravity": "Antigravity (原生生图)",
+    "codex": "Codex ImageGen（本机）",
+    "mock": "Mock 预览模式"
+  },
+  "imageSize": {
+    "auto": "自动 (竖版漫画页)",
+    "portrait": "1024x1536 (竖构图)"
+  },
+  "pitModal": {
+    "titleField": "伏笔简述标题",
+    "descriptionField": "详细悬念说明",
+    "priorityField": "重要度 (0-10，≥8 为核心主线)",
+    "introducedField": "埋设章节",
+    "triggerHintField": "回收触发时机提示（可选）",
+    "submit": "保存伏笔"
+  },
+  "resolveModal": {
+    "title": "标记伏笔回收",
+    "episodeField": "在哪一话完成回收",
+    "submit": "确认已回收"
+  },
+  "imagesModal": {
+    "title": "视觉参考锚点：{{name}}",
+    "upload": "上传参考图",
+    "uploadPrimary": "上传并设为主图",
+    "replaceHint": "更换主图会保留旧参考图，之后出图优先使用新主图。",
+    "emptyTitle": "暂无参考图",
+    "emptyBody": "可上传角色立绘或漫画截图。",
+    "setPrimary": "设为主图",
+    "deleteAria": "删除参考图",
+    "viewSource": "查看来源"
+  },
+  "imageKind": {
+    "reference": "标准设定图",
+    "turnaround": "多视角三视图",
+    "thumbnail": "漫画原画截框",
+    "loraDataset": "训练集素材"
+  },
+  "imageBadge": {
+    "primary": "主图",
+    "autoPrimary": "自动主图",
+    "reference": "设定图",
+    "turnaround": "三视图",
+    "candidate": "候选图"
+  },
+  "createAssetModal": {
+    "title": "手动新增视觉资产",
+    "typeField": "资产类型",
+    "descriptionField": "外貌 / 材质 / 场景视觉细节描述",
+    "tagsField": "英文视觉 Prompt 标签（逗号分隔，可选）",
+    "submit": "创建资产"
+  },
+  "editAssetModal": {
+    "title": "编辑资产设定",
+    "descriptionField": "视觉与背景描述",
+    "tagsField": "英文视觉标签（逗号分隔）",
+    "speechStyleField": "角色说话语气 / 口癖特征",
+    "submit": "保存修改"
+  },
+  "mergeAssetModal": {
+    "title": "合并选中的 {{count}} 项资产",
+    "nameField": "合并后的标准名称",
+    "descriptionField": "合并后描述（留空则自动拼接保留全部细节）",
+    "submit": "执行合并"
+  },
+  "similarModal": {
+    "title": "相似资产检索结果",
+    "empty": "未找到其他相似资产",
+    "similarity": "相似度"
+  },
+  "clusterModal": {
+    "title": "资产相似聚类结果",
+    "totalAssets": "总资产数",
+    "duplicateClusters": "潜在重复簇",
+    "standaloneAssets": "独立资产",
+    "empty": "当前资产命名清晰，未发现重复簇",
+    "mergeCluster": "一键合并此簇"
+  },
+  "field": {
+    "name": "名称",
+    "type": "类型"
+  },
+  "createBranchModal": {
+    "title": "新建平行分支",
+    "descriptionField": "分支剧情走向备注（可选）",
+    "submit": "创建分支"
+  },
+  "forkModal": {
+    "title": "从指定章节派生 IF 世界线 (Fork)",
+    "episodeField": "分叉起点章节（继承该话及之前的章节记忆与页面）",
+    "nameField": "新世界线名称",
+    "namePlaceholder": "例如：if-route-keep-box-sealed",
+    "descriptionField": "IF 线构想说明（可选）",
+    "submit": "确认派生分支"
+  },
+  "diffModal": {
+    "title": "对比分支差异 (Diff)",
+    "sourceField": "源分支 (Source)",
+    "targetField": "目标分支 (Target)",
+    "numberCol": "话数",
+    "sourceTitle": "源分支标题",
+    "targetTitle": "目标分支标题",
+    "sourceStatus": "源状态",
+    "targetStatus": "目标状态"
+  },
+  "mergeModal": {
+    "title": "合并分支成果 (Merge)",
+    "sourceField": "从哪个分支合并 (Source)",
+    "targetField": "合并入目标分支 (Target)",
+    "analyze": "分析可合并条目",
+    "empty": "源分支没有目标分支缺失的新增章节、资产或伏笔",
+    "idCol": "条目 ID",
+    "decisionCol": "决策",
+    "adopt": "采纳",
+    "skip": "跳过",
+    "confirm": "确认合并 ({{count}} 项)"
+  },
+  "sourceMemory": {
+    "titlePits": "原著伏笔",
+    "titleStory": "原著事实与设定",
+    "emptyPits": "已理解的章节暂无可展示的原著伏笔。",
+    "emptyFacts": "已理解的章节暂无可展示的原著事实。",
+    "emptyPending": "理解原文章节后，此处会显示有原文依据的条目。",
+    "emptyNoNovel": "导入小说正文后，可在原著工作台开始理解章节。",
+    "hintPits": "核对改编涉及的铺设、呼应与回收。展开条目可查看引文并跳到原文。",
+    "hintStory": "核对改编需要保持一致的设定与剧情事实。展开条目可查看引文并跳到原文。",
+    "viewChapters": "查看原著章节",
+    "loadError": "无法加载原著证据。",
+    "manageContinuationPits": "管理续作伏笔",
+    "openContinuationStory": "打开续作设定与剧情记忆"
+  },
+  "sourceLinks": {
+    "label": "原文依据",
+    "paragraph": "第 {{number}} 段",
+    "paragraphRange": "第 {{start}} 至 {{end}} 段"
+  }
+}

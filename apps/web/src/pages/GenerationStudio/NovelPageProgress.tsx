@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Trans, useTranslation } from 'react-i18next'
 import { Image, Progress } from '@douyinfe/semi-ui'
 import { useQuery } from '@tanstack/react-query'
 import { generationService, storageFileUrl } from '@/services/project'
@@ -18,6 +19,7 @@ export default function NovelPageProgress({ pages, runs, images, retryUrl, selec
     onSelectPage: (pageNumber: number) => void
     onPreview?: () => void
 }) {
+    const { t } = useTranslation('generate')
     const [inspectRequest, setInspectRequest] = useState(false)
     const parent = runs.find(r => r.stage === 'novel_adapt')
     const render = runs.find(r => r.stage === 'render')
@@ -59,21 +61,21 @@ export default function NovelPageProgress({ pages, runs, images, retryUrl, selec
     const completed = Math.min(planned, Math.max(pages.length, writing ? Number(parent?.params?.pages_completed || 0) : 0))
     const actualPrompt = image?.meta?.submitted_prompt
     const cellState = (n: number) => {
-        if (art.has(n)) return { text: '已有原画', border: 'var(--border)', color: 'var(--status-ok)' }
+        if (art.has(n)) return { text: t('progress.cell.hasArt'), border: 'var(--border)', color: 'var(--status-ok)' }
         if (inFlight && n === inFlight.page_number)
-            return drawing ? { text: '绘制中', border: 'var(--status-warn)', color: 'var(--status-warn)' }
-                : { text: '绘制失败', border: 'var(--status-danger)', color: 'var(--status-danger)' }
-        if (pages.some(p => p.page_number === n)) return { text: '分镜', border: 'var(--border)', color: 'var(--text-secondary)' }
-        return { text: '待写', border: 'var(--border)', color: 'var(--text-muted)' }
+            return drawing ? { text: t('progress.cell.drawing'), border: 'var(--status-warn)', color: 'var(--status-warn)' }
+                : { text: t('progress.cell.drawFailed'), border: 'var(--status-danger)', color: 'var(--status-danger)' }
+        if (pages.some(p => p.page_number === n)) return { text: t('progress.cell.storyboard'), border: 'var(--border)', color: 'var(--text-secondary)' }
+        return { text: t('progress.cell.pending'), border: 'var(--border)', color: 'var(--text-muted)' }
     }
-    return <section aria-label="逐页生成进度" className="space-y-3 border border-[var(--border)] bg-[var(--bg-panel)] rounded-lg p-4">
+    return <section aria-label={t('progress.ariaLabel')} className="space-y-3 border border-[var(--border)] bg-[var(--bg-panel)] rounded-lg p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
             <strong className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[14px] font-semibold text-[var(--text-primary)]">
-                <span className="mf-num">分镜已保存 {completed} / {planned || '…'} 页</span>
-                <span className="mf-num font-normal text-[var(--text-secondary)]">已有整页原画 {art.size} 页</span>
+                <span className="mf-num">{t('progress.storyboardSaved', { completed, planned: planned || '…' })}</span>
+                <span className="mf-num font-normal text-[var(--text-secondary)]">{t('progress.pagesWithArt', { count: art.size })}</span>
             </strong>
         </div>
-        {numbers.length > 0 && <div role="group" aria-label="选择预览页"
+        {numbers.length > 0 && <div role="group" aria-label={t('progress.selectPageAria')}
             className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1.5">
             {numbers.map(n => {
                 const state = cellState(n)
@@ -81,55 +83,55 @@ export default function NovelPageProgress({ pages, runs, images, retryUrl, selec
                 return <button key={n} type="button" aria-pressed={isSel} onClick={() => onSelectPage(n)}
                     className={`${cellBase} bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)]`}
                     style={{ borderColor: state.border, outline: isSel ? '2px solid var(--accent)' : '2px solid transparent', outlineOffset: 1 }}>
-                    <span className="mf-num text-[13px] text-[var(--text-primary)]">第 {n} 页</span>
+                    <span className="mf-num text-[13px] text-[var(--text-primary)]">{t('page.number', { number: n })}</span>
                     <span className="text-[12px]" style={{ color: state.color }}>{state.text}</span>
                 </button>
             })}
         </div>}
-        {writing && planned > 0 && <Progress percent={Math.round(100 * completed / planned)} aria-label="分镜生成进度" />}
+        {writing && planned > 0 && <Progress percent={Math.round(100 * completed / planned)} aria-label={t('progress.storyboardProgressAria')} />}
         {writing && completed < planned && <div className="flex flex-wrap items-baseline gap-x-3 text-[14px]">
-            <span>{parent?.status === 'queued' ? '分镜任务排队中' : `正在编写第 ${completed + 1} 页分镜`}</span>
-            <span className="text-[var(--text-secondary)]">确认分镜后开始绘制</span>
+            <span>{t(parent?.status === 'queued' ? 'progress.storyboardQueued' : 'progress.writingPage', { page: completed + 1 })}</span>
+            <span className="text-[var(--text-secondary)]">{t('progress.confirmToDraw')}</span>
         </div>}
         {parent?.status === 'failed' && <div role="alert"
             className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md bg-[var(--status-danger-soft)] px-3 py-2 text-[14px] text-[var(--status-danger)]">
-            <span>{parent.error}</span><Link to={retryUrl} className="mf-link">打开方案重试</Link>
+            <span>{parent.error}</span><Link to={retryUrl} className="mf-link">{t('progress.openPlanRetry')}</Link>
         </div>}
         {page && <details onToggle={e => { if (e.currentTarget.open) onSelectPage(page.page_number) }}>
-            <summary className="cursor-pointer text-[14px] text-[var(--text-primary)]">第 <span className="mf-num">{number}</span> 页分镜，<span className="mf-num">{page.panels.length}</span> 格，查看画面与草稿提示词</summary>
+            <summary className="cursor-pointer text-[14px] text-[var(--text-primary)]"><Trans ns="generate" i18nKey="progress.pageSummary" values={{ number, panels: page.panels.length }} components={{ page: <span className="mf-num" />, panels: <span className="mf-num" /> }} /></summary>
             {page.panels.map((panel, i) => <div key={panel.panel_id} className="mt-2">
-                <strong className="text-[14px] font-semibold text-[var(--text-primary)]">第 <span className="mf-num">{i + 1}</span> 格，{panel.scene}</strong>
+                <strong className="text-[14px] font-semibold text-[var(--text-primary)]"><Trans ns="generate" i18nKey="progress.panelHeading" values={{ index: i + 1 }} components={{ index: <span className="mf-num" /> }} />{panel.scene}</strong>
                 <pre className={promptClass}>{panel.prompt}</pre>
             </div>)}
         </details>}
-        {!receipt && page && <p className="text-[13px] text-[var(--text-secondary)]">这页只保留了分镜草稿，未记录当时的模型输入。</p>}
+        {!receipt && page && <p className="text-[13px] text-[var(--text-secondary)]">{t('progress.noModelInput')}</p>}
         {receipt && <details open={inspectRequest} onToggle={e => {
             setInspectRequest(e.currentTarget.open)
             if (e.currentTarget.open && number) onSelectPage(number)
         }}>
-            <summary className="cursor-pointer text-[14px] text-[var(--text-primary)]">查看第 <span className="mf-num">{number}</span> 页实际分镜模型输入</summary>
+            <summary className="cursor-pointer text-[14px] text-[var(--text-primary)]"><Trans ns="generate" i18nKey="progress.viewRequestSummary" values={{ number }} components={{ number: <span className="mf-num" /> }} /></summary>
             {inspectRequest && (request.data ? request.data.messages.map((message, i) =>
                 <div key={i}><strong className="mf-label">{message.role}</strong><pre className={promptClass}>{message.content}</pre></div>)
-                : <p>{request.isError ? '读取分镜请求失败' : '读取分镜请求中…'}</p>)}
+                : <p>{t(request.isError ? 'progress.requestFailed' : 'progress.requestLoading')}</p>)}
         </details>}
         {inFlight && number === inFlight.page_number && <details>
-            <summary className="cursor-pointer text-[14px] text-[var(--text-primary)]">第 <span className="mf-num">{number}</span> 页{drawing ? '正在绘制' : '绘制失败'}，查看本次作画提示词</summary>
+            <summary className="cursor-pointer text-[14px] text-[var(--text-primary)]"><Trans ns="generate" i18nKey="progress.inFlightSummary" values={{ number, status: t(drawing ? 'progress.inFlightDrawing' : 'progress.inFlightFailed') }} components={{ number: <span className="mf-num" /> }} /></summary>
             <pre className={promptClass}>{inFlight.prompt}</pre>
-            {inFlight.negative_prompt && <pre className={promptClass}>负面提示词：{inFlight.negative_prompt}</pre>}
+            {inFlight.negative_prompt && <pre className={promptClass}>{t('progress.negativePrompt', { prompt: inFlight.negative_prompt })}</pre>}
         </details>}
         {image && <div className="space-y-2">
             <div className="mf-paper-sheet rounded-[4px] w-[220px]">
-                <Image src={storageFileUrl(String(image.meta!.page_art_path))} alt={`第 ${number} 页整页原画`}
+                <Image src={storageFileUrl(String(image.meta!.page_art_path))} alt={t('progress.pageArtAlt', { number })}
                 width={220} imgStyle={{ height: 'auto' }} className="mf-manga-img" />
             </div>
             {typeof actualPrompt === 'string' && <details>
-                <summary className="cursor-pointer text-[14px] text-[var(--text-primary)]">查看这张原画实际使用的整页提示词</summary>
+                <summary className="cursor-pointer text-[14px] text-[var(--text-primary)]">{t('progress.viewPagePrompt')}</summary>
                 <pre className={promptClass}>{actualPrompt}</pre>
                 {typeof image.meta?.submitted_negative_prompt === 'string' &&
-                    <pre className={promptClass}>负面提示词：{image.meta.submitted_negative_prompt}</pre>}
+                    <pre className={promptClass}>{t('progress.negativePrompt', { prompt: image.meta.submitted_negative_prompt })}</pre>}
             </details>}
         </div>}
         {onPreview && !writing && pages.length > 0 && !drawing && parent?.status !== 'failed' && !art.size &&
-            <button type="button" onClick={onPreview} className="mf-link text-[14px]">预览整页作画提示词和参考图</button>}
+            <button type="button" onClick={onPreview} className="mf-link text-[14px]">{t('progress.previewPrompt')}</button>}
     </section>
 }
