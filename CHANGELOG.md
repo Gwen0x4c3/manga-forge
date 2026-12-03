@@ -5,6 +5,18 @@ This file records user-facing changes to MangaForge. New entries go under
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
+### Added
+
+- Manga continuations and novel adaptations can use an inset reveal layout. A small opening shot leads into a borderless focal image and a closing beat. The renderer draws the full page in one request and reserves space for dialogue.
+- The illustrated [parallel timelines tutorial](https://gwen0x4c3.github.io/manga-forge/guides/parallel-timelines/) follows a chapter from its fork point to a four-page alternate ending. It includes a practice chapter and the director instructions used in the workbench.
+
+### Changed
+
+- Continuity review on a fork now respects deliberate plot changes in the director’s instructions. New continuation storyboards follow the project’s reading direction.
+- Continuation drawing uses pinned source art and character references to preserve the look of a series across pages.
+
 ## [0.3.1] - 2026-12-02
 
 ### Changed
@@ -57,7 +69,8 @@ First stable release of the self-hosted MangaForge workbench.
 
 - Keep the Google Flow browser connector paused. Google reported unusual activity during testing. See the [Flow note](README.md#google-flow).
 
-[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.3.1...main
+[Unreleased]: https://github.com/Gwen0x4c3/manga-forge/compare/v0.4.0...main
+[0.4.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Gwen0x4c3/manga-forge/releases/tag/v0.2.0
