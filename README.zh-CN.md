@@ -57,9 +57,13 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 ### 派生平行世界线
 
-在「平行世界线」选定一话派生分支，然后在新分支点「续画下一话」，把假设写进「导演剧情指令」。成稿写回可能更新项目共享的故事圣经、资产和伏笔，需要独立维护这些记录时，请使用另一个项目。
+想换个走向，可以从某一话末尾派生分支，在「导演剧情指令」写下转折或结局。《你也住这里？》从博道握住门把的那一刻分叉。门外真的是晴香，而她带来的行李够住很久。
 
-[IF 创作样例 · 回忆投影](docs/assets/showcase/if_memory_replay.webp) · 精灵舍身救人，他抹去记忆，直到重看投影才落泪。手工四格分镜，Codex 整页绘制。
+| 分叉前 ·《猫眼外的访客》末页 | IF 世界线 ·《你也住这里？》首页 |
+| :---: | :---: |
+| <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="300" alt="MangaForge 上一话末页，博道透过猫眼看见访客，手握门把"></a> | <a href="docs/assets/showcase/haruka_moves_in/page-01.webp"><img src="docs/assets/showcase/haruka_moves_in/page-01.webp" width="300" alt="MangaForge 世界线续画首页，博道开门，晴香抱住他"></a> |
+
+[跟着截图派生自己的世界线](https://gwen0x4c3.github.io/manga-forge/zh/guides/parallel-timelines/) · [看四页成稿](docs/assets/showcase/haruka_moves_in/README.zh-CN.md#四页成稿)
 
 ### 按原著小说续画
 

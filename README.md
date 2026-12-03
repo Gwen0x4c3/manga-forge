@@ -57,9 +57,13 @@ Choose the cast and plot threads, review the storyboard, then draw each complete
 
 ### Fork an alternate storyline
 
-Fork a chapter in Parallel Storylines, switch to the new branch and give **Continue** your what-if premise in the director instructions. Writing back a finished chapter can update the shared story bible, assets and plot threads, so use a separate project if those records also need to stay independent.
+Fork at a chapter ending and give the next chapter a turning point or an ending of your own. In *You're Moving In Too?*, the story branches as Hiromichi reaches for the door. It really is Haruka, and she's brought enough luggage to stay.
 
-[What-if sample · Memory playback](docs/assets/showcase/if_memory_replay.webp) · An elf saves him. He erases the memory, then weeps when he sees it again. Four hand-scripted panels, drawn as one page by Codex.
+| Fork point · last page of *The Visitor at the Door* | Alternate timeline · first page of *You're Moving In Too?* |
+| :---: | :---: |
+| <a href="docs/assets/showcase/remarriage_mf_p6.webp"><img src="docs/assets/showcase/remarriage_mf_p6.webp" width="300" alt="MangaForge's preceding chapter ends with Hiromichi looking through the peephole and reaching for the door"></a> | <a href="docs/assets/showcase/haruka_moves_in/page-01.webp"><img src="docs/assets/showcase/haruka_moves_in/page-01.webp" width="300" alt="First page on the MangaForge branch. Hiromichi opens the door and Haruka hugs him"></a> |
+
+[Follow the illustrated fork tutorial](https://gwen0x4c3.github.io/manga-forge/guides/parallel-timelines/) · [Read the four-page chapter](https://gwen0x4c3.github.io/manga-forge/guides/parallel-timelines/#finished-pages)
 
 ### Continue from the source novel
 

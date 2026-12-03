@@ -240,6 +240,16 @@ figcaption, .caption { font-size: var(--text-sm); color: var(--color-muted); }
 .guide-jumps { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin-top: var(--space-md); }
 .guide figure img { border-radius: var(--radius-card); }
 .guide-reader { max-width: 40rem; }
+.guide .timeline-step-image { max-width: 36rem; }
+.guide .timeline-dialog { max-width: 28rem; }
+.guide .timeline-pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-md); }
+.timeline-pages img { width: 100%; height: auto; }
+@media (max-width: 40rem) { .guide .timeline-pages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.guide blockquote { margin: var(--space-md) 0; border-inline-start: 3px solid var(--color-press); padding-inline-start: var(--space-md); line-height: 1.7; }
+.fork-story { max-width: 65rem; margin: var(--space-2xl) auto 0; padding-top: var(--space-xl); border-top: 1px solid var(--color-rule); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: var(--space-xl); }
+.fork-story header p { margin-block: var(--space-md); line-height: 1.65; }
+.fork-story header a { color: var(--red-pencil); }
+@media (max-width: 48rem) { .fork-story { grid-template-columns: 1fr; gap: var(--space-lg); } }
 .guide section details { margin-top: var(--space-md); }
 .guide section details summary { cursor: pointer; }
 .guide-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.5rem, 2vw, 1.5rem); }

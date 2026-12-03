@@ -4,6 +4,8 @@
 
 完整实操见[《我和女友的妹妹接吻了》原著续画教程](https://gwen0x4c3.github.io/manga-forge/zh/guides/source-guided-continuation/)。
 
+想从同一场景改写走向，可以在漫画项目中派生平行世界线，再用导演指令写出新一话的转折。[世界线实录 · 晴香搬进来](assets/showcase/haruka_moves_in/README.zh-CN.md)
+
 ## 从接续点到成稿
 
 1. **选原著。** 可以绑定书架上的小说，也可以在入口导入 EPUB。只导入后续一章也可以手选开头。生成分话方案之前，所选正文需要先完成小说理解。

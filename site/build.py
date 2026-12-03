@@ -3,6 +3,7 @@ import argparse
 import html
 import json
 import shutil
+import zipfile
 from pathlib import Path
 from string import Template
 
@@ -81,6 +82,13 @@ def build(output: Path) -> None:
         shutil.copyfile(path, output / vendor / path.name)
     for name in IMAGES:
         shutil.copyfile(SHOWCASE / name, assets / name)
+    timeline_art = Path("haruka_moves_in")
+    (assets / timeline_art).mkdir(exist_ok=True)
+    for name in (
+        "02-fork.webp", "03-branch.webp", "04-director.webp", "04a-source-art.webp",
+        "05a-page-layout.webp", "07-reader.webp", "page-01.webp", "page-02.webp", "page-03.webp", "page-04.webp",
+    ):
+        shutil.copyfile(SHOWCASE / timeline_art / name, assets / timeline_art / name)
     for _, path, _, _ in WORKBENCH:
         shutil.copyfile(path, assets / path.name)
     for name in ("continuation.webp", "mark.svg"):
@@ -88,13 +96,15 @@ def build(output: Path) -> None:
     template = Template((HERE / "page.html").read_text(encoding="utf-8"))
     row = Template((HERE / "guides" / "episode-comparison.html").read_text(encoding="utf-8"))
     beats = json.loads((HERE / "guides" / "episode-comparison.json").read_text(encoding="utf-8"))
-    for page in range(1, 7):
-        name = f"remarriage_mf_p{page}.webp"
-        shutil.copyfile(SHOWCASE / name, assets / name)
+    with zipfile.ZipFile(assets / "doorstep-chapter.zip", "w") as chapter:
+        for page in range(1, 7):
+            name = f"remarriage_mf_p{page}.webp"
+            shutil.copyfile(SHOWCASE / name, assets / name)
+            chapter.write(assets / name, arcname=f"{page:02}.webp")
     for beat in beats:
         name = f"remarriage_original_p{beat['official']}.webp"
         shutil.copyfile(SHOWCASE / name, assets / name)
-    guide_template = Template((HERE / "guides" / "source-guided.html").read_text(encoding="utf-8"))
+    guide_template = Template((HERE / "guides" / "guide.html").read_text(encoding="utf-8"))
     locales = json.loads((HERE / "locales.json").read_text(encoding="utf-8"))
     docker_setup = html.escape(docker_command())
     for locale, labels in locales.items():
@@ -126,14 +136,22 @@ def build(output: Path) -> None:
         )
         values["episode_comparison"] = comparison_rows(row, beats, locale, values, values["root"] + "assets/", "h5")
         (folder / "index.html").write_text(template.substitute(values), encoding="utf-8")
-        guide_folder = folder / "guides" / "source-guided-continuation"
-        guide_folder.mkdir(parents=True, exist_ok=True)
         guide_root = "../../" if locale == "en" else "../../../"
-        body = Template((HERE / "guides" / f"source-guided.{locale}.html").read_text(encoding="utf-8"))
         values.update(assets=guide_root + "assets/", guide_root=guide_root)
         values["episode_comparison"] = comparison_rows(row, beats, locale, values, values["assets"], "h3")
-        values["body"] = body.substitute(values)
-        (guide_folder / "index.html").write_text(guide_template.substitute(values), encoding="utf-8")
+        for slug, source, prefix in (
+            ("source-guided-continuation", "source-guided", "guide"),
+            ("parallel-timelines", "timelines", "timeline_guide"),
+        ):
+            guide_folder = folder / "guides" / slug
+            guide_folder.mkdir(parents=True, exist_ok=True)
+            body = Template((HERE / "guides" / f"{source}.{locale}.html").read_text(encoding="utf-8"))
+            page = guide_template.substitute(
+                values, body=body.substitute(values), guide_slug=slug,
+                guide_title=values[f"{prefix}_title"], guide_description=values[f"{prefix}_description"],
+                guide_other_url=f"{guide_root}{'zh/' if locale == 'en' else ''}guides/{slug}/",
+            )
+            (guide_folder / "index.html").write_text(page, encoding="utf-8")
     (output / ".nojekyll").touch()
 
 
