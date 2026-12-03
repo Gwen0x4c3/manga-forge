@@ -17,6 +17,7 @@ from app.models.generated_image import GeneratedImage
 from app.models.pit import Pit
 from app.models.project import Project
 from app.services import asset_service, generation_service, memory_service, storage_service
+from app.services.novel_art_direction import style_reference_note
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,8 +41,10 @@ Workflow for every episode:
    - call get_asset_references for matched assets to check available reference sheets / thumbnails
 2. THEN PLAN — call plan_panel once for every requested panel in the storyboard, in order:
    - Pass relevant character/item/location/style asset IDs in `reference_asset_ids` to anchor visuals.
-   - Build a rich English `prompt` combining the storyboard's base `prompt`, exact character appearance/outfit \
-from assets, key props/locations, camera angle, lighting, and the series' manga art style.
+   - Describe the one visible instant at the scripted shot scale. In a close or medium shot of a person, \
+use only the appearance details in view. Keep feet, distant scenery and offscreen props out of that shot brief.
+   - In an open reveal, compose the discovery first, and keep its lead-in and consequence subordinate. \
+Use identity sheets for likeness; the staging and current emotion come from the storyboard.
    - Keep raw artwork free of speech bubbles or text (`negative_prompt`: "speech bubble, text, watermark, blurry").
 
 Rules:
@@ -173,6 +176,7 @@ class RenderAgent:
         self.trace: list[dict] = []
         self.art_style: str = ""
         self.style_asset_id: str | None = None
+        self.style_pinned = False
         self._db_lock = asyncio.Lock()
         self._render_sem = asyncio.Semaphore(4)
         self.backend = get_image_backend(backend_name=image_backend_name, model=image_model)
@@ -183,14 +187,19 @@ class RenderAgent:
         ).scalar_one_or_none()
         if project and project.canon_rules:
             self.art_style = ((project.canon_rules or {}).get("story_bible") or {}).get("art_style", "")
-        style_asset = (
-            await self.db.execute(
-                select(Asset).where(Asset.project_id == self.episode.project_id, Asset.type == "style").limit(1)
-            )
-        ).scalar_one_or_none()
-        if style_asset:
+        primary = AssetImage.active().where(
+            AssetImage.asset_id == Asset.id, AssetImage.meta["manual_primary"].as_boolean().is_(True),
+        ).exists()
+        row = (await self.db.execute(
+            select(Asset, primary.label("pinned"))
+            .where(Asset.project_id == self.episode.project_id, Asset.type == "style")
+            .order_by(primary.desc(), Asset.id).limit(1)
+        )).first()
+        if row:
+            style_asset, pinned = row
             self.style_asset_id = style_asset.id
-            if not self.art_style and style_asset.description:
+            self.style_pinned = bool(pinned)
+            if (pinned or not self.art_style) and style_asset.description:
                 self.art_style = style_asset.description
 
     def _compute_panel_sizes(self, storyboard: dict) -> None:
@@ -256,7 +265,11 @@ class RenderAgent:
                         for asset_id in (image.meta or {}).get("reference_asset_ids", [])
                     ],
                 )
-                if all((image.meta or {}).get("page_signature") == signature for image in previous):
+                if all(
+                    (image.meta or {}).get("page_signature") == signature
+                    and (not self.style_pinned or image.meta.get("reference_image_ids"))
+                    for image in previous
+                ):
                     self.rendered.update({image.panel_id: image.image_path for image in previous})
                     continue
             pending.append((page, auto_ids))
@@ -297,6 +310,7 @@ class RenderAgent:
                     "negative_prompt": negative,
                     "reference_assets": names,
                     "reference_asset_ids": reference_ids,
+                    "reference_image_ids": context["reference_image_ids"],
                     "rendered_by": "agent" if panel_id in plans else "fallback",
                 })
             signature = await self._page_signature(
@@ -327,6 +341,7 @@ class RenderAgent:
                 ],
             }
             for asset in assets
+            if not (self.style_pinned and asset.type == "style" and asset.id != self.style_asset_id)
         ]
         page_art_inputs = {
             **page,
@@ -438,6 +453,8 @@ class RenderAgent:
             "",
             "Panels to plan (in order):",
         ]
+        reveal_ids = {page["panels"][1]["panel_id"] for page in storyboard.get("pages", [])
+                      if page.get("layout") == "3_reveal" and len(page.get("panels", [])) == 3}
         for p in panels:
             chars = ", ".join(
                 c.get("name", "")
@@ -450,6 +467,8 @@ class RenderAgent:
             loc = p.get("location") or ""
             dialogue = " / ".join(d.get("text", "") for d in p.get("dialogue", [])[:3])
             base_prompt = p.get("prompt", "")
+            if p.get("panel_id") in reveal_ids:
+                lines.append("The following shot is the dominant, open reveal on its page.")
             lines.append(
                 f"- {p.get('panel_id')}: base_prompt={base_prompt!r}; scene={p.get('scene', '')}; "
                 f"location={loc}; items=[{items}]; characters=[{chars}]; "
@@ -606,9 +625,9 @@ class RenderAgent:
     async def _reference_context(
         self, panel_id: str, reference_asset_ids: list[str] | None,
     ) -> tuple[list[str], list[tuple[bytes, str]], dict, list[str], list[str]]:
-        effective_ids = list(dict.fromkeys(reference_asset_ids or []))
-        if self.style_asset_id and self.style_asset_id not in effective_ids:
-            effective_ids.append(self.style_asset_id)
+        effective_ids = list(dict.fromkeys(
+            ([self.style_asset_id] if self.style_asset_id else []) + list(reference_asset_ids or [])
+        ))
 
         reference_images: list[tuple[bytes, str]] = []
         image_labels: list[str] = []
@@ -620,12 +639,17 @@ class RenderAgent:
             "items": [],
             "art_style": self.art_style,
             "style_tags": [],
+            "reference_image_ids": [],
         }
         ref_names: list[str] = []
+        included_ids: list[str] = []
 
         assets, asset_images_map = await self._load_reference_assets(effective_ids)
 
         for asset in assets:
+            if asset.type == "style" and self.style_pinned and asset.id != self.style_asset_id:
+                continue
+            included_ids.append(asset.id)
             if asset.type != "style":
                 ref_names.append(asset.name)
             if asset.type == "character":
@@ -645,6 +669,8 @@ class RenderAgent:
                 if len(reference_images) >= MAX_REFERENCES_PER_PANEL:
                     break
                 data = storage_service.get_object_bytes(settings.MINIO_BUCKET, img.image_path)
+                if not data and (img.meta or {}).get("manual_primary"):
+                    raise ValueError(f"无法读取 {asset.name} 的主参考图，请重新上传")
                 if data:
                     lower_p = img.image_path.lower()
                     mime = (img.meta or {}).get("source_mime_type") or (
@@ -653,9 +679,15 @@ class RenderAgent:
                         else ("image/webp" if lower_p.endswith(".webp") else "image/jpeg")
                     )
                     reference_images.append((data, mime))
-                    image_labels.append(f"{asset.type} {asset.name}")
+                    context["reference_image_ids"].append(img.id)
+                    label = f"{asset.type} {asset.name}"
+                    if asset.type == "style":
+                        label += ". " + style_reference_note(1, len(image_labels), follow_manga=True)
+                    elif asset.type == "character":
+                        label += ": match the face proportions, fringe silhouette and distinguishing hair details"
+                    image_labels.append(label)
 
-        return effective_ids, reference_images, context, ref_names, image_labels
+        return included_ids, reference_images, context, ref_names, image_labels
 
     async def _generate_panel(
         self,
@@ -673,6 +705,9 @@ class RenderAgent:
             panel_id, reference_asset_ids,
         )
         context["reference_labels"] = image_labels
+        context["require_reference_images"] = self.style_pinned
+        if image_labels:
+            prompt += "\n" + "; ".join(f"Image {i}: {label}" for i, label in enumerate(image_labels, 1))
         neg = negative_prompt or DEFAULT_PANEL_NEGATIVE
         target_size = self.panel_sizes.get(panel_id, self.size)
 
@@ -711,6 +746,7 @@ class RenderAgent:
                     "seed": result.seed,
                     "reference_assets": ref_names,
                     "reference_asset_ids": effective_ids,
+                    "reference_image_ids": context["reference_image_ids"],
                     "rendered_by": "fallback" if mechanical else "agent",
                 },
                 keep_history=keep_history,

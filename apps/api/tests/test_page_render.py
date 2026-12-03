@@ -133,6 +133,40 @@ def test_agy_packs_three_references_and_keeps_the_layout_guide():
     assert Image.open(io.BytesIO(sheets[-1][0])).size == art.size
 
 
+@pytest.mark.parametrize("direction, corner", [("rtl", "right"), ("ltr", "left")])
+def test_open_reveal_keeps_reading_order_references_and_lettering_space(direction, corner):
+    panels = [{"panel_id": str(i), "dialogue": []} for i in range(3)]
+    panels[0]["dialogue"] = [{"text": "Wait!", "speaker_position": "top-right"}]
+    art = PageArt({"page_number": 1, "layout": "3_reveal", "panels": panels}, direction, (600, 850),
+                  backend="antigravity")
+    refs = [(png(color), "image/png") for color in ("blue", "green", "red")]
+    for p in panels:
+        art.add_panel(p, "Open the door.", "", refs)
+    assert art.attachments() == refs
+    assert f"small upper-{corner} insert" in art.prompt
+    assert "whole page, origin top left" in art.prompt and "Wait!" not in art.prompt
+    assert "blank layout guide" not in art.prompt and "Match the specified frame edges" not in art.prompt
+    first, focal, last = art.boxes
+    assert (first["x_pct"] > focal["x_pct"]) == (direction == "rtl")
+    assert focal["h_pct"] > 2 * first["h_pct"] and last["y_pct"] > focal["h_pct"]
+    assert last["w_pct"] > .9
+
+
+def test_open_reveal_keeps_art_outside_a_replaced_inset(monkeypatch):
+    engine = LayoutEngine()
+    panels = [{"panel_id": str(i)} for i in range(3)]
+    boxes = PageArt({"page_number": 1, "layout": "3_reveal", "panels": panels}, "rtl", (600, 850)).boxes
+    selected = {b["panel_id"]: SimpleNamespace(meta={"page_art_path": "master", "page_box": b}) for b in boxes}
+    selected["0"] = "retouched"
+    colors = {"master": png("blue"), "retouched": png("red")}
+    monkeypatch.setattr(episode_layout.storage_service, "get_object_bytes", lambda bucket, path: colors[path])
+    data, actual = episode_layout._matching_page_art(engine, panels, selected, "3_reveal", "rtl")
+    page = Image.open(io.BytesIO(data))
+    assert actual == boxes
+    assert page.getpixel((26, 3)) == (255, 0, 0)
+    assert page.getpixel((26, 13)) == (0, 0, 255)
+
+
 def test_offscreen_speech_drops_the_tail_at_the_chosen_balloon_position():
     engine = LayoutEngine()
 

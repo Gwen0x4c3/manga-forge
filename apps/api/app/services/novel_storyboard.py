@@ -11,6 +11,7 @@ from app.core.llm import get_active_llm_config, get_raw_openai_client
 from app.core.telemetry import usage_context
 from app.models.episode_memory import EpisodeMemory
 from app.models.novel import NovelChapter, NovelParagraph, NovelVolume
+from app.prompts.script_generate import PAGE_COMPOSITION
 from app.schemas.novel_adaptation import AdaptedPage, NovelPageScript
 from app.services import generation_service
 from app.services.continuation_art import first_planned_episode
@@ -408,7 +409,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         "Respect the source_endpoint: if it ends in a decision, show the instant of readiness, leaving the "
         "result for the next page. Keep internal beliefs subjective. Never reveal an identity earlier than "
         "the viewpoint character. "
-        "Choose layout to give the most space to the scripted focal image. 3_panels has one broad opening "
+        f"{PAGE_COMPOSITION} 3_panels has one broad opening "
         "over two reactions; 3_reaction_strip has a thin middle beat. In 5_panels the middle tier is wide. "
         "For a close POV through an aperture (a crack, lens or keyhole), size the nearby identifying feature "
         "to fill that frame; the optical border belongs around the subject. "

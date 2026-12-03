@@ -46,10 +46,8 @@ async def _generate_script_with_feedback(
     user_prompt: str,
     feedback: str | None,
 ):
-    from app.core.llm import get_active_llm_config
     from app.schemas.storyboard import Storyboard
 
-    llm_cfg = get_active_llm_config("main_llm")
     prompt = user_prompt
     if feedback:
         prompt += (
@@ -57,27 +55,52 @@ async def _generate_script_with_feedback(
             f"{feedback}\n"
             "Regenerate the complete Storyboard resolving every issue listed above."
         )
-    return await client.chat.completions.create(
-        model=llm_cfg.model,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": prompt},
-        ],
-        response_model=Storyboard,
-        max_tokens=llm_cfg.max_tokens,
-        max_retries=2,
+    return await _request_script_json(client, system_prompt, prompt, Storyboard, attempts=2)
+
+
+async def _request_script_json(client, system: str, prompt: str, schema, *, attempts: int):
+    from app.core.llm import get_active_llm_config
+    from app.services.understanding_service import (
+        _create_completion_text,
+        _extract_json_object,
+        _glm_no_thinking_kwargs,
     )
+
+    cfg = get_active_llm_config("main_llm")
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+    options = _glm_no_thinking_kwargs(cfg.provider_key, cfg.model)
+    if not options:
+        return await client.chat.completions.create(
+            model=cfg.model, messages=messages, response_model=schema, max_tokens=cfg.max_tokens, max_retries=attempts,
+        )
+
+    # Long GLM tool calls can time out before the entire chapter has been buffered.
+    messages[0]["content"] += "\nReturn one JSON object matching this schema:\n" + json.dumps(
+        schema.model_json_schema(), ensure_ascii=False
+    )
+    for attempt in range(attempts):
+        raw = await _create_completion_text(
+            client.client, model=cfg.model, messages=messages, response_format={"type": "json_object"},
+            max_tokens=cfg.max_tokens, **options,
+        )
+        try:
+            return schema.model_validate(_extract_json_object(raw))
+        except ValueError as exc:
+            if attempt + 1 == attempts:
+                raise
+            messages.extend([
+                {"role": "assistant", "content": raw},
+                {"role": "user", "content": f"Repair the JSON and return the complete object. {str(exc)[:1200]}"},
+            ])
 
 
 async def _check_consistency(client, context: dict, storyboard_dict: dict):
-    from app.core.llm import get_active_llm_config
     from app.prompts.consistency_check import (
         CONSISTENCY_CHECK_SYSTEM_PROMPT,
         CONSISTENCY_CHECK_USER_TEMPLATE,
     )
     from app.schemas.consistency import ConsistencyReport
 
-    llm_cfg = get_active_llm_config("main_llm")
     user_prompt = CONSISTENCY_CHECK_USER_TEMPLATE.render(
         story_bible=context.get("story_bible") or {},
         canon_rules=context.get("canon_rules", ""),
@@ -88,17 +111,11 @@ async def _check_consistency(client, context: dict, storyboard_dict: dict):
         unavailable_characters=context.get("unavailable_characters", []),
         world_assets=context.get("world_assets", []),
         open_pits=context.get("active_pits", []),
+        fork_direction=context.get("fork_direction"),
         storyboard_json=json.dumps(storyboard_dict, ensure_ascii=False, indent=2),
     )
-    return await client.chat.completions.create(
-        model=llm_cfg.model,
-        messages=[
-            {"role": "system", "content": CONSISTENCY_CHECK_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-        response_model=ConsistencyReport,
-        max_tokens=llm_cfg.max_tokens,
-        max_retries=1,
+    return await _request_script_json(
+        client, CONSISTENCY_CHECK_SYSTEM_PROMPT, user_prompt, ConsistencyReport, attempts=1,
     )
 
 
@@ -114,6 +131,7 @@ async def _generate_script_with_db(
     context_profile: str | None = None,
 ) -> dict:
     from app.core.llm import get_active_model, get_llm_client
+    from app.models.branch import Branch
     from app.models.episode import Episode
     from app.models.episode_memory import EpisodeMemory
     from app.models.generation_run import GenerationRun
@@ -146,6 +164,10 @@ async def _generate_script_with_db(
             custom_instructions=custom_instructions,
             context_profile=context_profile,
         )
+        if custom_instructions:
+            branch = await db.get(Branch, branch_id)
+            if branch and branch.base_episode_id:
+                context["fork_direction"] = custom_instructions
 
         target_ep_label = episode.label or str(
             int(episode.number) if episode.number == int(episode.number) else episode.number
@@ -153,6 +175,7 @@ async def _generate_script_with_db(
 
         user_prompt = Template(SCRIPT_GENERATE_USER_PROMPT).render(
             project_title=context.get("project_title", ""),
+            reading_direction=context.get("reading_direction", "rtl"),
             language_label=context.get("language_label", "简体中文"),
             art_style=context.get("art_style", ""),
             story_bible=context.get("story_bible") or {},
@@ -220,6 +243,7 @@ async def _generate_script_with_db(
                 report = await _check_consistency(client, context, storyboard.model_dump())
 
         storyboard_dict = storyboard.model_dump()
+        storyboard_dict["reading_direction"] = context.get("reading_direction", "rtl")
 
         await generation_service.save_storyboard(db, episode_id, storyboard_dict)
         await db.execute(

@@ -74,6 +74,12 @@ Canon Rules: (none)
 (none)
 {% endfor %}
 
+{% if fork_direction %}
+## Director's premise for this alternate timeline
+{{ fork_direction }}
+Accept the changes explicitly requested for this branch. Check the remaining inherited facts and
+the new chapter's internal continuity, including whether it delivers that premise.
+{% endif %}
 ## Candidate Storyboard Script
 {{ storyboard_json }}
 

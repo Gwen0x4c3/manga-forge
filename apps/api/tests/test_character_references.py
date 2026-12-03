@@ -41,6 +41,42 @@ def database(monkeypatch):
     engine.dispose()
 
 
+@pytest.mark.asyncio
+async def test_free_continuation_keeps_pinned_source_art_in_a_crowded_panel(database, monkeypatch):
+    from app.services.understanding_service import _ensure_project_style_asset
+
+    project = Project(id="comic", title="Two timelines", canon_rules={"story_bible": {"art_style": "generated draft"}})
+    source = Asset(id="z-style", project_id=project.id, type="style", name="Source", description="Fine ink")
+    auto = Asset(id="a-style", project_id=project.id, type="style", name="Previous draft")
+    boy = Asset(id="boy", project_id=project.id, type="character", name="Hero")
+    database.add_all([project, source, auto, boy])
+    await database.commit()
+    style = await asset_service.upload_asset_image(database, source, png("grey"), "source.png", set_primary=True)
+    face = await asset_service.upload_asset_image(database, boy, png("white"), "hero.png", set_primary=True)
+    await asset_service.upload_asset_image(database, auto, png("red"), "old.png")
+    monkeypatch.setattr(render_agent, "get_image_backend", lambda **kwargs: Mock())
+    monkeypatch.setattr(render_agent, "MAX_REFERENCES_PER_PANEL", 2)
+    agent = render_agent.RenderAgent(database, SimpleNamespace(project_id=project.id, number=2), "run", None, None, None)
+    await agent._load_style_context()
+    assert agent.style_pinned and agent.art_style == "Fine ink"
+    _, refs, context, _, labels = await agent._reference_context("2-1", [boy.id, auto.id, source.id])
+    assert context["reference_image_ids"] == [style.id, face.id]
+    assert "palette" in labels[0] and len(refs) == 2
+    agent.backend = SimpleNamespace()
+    page = {"panels": [{"panel_id": "2-1"}]}
+    assert await agent._page_signature(page, "rtl", [source.id, boy.id, auto.id]) == (
+        await agent._page_signature(page, "rtl", [source.id, boy.id])
+    )
+    # A later interpretation cannot rewrite the directions for a pinned original.
+    await database.delete(auto)
+    await database.commit()
+    await _ensure_project_style_asset(database, project.id, "later", "Warm rendered art in the next episode.", {})
+    assert source.description == "Fine ink"
+    monkeypatch.setattr(storage_service, "get_object_bytes", lambda *args: None)
+    with pytest.raises(ValueError, match="Source"):
+        await agent._reference_context("2-1", [boy.id])
+
+
 def test_agent_upload_provenance_and_replace_primary(database):
     database.session.add(Project(id="project", title="Example", language="en"))
     database.session.commit()

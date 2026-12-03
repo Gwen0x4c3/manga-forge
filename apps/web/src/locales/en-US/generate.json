@@ -130,6 +130,7 @@
     "twoCinematic": "Two-panel widescreen (2 panels)",
     "twoVertical": "Two stacked panels (2 panels)",
     "threePanels": "Classic 1-over-2 manga grid (3 panels)",
+    "threeReveal": "Inset reveal (3 panels)",
     "threeReactionStrip": "Large panel, narrow reaction panel, closing panel (3 panels)",
     "threeVertical": "Three-tier vertical narrative (3 panels)",
     "twoByTwo": "Standard four-panel grid (4 panels)",

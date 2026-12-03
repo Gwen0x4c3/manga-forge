@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 from sqlalchemy import delete, select
 
 from app.config import settings
+from app.core.image_references import png_bytes
 from app.core.layout_engine import LayoutEngine, PanelImage
 from app.models.generated_image import GeneratedImage
 from app.services import storage_service
@@ -29,15 +30,37 @@ def selected_art_map(images) -> dict[str, str | GeneratedImage]:
 def _matching_page_art(engine, panels, image_map, layout, direction):
     page_path = None
     art_boxes = []
+    replacements = []
     for panel, box in zip(panels, engine.panel_boxes(layout, len(panels), direction), strict=True):
         pid = panel["panel_id"]
-        meta = getattr(image_map.get(pid), "meta", None) or {}
+        entry = image_map.get(pid)
+        meta = getattr(entry, "meta", None) or {}
         path = meta.get("page_art_path")
-        if not path or (page_path and path != page_path) or meta.get("page_box") != engine.relative_box(pid, box):
+        planned = engine.relative_box(pid, box)
+        if layout == "3_reveal" and len(panels) == 3 and isinstance(entry, str):
+            replacements.append((entry, planned))
+            art_boxes.append(planned)
+            continue
+        if not path or (page_path and path != page_path) or meta.get("page_box") != planned:
             return None, []
         art_boxes.append(meta.get("art_box") or meta["page_box"])
         page_path = path
     data = storage_service.get_object_bytes(settings.MINIO_BUCKET, page_path) if page_path else None
+    if data and replacements:
+        # Keep the continuous artwork behind the edited inset and its border.
+        with Image.open(io.BytesIO(data)) as source:
+            canvas = source.convert("RGB")
+        for path, box in replacements:
+            crop = storage_service.get_object_bytes(settings.MINIO_BUCKET, path)
+            if not crop:
+                return None, []
+            x = round(box["x_pct"] * canvas.width)
+            y = round(box["y_pct"] * canvas.height)
+            w = round((box["x_pct"] + box["w_pct"]) * canvas.width) - x
+            h = round((box["y_pct"] + box["h_pct"]) * canvas.height) - y
+            with Image.open(io.BytesIO(crop)) as edited:
+                canvas.paste(engine._fit_image_to_area(edited.convert("RGB"), w, h), (x, y))
+        data = png_bytes(canvas)
     return data, art_boxes
 
 

@@ -10,11 +10,37 @@ from app.models.generation_run import GenerationRun
 from app.routers import generation
 from app.services import generation_service, novel_render, render_agent, storage_service
 from fastapi.testclient import TestClient
+from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 from test_novel_source import AsyncSessionAdapter, novel_app  # noqa: F401
 from test_page_render import png
 
 from workers.tasks.render import _render_episode_with_db
+
+
+def test_continuation_render_refreshes_links_after_saving_script(novel_app, monkeypatch):  # noqa: F811
+    _, engine = novel_app
+
+    async def render(db, episode, *args):
+        assert "continuation_plan_id" not in inspect(episode).expired_attributes
+        assert episode.continuation_plan_id is None
+        return {"total": 1, "rendered": ["one"], "agent_rendered": [], "fallback_rendered": ["one"], "trace": []}
+
+    monkeypatch.setattr(render_agent, "run_render_agent", render)
+    with Session(engine, expire_on_commit=False) as db:
+        db.add(Branch(id="fork", project_id="overlord", name="IF"))
+        db.add(Episode(id="next", project_id="overlord", branch_id="fork", number=2, status="draft"))
+        db.add(GenerationRun(id="draw", episode_id="next", stage="render"))
+        db.commit()
+        episode = db.get(Episode, "next")
+        episode.status = "scripted"
+        db.commit()
+        assert "continuation_plan_id" in inspect(episode).expired_attributes
+        asyncio.run(_render_episode_with_db(
+            AsyncSessionAdapter(db), None, "draw", "next", None, None, "1024x1024",
+            storyboard={"pages": [{"panels": [{"panel_id": "one"}]}]},
+        ))
+        assert episode.status == "rendered"
 
 
 def test_sample_page_is_isolated_and_full_render_adopts_only_matching_art(novel_app, monkeypatch):  # noqa: F811

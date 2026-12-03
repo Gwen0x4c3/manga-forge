@@ -158,7 +158,7 @@ class AdaptedPanel(Panel):
 
 class AdaptedPage(BaseModel):
     layout: Literal[
-        "splash", "2_vertical", "2_cinematic", "3_panels", "3_vertical", "3_reaction_strip",
+        "splash", "2_vertical", "2_cinematic", "3_panels", "3_reveal", "3_vertical", "3_reaction_strip",
         "2x2", "4_manga_dynamic", "5_panels", "6_panels", "7_panels"
     ]
     panels: list[AdaptedPanel] = Field(min_length=1, max_length=7)
@@ -170,6 +170,7 @@ class AdaptedPage(BaseModel):
             "2_vertical": 2,
             "2_cinematic": 2,
             "3_panels": 3,
+            "3_reveal": 3,
             "3_vertical": 3,
             "3_reaction_strip": 3,
             "2x2": 4,

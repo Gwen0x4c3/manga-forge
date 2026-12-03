@@ -1247,6 +1247,7 @@ async def build_context_for_generation(
 
     assembled = {
         "project_title": project.title if project else "",
+        "reading_direction": "ltr" if str(raw_canon.get("reading_direction")).lower() == "ltr" else "rtl",
         "language": lang,
         "language_label": _LANGUAGE_LABELS.get(lang, lang),
         "art_style": style_desc,

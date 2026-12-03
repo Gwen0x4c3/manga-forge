@@ -209,9 +209,16 @@ class LayoutEngine:
             bubble_layouts=bubble_layouts_meta,
         )
 
+    def planned_bubbles(self, panel: PanelImage, box: dict) -> list[dict]:
+        """Default horizontal lettering positions on the planned, unlettered page."""
+        return self._render_panel_dialogues(
+            None, panel, round(box["x_pct"] * self.PAGE_WIDTH), round(box["y_pct"] * self.PAGE_HEIGHT),
+            round(box["w_pct"] * self.PAGE_WIDTH), round(box["h_pct"] * self.PAGE_HEIGHT),
+        )
+
     def _render_panel_dialogues(
         self,
-        canvas: Image.Image,
+        canvas: Image.Image | None,
         panel: PanelImage,
         px: int,
         py: int,
@@ -292,19 +299,12 @@ class LayoutEngine:
                 )
             placed_rects.append((bx, by, bubble_w, bubble_h))
 
-            self._draw_bubble_on_canvas(
-                canvas,
-                lines=lines,
-                x=bx,
-                y=by,
-                bubble_w=bubble_w,
-                bubble_h=bubble_h,
-                bubble_type=bubble_type,
-                position_hint=speaker_position,
-                font=font,
-                speaker=str(dialogue.get("speaker") or "").strip(),
-                vertical=use_vertical,
-            )
+            if canvas is not None:
+                self._draw_bubble_on_canvas(
+                    canvas, lines=lines, x=bx, y=by, bubble_w=bubble_w, bubble_h=bubble_h,
+                    bubble_type=bubble_type, position_hint=speaker_position, font=font,
+                    speaker=str(dialogue.get("speaker") or "").strip(), vertical=use_vertical,
+                )
 
             bubble_meta.append(
                 {
@@ -450,6 +450,15 @@ class LayoutEngine:
             ]
 
         if num_panels == 3:
+            if layout == "3_reveal":
+                # Reading/lettering areas. The middle subject can extend behind the opening inset.
+                inset_w = round(usable_w * .37)
+                upper_h = round(usable_h * .64)
+                return [
+                    (x0, y0, inset_w, round(usable_h * .24)),
+                    (x0 + inset_w + gp, y0, usable_w - inset_w - gp, upper_h),
+                    (x0, y0 + upper_h + gp, usable_w, usable_h - upper_h - gp),
+                ]
             if layout == "3_reaction_strip":
                 available = usable_h - 2 * gp
                 first = round(available * 0.46)

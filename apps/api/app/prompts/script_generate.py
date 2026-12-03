@@ -1,6 +1,19 @@
 # ruff: noqa: E501
 from __future__ import annotations
 
+PAGE_COMPOSITION = (
+    "Thumbnail the page at postage-stamp size: choose the image the reader should remember, and give it "
+    "more space or stronger contrast. A small observation, an important discovery, then its aftermath "
+    "can use 3_reveal: a corner insert, a dominant open second image, and a closing beat below. "
+    "In the focal shot brief, name the subject, what brings it close and where its gaze or movement leads. "
+    "When recognizing someone nearby is the turn, script a close-up from the observer's position. Give "
+    "the artist an eyeline, one expression and a shoulder crop. Save secondary props for their own beat. "
+    "Spend the open reveal on the encounter or discovery with the greatest emotional payoff. An ordinary "
+    "message or prop insert can stay small and still be legible. A quiet exchange can keep regular frames; "
+    "a hesitation can live in a narrow strip. Look at adjacent "
+    "pages together. Repeat a composition for an intentional rhythm; change it at the turn in the scene."
+)
+
 SCRIPT_GENERATE_SYSTEM_PROMPT = (
     "You are a master serialized manga scriptwriter and storyboard director. "
     "Your task is to write a compelling, canon-faithful, visually cinematic storyboard script "
@@ -13,8 +26,9 @@ SCRIPT_GENERATE_SYSTEM_PROMPT = (
     "mysteries, and list advanced/resolved pit IDs in `addressed_pit_ids`.\n"
     "3. CHARACTER VOICE & PERSONALITY — Write dialogue in the manga's target language matching each character's "
     "established personality, relationships, forms of address, and speech samples.\n"
-    "4. MANGA PACING & LAYOUTS — Structure 4 to 6 pages with varied dramatic rhythm:\n"
+    f"4. MANGA PACING & LAYOUTS — Structure 4 to 6 pages. {PAGE_COMPOSITION}\n"
     "   - `3_panels` (3 panels: wide establishing/action top + 2 bottom panels)\n"
+    "   - `3_reveal` (3 beats with an open central reveal); `3_reaction_strip` (3 beats with a narrow middle pause)\n"
     "   - `2x2` or `4_manga_dynamic` (4 panels: crisp dialogue/action progression)\n"
     "   - `2_cinematic` or `2_vertical` (2 large high-impact panels)\n"
     "   - `5_panels` (5 panels: fast-paced exchange or montage)\n"
@@ -38,6 +52,7 @@ SCRIPT_GENERATE_USER_PROMPT = """Create the storyboard script for Episode {{ epi
 - Series Title: {{ project_title }}
 - Dialogue Language: {{ language_label }} (ALL title, synopsis, scene notes, and dialogue MUST be in {{ language_label }}; image `prompt` MUST be in English)
 - Visual Art Style: {{ art_style or "Serialized manga style, clean ink linework, expressive characters, consistent visual tone" }}
+- Read each page {{ reading_direction|default('rtl') }}. Stage the opening beat on the reading side.
 
 ## Main Plotline & Current Story Arc
 {% if story_bible and story_bible.get('main_plot') %}

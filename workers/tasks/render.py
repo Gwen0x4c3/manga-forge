@@ -165,7 +165,8 @@ async def _render_episode_with_db(
 
             page, = [page for page in numbered_pages(storyboard) if page["page_number"] == sample_page_number]
             storyboard = {**storyboard, "pages": [page]}
-        episode = await db.get(Episode, episode_id)
+        # Writing the script in this session expires the computed source/plan links.
+        episode = await db.get(Episode, episode_id, populate_existing=True)
         if not episode:
             raise ValueError(f"Episode {episode_id} not found")
 

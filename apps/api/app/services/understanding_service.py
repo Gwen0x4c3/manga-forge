@@ -1136,7 +1136,14 @@ async def _ensure_project_style_asset(
         await db.flush()
     else:
         if art_style_notes.strip() and len(art_style_notes.strip()) > len(existing.description or ""):
-            existing.description = art_style_notes.strip()
+            pinned = await db.scalar(
+                select(AssetImage.id).where(
+                    AssetImage.asset_id == existing.id, AssetImage.kind == "reference",
+                    AssetImage.meta["manual_primary"].as_boolean().is_(True),
+                ).limit(1)
+            )
+            if not pinned:
+                existing.description = art_style_notes.strip()
         existing.episode_ids = {**(existing.episode_ids or {}), episode_id: True}
 
     img_count = (

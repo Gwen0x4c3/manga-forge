@@ -63,7 +63,7 @@ class Page(_JsonCoercedModel):
     page_number: int = Field(description="Page number (1-based)")
     layout: str = Field(
         default="3_panels",
-        description="splash|2_vertical|2_cinematic|3_panels|3_vertical|2x2|4_manga_dynamic|5_panels",
+        description="splash|2_vertical|2_cinematic|3_panels|3_reveal|3_reaction_strip|3_vertical|2x2|4_manga_dynamic|5_panels",
     )
     panels: list[Panel] = Field(description="Panels on this page (count should match layout)")
 

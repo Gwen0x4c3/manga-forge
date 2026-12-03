@@ -54,6 +54,7 @@ const LAYOUT_OPTIONS = [
     { value: '2_cinematic', labelKey: 'layout.twoCinematic' },
     { value: '2_vertical', labelKey: 'layout.twoVertical' },
     { value: '3_panels', labelKey: 'layout.threePanels' },
+    { value: '3_reveal', labelKey: 'layout.threeReveal' },
     { value: '3_reaction_strip', labelKey: 'layout.threeReactionStrip' },
     { value: '3_vertical', labelKey: 'layout.threeVertical' },
     { value: '2x2', labelKey: 'layout.twoByTwo' },

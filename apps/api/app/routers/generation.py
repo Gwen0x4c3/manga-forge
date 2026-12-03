@@ -6,7 +6,6 @@ import zipfile
 from decimal import Decimal
 from xml.sax.saxutils import escape as xml_escape
 
-from celery import Celery
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy import case, select
@@ -15,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.llm import ensure_llm_configured, get_active_llm_config
 from app.core.provider_runtime import resolve_role_config
+from app.core.task_queue import celery_client
 from app.dependencies import get_db
 from app.models.asset import Asset
 from app.models.branch import Branch
@@ -50,20 +50,6 @@ from app.services.novel_identity import board_asset_ids
 from app.services.novel_render import novel_art_run_active, numbered_pages, refresh_render_board
 
 router = APIRouter()
-celery_client = Celery(
-    "mangaforge-api",
-    broker=settings.CELERY_BROKER_URL,
-    backend=settings.CELERY_RESULT_BACKEND,
-)
-
-
-# Workers may consume the storyboard, drawing and lettering queues independently.
-celery_client.conf.task_routes = {
-    "workers.pipelines.continue_pipeline.run_continue": {"queue": "script"},
-    "workers.tasks.script_gen.generate_script": {"queue": "script"},
-    "workers.tasks.render.render_episode": {"queue": "render"},
-    "workers.tasks.layout.layout_episode": {"queue": "layout"},
-}
 
 
 def _dispatch_task(task_name: str, *args):

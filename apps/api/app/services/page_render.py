@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 from app.config import settings
 from app.core.image_references import AGY_MAX_IMAGE_INPUTS, label_reference_numbers, pack_reference_images, png_bytes
-from app.core.layout_engine import LayoutEngine
+from app.core.layout_engine import LayoutEngine, PanelImage
 from app.core.telemetry import usage_context
 from app.models.generation_run import GenerationRun
 from app.services import generation_service, storage_service
@@ -40,18 +40,21 @@ class PageArt:
     negative_prompt = "lettering, speech bubbles, captions, panel numbers, watermark"
 
     def __init__(self, page: dict, reading_direction: str, size: tuple[int, int], *, backend: str | None = None):
-        # Reserve the final attachment for the layout guide. Agy accepts three inputs in total.
-        self._direct_refs = AGY_MAX_IMAGE_INPUTS - 1 if backend == "antigravity" else 5
-        engine = LayoutEngine()
+        self.engine = LayoutEngine()
         self.page_number = page["page_number"]
         self.layout = page.get("layout") or "2x2"
+        self.open_reveal = self.layout == "3_reveal" and len(page["panels"]) == 3
+        # An open reveal uses the whole attachment budget for visual references.
+        self._direct_refs = 5
+        if backend == "antigravity":
+            self._direct_refs = AGY_MAX_IMAGE_INPUTS if self.open_reveal else AGY_MAX_IMAGE_INPUTS - 1
         self.direction = reading_direction
         short, long = sorted(size)
-        self.size = (short, long if short != long else round(short * engine.PAGE_HEIGHT / engine.PAGE_WIDTH / 8) * 8)
+        height = long if short != long else round(short * self.engine.PAGE_HEIGHT / self.engine.PAGE_WIDTH / 8) * 8
+        self.size = (short, height)
+        anchors = self.engine.panel_boxes(self.layout, len(page["panels"]), self.direction)
         self.boxes = [
-            engine.relative_box(panel["panel_id"], box)
-            for panel, box in zip(page["panels"], engine.panel_boxes(self.layout, len(page["panels"]), self.direction),
-                                  strict=True)
+            self.engine.relative_box(panel["panel_id"], box) for panel, box in zip(page["panels"], anchors, strict=True)
         ]
         self.reference_images = []
         self._ref_numbers = {}
@@ -69,24 +72,59 @@ class PageArt:
                 self._ref_numbers[key] = len(self.reference_images)
             numbers.append(self._ref_numbers[key])
 
-        x, y, right, bottom = _coords(box, (1000, 1000))
-        brief = (f"Panel {len(self._briefs) + 1} · {_frame_location(box, self.boxes)} · "
-                 f"bounds ({x},{y}) to ({right},{bottom}). "
-                 + label_reference_numbers(prompt, numbers))
+        number = len(self._briefs) + 1
+        if self.open_reveal:
+            start, across = ("right", "left") if self.direction == "rtl" else ("left", "right")
+            position = (f"small upper-{start} insert", f"dominant open upper-{across} image", "bottom closing beat")
+            placement = position[number - 1]
+        else:
+            x, y, right, bottom = _coords(box, (1000, 1000))
+            placement = f"{_frame_location(box, self.boxes)} · bounds ({x},{y}) to ({right},{bottom})"
+        brief = f"Panel {number} · {placement}. " + label_reference_numbers(prompt, numbers)
+        if self.open_reveal:
+            shot = PanelImage(b"", panel["panel_id"], panel.get("dialogue", []), face_zones=panel.get("face_zones", []))
+            zones = []
+            for bubble in self.engine.planned_bubbles(shot, box):
+                x, y = bubble["page_x_pct"], bubble["page_y_pct"]
+                zones.append(f"x {x:.0%}–{x + bubble['page_w_pct']:.0%}, y {y:.0%}–{y + bubble['page_h_pct']:.0%}")
+            if zones:
+                brief += ("\nLater lettering will cover " + "; ".join(zones) + " (whole page, origin top left). "
+                          "Continue the surrounding scenery naturally through those areas. These are invisible "
+                          "placement notes: no blank placards, outlined caption boxes or white cutouts. "
+                          "Stage eyes, mouths and key hands clear of the lettering.")
         if numbers:
             brief += "\nVisual references for this panel: " + ", ".join(f"R{n}" for n in numbers) + "."
         if negative_prompt:
             brief += f"\nAvoid within this panel: {negative_prompt}"
+        if (self.open_reveal and number == 2 and panel.get("characters")
+                and panel.get("camera") in {"medium", "close-up"}):
+            brief += (
+                "\nFinal crop for a character's entrance or expression: a face-and-shoulders portrait, "
+                "the head about one third of the page width. Crop through clothing and surrounding scenery. "
+                "Keep the face across from the opening insert; let hair or a shoulder run into its gutter. "
+                "For a two-person action or an object reveal, frame the contact or object at that scale instead."
+            )
         self._briefs.append(brief)
 
     @property
     def prompt(self):
         direction = "right to left" if self.direction == "rtl" else "left to right"
+        staging = (
+            "Design a single visual reveal. Beat 1 is a small opening insert in the reading-side corner. "
+            "Beat 2 owns the upper two thirds: bring the focal subject close, give its silhouette open paper, "
+            "and let it break a border or extend beneath the corner insert. For a character reveal, crop "
+            "close enough to read the eyelids and tilt of the head at thumbnail size. Let a glance, an "
+            "unfinished gesture or a shift of weight carry the emotion. For an object, magnify its telling detail. "
+            "Use the eye or gesture to lead into beat 3 across the bottom third. Group the closing action "
+            "where the reader can see the expressions between balloons. Simplify incidental scenery. "
+            "Only the opening insert needs a complete frame; keep each action, face and lettering area distinct."
+            if self.open_reveal else
+            "Coordinates use a 1000 by 1000 normalized grid with the origin at the top left. Match the "
+            "specified frame edges, white gutters and outer margins. Each shot stays inside its own frame."
+        )
         opening = (
             f"Draw ONE complete portrait manga page containing exactly {len(self.boxes)} panels. "
-            f"Layout: {self.layout}. Read each row {direction}, then move down. Coordinates use a "
-            "1000 by 1000 normalized grid with the origin at the top left. Match the specified frame edges, "
-            "white gutters and outer margins. Each shot description applies inside its own frame. "
+            f"Layout: {self.layout}. Read each row {direction}, then move down. {staging} "
             "Draw each scripted beat at one readable instant: make the gaze, gesture or contact with a prop "
             "legible at the specified shot scale. In a continuous scene, carry the hand holding a prop, the "
             "eyeline and the positions of people and objects through the cut unless the script changes them. "
@@ -98,13 +136,17 @@ class PageArt:
             guide = ("The attached visual references R1 onward are in input order. "
                      if len(self.reference_images) <= self._direct_refs else
                      "The attached reference sheets contain tiles labeled R1 onward. ")
-            opening += " " + guide + (
-                "The last attachment is the blank layout guide; use its rectangles for panel placement. "
-                "Keep reference sheets, guide markings and numbers out of the finished art."
-            )
+            opening += " " + guide
+            if not self.open_reveal:
+                opening += "The last attachment is the blank layout guide; use its rectangles for panel placement. "
+            opening += "Keep reference sheets, guide markings and numbers out of the finished art."
+        finish = (
+            "Keep the open paper continuous around the focal silhouette." if self.open_reveal else
+            "Fill every frame through to its edges, including the space around speaking faces."
+        )
         lettering = (
-            "Deliver the artist's layer to the letterer. Fill every frame with the scene drawing through to its edges, "
-            "including the space around speaking faces. All words in the brief are directions for the artist. "
+            f"Deliver the artist's layer to the letterer. {finish} "
+            "All words in the brief are directions for the artist. "
             "The letterer will add every word, balloon outline, sound effect and page number on another layer."
         )
         return "\n\n".join([opening, *self._briefs, lettering])
@@ -113,6 +155,8 @@ class PageArt:
         if not self.reference_images:
             return []
         refs = pack_reference_images(self.reference_images, self._direct_refs)
+        if self.open_reveal:
+            return refs
         guide = Image.new("RGB", self.size, "white")
         draw = ImageDraw.Draw(guide)
         for box in self.boxes:
@@ -180,7 +224,7 @@ def measured_boxes(page, planned):
     return measured
 
 
-def _store_page(episode_id, data, boxes):
+def _store_page(episode_id, data, boxes, *, measure_frames=True):
     """Stage the page and all crop objects before making any of them selected in the database."""
     with Image.open(io.BytesIO(data)) as source:
         page = source.convert("RGB")
@@ -188,7 +232,7 @@ def _store_page(episode_id, data, boxes):
         page_path = storage_service.generate_object_key(prefix, "page.png")
         storage_service.upload_file(settings.MINIO_BUCKET, page_path, png_bytes(page), "image/png")
         crops = []
-        art_boxes = measured_boxes(page, boxes)
+        art_boxes = measured_boxes(page, boxes) if measure_frames else boxes
         for box in art_boxes:
             crop = page.crop(_coords(box, page.size))
             path = storage_service.generate_object_key(prefix, "panel.png")
@@ -235,11 +279,14 @@ async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
             prompt=art.prompt, negative_prompt=art.negative_prompt, size=art.size,
             model=agent.image_model or None, reference_images=refs or None,
             context={
-                "require_reference_images": bool(refs) and agent.episode.source == "novel",
+                "require_reference_images": (bool(refs) and agent.episode.source == "novel")
+                or getattr(agent, "style_pinned", False),
                 "render_unit": "page",
             },
         )
-    page_path, crops, art_boxes = await asyncio.to_thread(_store_page, agent.episode.id, result.image_data, art.boxes)
+    page_path, crops, art_boxes = await asyncio.to_thread(
+        _store_page, agent.episode.id, result.image_data, art.boxes, measure_frames=not art.open_reveal,
+    )
     panels = [
         {
             "panel_id": box["panel_id"], "image_path": path,

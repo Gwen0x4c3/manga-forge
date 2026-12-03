@@ -30,6 +30,18 @@ from app.services.manga_vision_utils import (
 )
 
 
+def test_import_and_generation_send_understanding_to_the_worker_queue():
+    from app.routers import episodes, generation
+
+    for client, task in (
+        (episodes.celery_client, "summarize_episode"),
+        (generation.celery_client, "summarize_episode"),
+        (generation.celery_client, "understand_branch_sequential"),
+    ):
+        route = client.amqp.router.route({}, f"workers.tasks.understand.{task}")
+        assert route["queue"].name == "understand"
+
+
 class AsyncSyncSessionAdapter:
     def __init__(self, sync_session):
         self._s = sync_session

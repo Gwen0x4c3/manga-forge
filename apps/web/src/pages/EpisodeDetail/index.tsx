@@ -139,6 +139,7 @@ const LAYOUT_LABELS = {
     '2_cinematic': 'layout.2_cinematic',
     '2_vertical': 'layout.2_vertical',
     '3_panels': 'layout.3_panels',
+    '3_reveal': 'layout.3_reveal',
     '3_reaction_strip': 'layout.3_reaction_strip',
     '3_vertical': 'layout.3_vertical',
     '2x2': 'layout.2x2',

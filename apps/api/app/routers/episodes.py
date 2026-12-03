@@ -3,13 +3,13 @@ import re
 import zipfile
 from decimal import Decimal
 
-from celery import Celery
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from PIL import Image as PILImage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.llm import get_active_llm_config
+from app.core.task_queue import celery_client
 from app.dependencies import get_db
 from app.schemas.episode import (
     EpisodeImport,
@@ -154,7 +154,6 @@ async def import_episode_files(
             backend=vision_cfg.provider_key,
             model=vision_cfg.model,
         )
-        celery_client = Celery("mangaforge-api", broker=settings.CELERY_BROKER_URL)
         try:
             celery_client.send_task("workers.tasks.understand.summarize_episode", args=[str(run.id), str(episode.id)])
         except Exception as exc:
@@ -210,6 +209,5 @@ async def trigger_understand(episode_id: str, db: AsyncSession = Depends(get_db)
     run = await generation_service.create_generation_run(
         db, episode_id=episode.id, stage="understand", backend=vision_cfg.provider_key, model=vision_cfg.model
     )
-    celery_client = Celery("mangaforge-api", broker=settings.CELERY_BROKER_URL)
     task = celery_client.send_task("workers.tasks.understand.summarize_episode", args=[str(run.id), episode.id])
     return {"task_id": task.id, "run_id": str(run.id), "episode_id": episode_id}
