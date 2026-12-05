@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 from itertools import groupby
 
 from PIL import Image, ImageDraw
@@ -14,6 +15,9 @@ from app.core.layout_engine import LayoutEngine, PanelImage
 from app.core.telemetry import usage_context
 from app.models.generation_run import GenerationRun
 from app.services import generation_service, storage_service
+from app.services.novel_production import review_art
+
+logger = logging.getLogger(__name__)
 
 
 def _coords(box, size):
@@ -260,6 +264,31 @@ async def adopt_sample_page(agent, panels):
     agent.rendered.update({panel["panel_id"]: panel["image_path"] for panel in panels})
 
 
+async def check_proof(agent, run, art, refs, original, generate):
+    first = await review_art(agent, art, refs, original.image_data)
+    status = "unverified" if first is None else "passed" if first.issue == "none" else "flagged"
+    result, prompt = original, art.prompt
+    used = run.params.get("auto_redraws_used", 0)
+    if status == "flagged" and used < run.params["auto_redraw_limit"]:
+        instruction = f"Correct panel {first.panel}: {first.correction}. Preserve the other shots and their references."
+        amended = art.prompt + "\n\n" + instruction
+        run.params = {**run.params, "auto_redraws_used": used + 1,
+                      "current_page_request": {**run.params["current_page_request"], "prompt": amended}}
+        await agent.db.commit()  # Reserve the paid retry before submitting it, including on worker redelivery.
+        try:
+            candidate = await generate(amended)
+            checked = await review_art(agent, art, refs, candidate.image_data)
+            if checked and checked.issue == "none":
+                result, prompt, status = candidate, amended, "corrected"
+        except Exception as exc:
+            logger.warning("Optional redraw failed for page %s (%s)", art.page_number, type(exc).__name__)
+    entry = {"status": status}
+    if first and first.issue != "none":
+        entry.update(issue=first.issue, panel=first.panel, evidence=first.evidence)
+    run.params = {**run.params, "proof_results": {**run.params.get("proof_results", {}), str(art.page_number): entry}}
+    return result, prompt
+
+
 async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
     if len(metas) != len(art.boxes) or len(art._briefs) != len(art.boxes) or not metas:
         raise ValueError("本页分镜资料不完整")
@@ -273,17 +302,24 @@ async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
         }
         run.params = params
         await agent.db.commit()
-    with usage_context(project_id=agent.episode.project_id, episode_id=agent.episode.id, generation_run_id=agent.run_id,
-                       operation="image_generate", panel_id=f"page-{art.page_number}"):
-        result = await agent.backend.generate(
-            prompt=art.prompt, negative_prompt=art.negative_prompt, size=art.size,
-            model=agent.image_model or None, reference_images=refs or None,
-            context={
-                "require_reference_images": (bool(refs) and agent.episode.source == "novel")
-                or getattr(agent, "style_pinned", False),
-                "render_unit": "page",
-            },
-        )
+    async def generate(prompt):
+        with usage_context(project_id=agent.episode.project_id, episode_id=agent.episode.id,
+                           generation_run_id=agent.run_id, operation="image_generate",
+                           panel_id=f"page-{art.page_number}"):
+            agent.page_image_requests += 1
+            return await agent.backend.generate(
+                prompt=prompt, negative_prompt=art.negative_prompt, size=art.size,
+                model=agent.image_model or None, reference_images=refs or None,
+                context={
+                    "require_reference_images": (bool(refs) and agent.episode.source == "novel")
+                    or getattr(agent, "style_pinned", False),
+                    "render_unit": "page",
+                },
+            )
+    prompt = art.prompt
+    result = await generate(prompt)
+    if run and art.page_number in (run.params or {}).get("proof_pages", []):
+        result, prompt = await check_proof(agent, run, art, refs, result, generate)
     page_path, crops, art_boxes = await asyncio.to_thread(
         _store_page, agent.episode.id, result.image_data, art.boxes, measure_frames=not art.open_reveal,
     )
@@ -293,7 +329,7 @@ async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
             "meta": {
                 **result.meta, **meta, "page_art_path": page_path, "page_signature": signature,
                 "page_number": art.page_number, "page_box": box, "art_box": art_box,
-                "submitted_prompt": art.prompt, "submitted_negative_prompt": art.negative_prompt,
+                "submitted_prompt": prompt, "submitted_negative_prompt": art.negative_prompt,
             },
         }
         for meta, box, path, art_box in zip(metas, art.boxes, crops, art_boxes, strict=True)
@@ -310,10 +346,11 @@ async def draw_page(agent, art: PageArt, *, metas: list[dict], signature: str):
             params = dict(run.params)
             params.pop("current_page_request", None)
             params["pages_completed"] = params.get("pages_completed", 0) + 1
+            if "pages_done" in params:
+                params["pages_done"] = [*params["pages_done"], art.page_number]
             run.params = params
         await agent.db.commit()
     except Exception:
         await agent.db.rollback()
         raise
-    agent.page_image_requests += 1
     agent.rendered.update({panel["panel_id"]: panel["image_path"] for panel in panels})

@@ -15,6 +15,8 @@ export default function PageRenderProgress({ run, pages, planned, images }: {
     const request = params?.current_page_request as { page_number?: number } | undefined
     const current = request?.page_number
     const preparing = params?.preparing_page_number
+    const done = Array.isArray(params?.pages_done) ? new Set(params.pages_done) : undefined
+    const proofs = params?.proof_results as Record<string, { status: string; evidence?: string }> | undefined
     // Workers already running before page counters were added still publish page requests
     // and save each page atomically. Only use images belonging to this render attempt.
     let completed = 0
@@ -34,14 +36,14 @@ export default function PageRenderProgress({ run, pages, planned, images }: {
         status = failed ? t('renderProgress.pageFailed', { page: failed }) : t('renderProgress.failed')
     } else if (run?.status === 'succeeded') status = t('renderProgress.done')
     else if (run?.status === 'queued') status = t('renderProgress.queued')
-    else if (current && (!pageNumbers.length || pageNumbers.indexOf(current) >= completed)) status = t('renderProgress.drawingPage', { page: current })
+    else if (current && (done ? !done.has(current) : !pageNumbers.length || pageNumbers.indexOf(current) >= completed)) status = t('renderProgress.drawingPage', { page: current })
     else if (typeof preparing === 'number') status = t('renderProgress.preparingPage', { page: preparing })
     else if (total > 0 && completed === total) status = t('renderProgress.finishing')
     const cells = total > 0 && !pageNumbers.length
         ? Array.from({ length: total }, (_, i) => i + 1)
         : pageNumbers
     const cellState = (n: number) => {
-        if (run?.status === 'succeeded' || pageNumbers.indexOf(n) < completed && pageNumbers.indexOf(n) >= 0)
+        if (run?.status === 'succeeded' || (done ? done.has(n) : pageNumbers.indexOf(n) < completed && pageNumbers.indexOf(n) >= 0))
             return { text: t('renderProgress.cell.done'), border: 'var(--border)', color: 'var(--status-ok)' }
         if (run?.status === 'failed' && n === (current ?? preparing))
             return { text: t('renderProgress.cell.failed'), border: 'var(--status-danger)', color: 'var(--status-danger)' }
@@ -57,6 +59,17 @@ export default function PageRenderProgress({ run, pages, planned, images }: {
             </span>}
         </div>
         {total > 0 && <Progress percent={percent} aria-label={t('renderProgress.progressAria')} />}
+        {Array.isArray(params?.proof_pages) && params.proof_pages.length > 0 && (
+            <div className="space-y-1 text-[13px] text-[var(--text-secondary)]">
+                <span>{t('progress.proofs', { pages: params.proof_pages.join(', '), used: Number(params.auto_redraws_used || 0), limit: Number(params.auto_redraw_limit) })}</span>
+                {Object.entries(proofs || {}).map(([page, check]) => <p key={page} className="m-0">
+                    {t('page.number', { number: page })} · {t(check.status === 'corrected' ? 'progress.corrected'
+                        : check.status === 'passed' ? 'progress.verified' : check.status === 'reused' ? 'progress.reused'
+                        : check.status === 'flagged' ? 'progress.flagged' : 'progress.unverified')}
+                    {check.status === 'flagged' && check.evidence && ` · ${check.evidence}`}
+                </p>)}
+            </div>
+        )}
         {cells.length > 0 && <details className="mf-page-progress">
             <summary>{t('renderProgress.details')}</summary>
             <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1">

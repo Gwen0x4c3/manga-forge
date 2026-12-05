@@ -99,7 +99,9 @@
     "tags": "风格标签（以逗号分隔）",
     "save": "保存视觉设定",
     "saved": "视觉设定已保存",
-    "loadError": "无法加载视觉设定。"
+    "loadError": "无法加载视觉设定。",
+    "redrawBudget": "每话画质检查可额外重画",
+    "redrawCount": "最多 {{count}} 次"
   },
   "style": {
     "referencesTitle": "画风参考图",

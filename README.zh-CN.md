@@ -82,7 +82,7 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 ## 小说转漫画
 
-导入 EPUB、TXT 或 Markdown，跨卷复用人物设定和书内插图。自动拆合章节后，可以在绘制前调整每页分镜、对白和参考图。[分镜审校界面](docs/assets/showcase/novel_storyboard_review.jpg)
+导入 EPUB、TXT 或 Markdown，跨卷复用人物设定和书内插图。点「自动生成下一话」，后台会从正文完成分话、绘制和排字。想自己把关时，也可以先调整分镜、对白和参考图。[分镜审校界面](docs/assets/showcase/novel_storyboard_review.jpg)
 
 **海空りく《我和女友的妹妹接吻了》· 第 1 话《黑白青春的自白》**。以下两页均由 Agy 整页绘制，MangaForge 排入简体中文对白。
 

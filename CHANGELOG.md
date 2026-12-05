@@ -5,6 +5,8 @@ This file records user-facing changes to MangaForge. New entries go under
 
 ## [Unreleased]
 
+- Novel adaptations and novel-backed manga continuations can now produce an episode in one background job, from reading the selected chapters through lettering. Automatic production reviews the storyboard, checks selected finished drawings against their references and limits extra redraws to the book’s allowance.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

@@ -20,7 +20,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
     episodeId: string
     sourceId: string
     established?: { chapter_id: string; end: number } | null
-    onPlan: (selection: NovelContinuationSelection) => void
+    onPlan: (selection: NovelContinuationSelection, automatic: boolean) => void
     pending: boolean
 }) {
     const { t } = useTranslation('novelPlanning')
@@ -92,7 +92,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
     const paragraph = chapter.data?.paragraphs.find(item => item.number === start)
     const lastParagraph = chapter.data?.paragraphs.at(-1)?.number
     const previousChapter = chapterOptions.find(item => item.value === established?.chapter_id)
-    const canCreate = Boolean(paragraph && endChapterId && !missingAnalysis && validSkips && validLength)
+    const canCreate = Boolean(paragraph && endChapterId && validSkips && validLength)
     const updateSkip = (index: number, patch: Partial<NovelSourceRange>) =>
         setManualSkips(ranges => ranges.map((range, offset) => offset === index ? { ...range, ...patch } : range))
     const selectCandidate = (index?: number) => {
@@ -105,7 +105,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
         setSkipCovered(true)
         setManualSkips([])
     }
-    const submit = () => {
+    const submit = (automatic: boolean) => {
         if (!canCreate) return
         onPlan({
             series_id: sourceId,
@@ -119,7 +119,7 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
             follow_manga_style: followMangaStyle,
             episode_count: manualLength ? episodeCount : undefined,
             pages_per_episode: manualLength ? pageCount : undefined,
-        })
+        }, automatic)
     }
 
     if (series.isLoading) return <Spin />
@@ -274,7 +274,10 @@ function ContinuationRange({ episodeId, sourceId, established, onPlan, pending }
                     )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('range.confirmHint')}</p>
-                        <Button theme="solid" disabled={!canCreate || pending} loading={pending} onClick={submit}>{t('range.create')}</Button>
+                        <div className="flex flex-wrap gap-2">
+                            <Button theme="solid" disabled={!canCreate || pending} loading={pending} onClick={() => submit(true)}>{t('auto.continue')}</Button>
+                            <Button theme="light" disabled={!canCreate || Boolean(missingAnalysis) || pending} onClick={() => submit(false)}>{t('range.create')}</Button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -307,11 +310,22 @@ export default function NovelContinuationDialog({ projectId, episodeId, visible,
             navigate(`/projects/${projectId}/continuations?plan=${encodeURIComponent(result.id)}`)
         },
     })
+    const produce = useMutation({
+        mutationFn: (selection: NovelContinuationSelection) => novelService.produceContinuation(episodeId, selection),
+        onSuccess: (run) => {
+            void client.invalidateQueries({ queryKey: ['novel-plans', projectId] })
+            void client.invalidateQueries({ queryKey: ['branches', projectId] })
+            void client.invalidateQueries({ queryKey: ['episodes', projectId] })
+            onClose()
+            navigate(`/projects/${projectId}/episodes/${run.episode_id}/generate`)
+        },
+    })
+    const pending = plan.isPending || produce.isPending
 
     return (
         <>
             <Modal title={t('dialog.title')} visible={visible} footer={null} width={680}
-                onCancel={() => { if (!plan.isPending && !importTarget) onClose() }}>
+                onCancel={() => { if (!pending && !importTarget) onClose() }}>
                 <div className="max-h-[70vh] space-y-4 overflow-y-auto">
                     {options.isLoading && <Spin />}
                     {options.isError && <Banner type="danger" closeIcon={null} description={t('dialog.loadError')} />}
@@ -319,21 +333,21 @@ export default function NovelContinuationDialog({ projectId, episodeId, visible,
                         <>
                             <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                                 <Field label={t('dialog.source')} labelId="continuation-source">
-                                    <Select aria-labelledby="continuation-source" value={current} disabled={plan.isPending || Boolean(importTarget)}
+                                    <Select aria-labelledby="continuation-source" value={current} disabled={pending || Boolean(importTarget)}
                                         placeholder={t('dialog.sourcePlaceholder')} onChange={value => setSelected(value ? String(value) : undefined)}
                                         optionList={sourceList.map(item => ({ value: item.id, label: item.title }))} />
                                 </Field>
-                                <Button theme="light" disabled={plan.isPending || Boolean(importTarget)} onClick={() => setImportTarget(projectId)}>{t('dialog.import')}</Button>
+                                <Button theme="light" disabled={pending || Boolean(importTarget)} onClick={() => setImportTarget(projectId)}>{t('dialog.import')}</Button>
                             </div>
                             {!current && <p className="m-0 text-[14px] text-[var(--text-secondary)]">
                                 {t(sourceList.length ? 'dialog.selectHint' : 'dialog.importHint')}
                             </p>}
                             {current && current !== projectId && (
-                                <Button size="small" theme="light" disabled={plan.isPending || Boolean(importTarget)} onClick={() => setImportTarget(current)}>{t('dialog.addVolumes')}</Button>
+                                <Button size="small" theme="light" disabled={pending || Boolean(importTarget)} onClick={() => setImportTarget(current)}>{t('dialog.addVolumes')}</Button>
                             )}
                             {visible && current && <ContinuationRange key={current} episodeId={episodeId} sourceId={current}
                                 established={current === options.data.source_series_id ? options.data.previous_end : null}
-                                onPlan={selection => plan.mutate(selection)} pending={plan.isPending} />}
+                                onPlan={(selection, automatic) => automatic ? produce.mutate(selection) : plan.mutate(selection)} pending={pending} />}
                         </>
                     )}
                 </div>

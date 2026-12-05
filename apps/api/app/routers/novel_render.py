@@ -168,7 +168,7 @@ async def chapter_asset_readiness(chapter_id: str, db: AsyncSession = Depends(ge
     end = paragraphs[-1].number if paragraphs else 0
     return await outline_readiness(
         db, series.id, list(entries.values()), [{"chapter_id": chapter_id, "start": 1, "end": end}],
-        VisualProfile.from_saved(series.visual_profile).model_dump(), basis="chapter",
+        VisualProfile.from_saved(series.visual_profile).model_dump(exclude={"max_auto_redraws"}), basis="chapter",
     )
 
 

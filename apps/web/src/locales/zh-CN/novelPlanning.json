@@ -4,7 +4,7 @@
     "imported": "已导入范围",
     "chapters": "已理解 <num>{{understood}} / {{total}}</num> 章",
     "volumes": "已完整理解 <num>{{understood}} / {{total}}</num> 卷",
-    "hint": "绘制前建议补齐相关卷章，便于核对人物关系和伏笔。已理解的章节可以先规划和绘制。",
+    "hint": "可直接从已导入的正文自动成稿。补齐后续章节有助于识别反复出场的人物。",
     "importMissing": "导入缺少的卷",
     "continueChapter": "继续理解未完成章节",
     "chapterTitle": "本章资产检查",
@@ -338,9 +338,9 @@
     "manualLength": "手动设置分话篇幅",
     "episodeCount": "目标话数",
     "pageCount": "每话页数",
-    "missingAnalysis": "完成所选原著章节的理解后即可创建方案。",
+    "missingAnalysis": "自动续画将先理解待处理的正文。",
     "understand": "去理解「<link>{{chapter}}</link>」",
-    "confirmHint": "确认范围后生成分话方案，成稿保存在独立分支。",
+    "confirmHint": "自动续画会将所选范围的首话绘制到独立分支。",
     "create": "创建续画方案",
     "chapterOption": "卷 {{number}} · {{title}}"
   },
@@ -353,5 +353,16 @@
     "selectHint": "选定原著后，自动定位当前漫画的接续位置。",
     "importHint": "先导入小说正文，再定位漫画接续位置。",
     "addVolumes": "给所选原著补卷"
+  },
+  "auto": {
+    "first": "自动生成第 1 话成稿",
+    "hint": "后台理解所选正文，自动分话并绘制第一话。可离开页面，后续各话可在方案中生成。",
+    "episode": "自动生成本话成稿",
+    "resume": "继续自动成稿",
+    "read": "阅读成稿",
+    "continue": "自动续画下一话",
+    "next": "自动生成下一话",
+    "progress": "查看生成进度",
+    "flagged": "第 {{pages}} 页可复核"
   }
 }

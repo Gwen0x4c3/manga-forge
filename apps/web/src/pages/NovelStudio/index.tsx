@@ -13,7 +13,7 @@ import UploadNovelVolume from '@/components/UploadNovelVolume'
 import NovelOutputLanguage from '@/components/NovelOutputLanguage'
 import DeleteProjectButton from '@/components/DeleteProjectButton'
 import { defaultNovelLanguage, normalizeNovelLanguage } from '@/utils/novelLanguage'
-import NovelPlanning from './NovelPlanning'
+import NovelPlanning, { ProduceNextEpisode } from './NovelPlanning'
 import AssetReadiness from './AssetReadiness'
 import Illustrations from './Illustrations'
 import ImportChapter from './ImportChapter'
@@ -491,6 +491,11 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
                     <Field label={t('visual.world')}><Input maxLength={500} value={draft.world} onChange={(world) => setDraft({ ...draft, world })} /></Field>
                     <Field label={t('visual.era')}><Input maxLength={500} value={draft.era} onChange={(era) => setDraft({ ...draft, era })} /></Field>
                     <Field label={t('visual.region')}><Input maxLength={500} value={draft.region} onChange={(region) => setDraft({ ...draft, region })} /></Field>
+                    <Field label={t('visual.redrawBudget')} labelId="novel-redraw-budget">
+                        <Select aria-labelledby="novel-redraw-budget" value={draft.max_auto_redraws ?? 1}
+                            optionList={[0, 1, 2].map(value => ({ value, label: t('visual.redrawCount', { count: value }) }))}
+                            onChange={value => setDraft(current => ({ ...current, max_auto_redraws: Number(value) }))} />
+                    </Field>
                     <Field label={t('visual.colorMode')} labelId="novel-color-mode">
                         <Select
                             aria-labelledby="novel-color-mode"
@@ -694,6 +699,7 @@ function Workspace({ projectId }: { projectId: string }) {
                     </nav>
                 )}
                 <WorkspaceActions>
+                    {tab === 'source' && series.data && <ProduceNextEpisode projectId={projectId} series={series.data} />}
                     <Link to={`/projects/${projectId}?view=episodes&source=novel`} className="mf-link text-[13px]">{t('nav.viewEpisodes')}</Link>
                     {tab === 'source' && chapters.length > 0 && importControls}
                     {project.data && <DeleteProjectButton project={project.data} onDeleted={() => navigate('/projects', { replace: true })} />}

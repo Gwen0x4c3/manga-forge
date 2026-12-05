@@ -82,7 +82,7 @@ Fork at a chapter ending and give the next chapter a turning point or an ending 
 
 ## Adapt a novel
 
-Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. After automatic chapter splitting and merging, review each page’s shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review_en.jpg)
+Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. **Produce next episode** takes the next passage through storyboarding, drawing and lettering. You can also edit shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review_en.jpg)
 
 Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy drew each full page in one image request. MangaForge added the Simplified Chinese lettering.
 
