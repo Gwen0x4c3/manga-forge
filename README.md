@@ -84,7 +84,7 @@ Fork at a chapter ending and give the next chapter a turning point or an ending 
 
 Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. **Produce next episode** takes the next passage through storyboarding, drawing and lettering. You can also edit shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review_en.jpg)
 
-Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy drew each full page in one image request. MangaForge added the Simplified Chinese lettering.
+Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Codex drew page 10 and Agy drew page 26, each in one image request. MangaForge added the Simplified Chinese lettering.
 
 | Page 10 · Haruka offers juice | Page 26 · The phone call |
 | :---: | :---: |
