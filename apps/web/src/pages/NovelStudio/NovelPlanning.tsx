@@ -676,9 +676,9 @@ export function NovelContinuationPlans() {
     )
     if (!projectId) return null
     return (
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 lg:px-6 lg:py-6">
-            <div className="mx-auto max-w-[1200px] space-y-5">
-                <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] pb-3">
+        <div className="flex-1 min-h-0 overflow-y-auto">
+            <div className="mf-content space-y-5">
+                <header className="mf-page-heading flex flex-wrap items-baseline gap-x-4 gap-y-2">
                     <h1 className="mf-title m-0 text-[20px]">{t('cont.title')}</h1>
                     <Link to={`/projects/${projectId}?view=episodes&source=linked${plan?.continuation?.branch_id ? `&branch=${encodeURIComponent(plan.continuation.branch_id)}` : ''}`}
                         className="mf-link text-[13px]">{t('cont.viewCatalog')}</Link>

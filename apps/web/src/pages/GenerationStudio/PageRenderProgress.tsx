@@ -57,7 +57,9 @@ export default function PageRenderProgress({ run, pages, planned, images }: {
             </span>}
         </div>
         {total > 0 && <Progress percent={percent} aria-label={t('renderProgress.progressAria')} />}
-        {cells.length > 0 && <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1">
+        {cells.length > 0 && <details className="mf-page-progress">
+            <summary>{t('renderProgress.details')}</summary>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1">
             {cells.map(n => {
                 const state = cellState(n)
                 return <div key={n} className="h-7 px-2 rounded-[4px] border flex items-center justify-between gap-1 min-w-0"
@@ -66,7 +68,8 @@ export default function PageRenderProgress({ run, pages, planned, images }: {
                     <span className="text-[12px] truncate" style={{ color: state.color }}>{state.text}</span>
                 </div>
             })}
-        </div>}
+            </div>
+        </details>}
         {run?.status === 'failed' && run.error && <p className="m-0 text-[13px] text-[var(--status-danger)]">{run.error}</p>}
     </section>
 }

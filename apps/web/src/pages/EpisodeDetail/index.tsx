@@ -1,3 +1,4 @@
+import WorkspaceActions from '@/components/WorkspaceActions'
 import EpisodeSourceTag from '@/components/EpisodeSourceTag'
 import FinishedPageThumbnails from './FinishedPageThumbnails'
 import { continuePageArt, describePageArt, getSourcePageArt } from '@/utils/renderArt'
@@ -15,19 +16,19 @@ import {
     Collapse,
     Toast,
     Modal,
-    Select,
     TextArea,
     RadioGroup,
     Image,
     Dropdown,
 } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import type { TagColor } from '@douyinfe/semi-ui/lib/es/tag'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { assetService, episodeService, generationService, isSampleRender, storageFileUrl } from '@/services/project'
 import type { EpisodeMemory, EpisodePage, GenerationRun, Storyboard } from '@/services/project'
 import PageCropModal from '@/components/PageCropModal'
 import EpisodeFlowVideo from '@/components/EpisodeFlowVideo'
-import { canStartNovelContinuation, formatEpisodeLabel } from '@/utils/episode'
+import { canStartNovelContinuation, episodeHeading } from '@/utils/episode'
 import NovelSourceLinks from '@/components/NovelSourceLinks'
 import NovelContinuationDialog from '@/components/NovelContinuationDialog'
 import { novelService } from '@/services/novel'
@@ -154,7 +155,7 @@ function layoutLabel(t: TFunction<'episode'>, key: string) {
 }
 
 function Canvas({ children, className = '' }: { children: ReactNode; className?: string }) {
-    return <div className={`mf-canvas-grid flex-1 min-h-0 overflow-y-auto p-8 ${className}`}>{children}</div>
+    return <div className={`mf-canvas-grid mf-reader-canvas flex-1 min-h-0 overflow-y-auto ${className}`}>{children}</div>
 }
 
 // Readable column for non-visual tabs
@@ -514,7 +515,7 @@ export default function EpisodeDetail() {
         </div>
     )
     const readerBar = readerControls ? (
-        <div className="flex-shrink-0 min-h-10 py-1 px-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[var(--bg-panel)] border-b border-[var(--border)]">
+        <div className="mf-reader-controls flex-shrink-0 min-h-10 py-1 px-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[var(--bg-panel)] border-b border-[var(--border)]">
             {readerControls}
             {readerMode === 'spread' ? (
                 <div className="flex flex-wrap items-center gap-2">
@@ -537,25 +538,20 @@ export default function EpisodeDetail() {
     return (
         <div className="flex-1 min-h-0 flex flex-col">
             {/* Title bar */}
-            <header className="flex-shrink-0 bg-[var(--bg-panel)] border-b border-[var(--border)] px-4 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <div className="flex flex-wrap items-center gap-3 min-w-0">
-                    <Button
-                        size="small"
-                        theme="borderless"
-                        icon={<IconArrowLeft />}
-                        onClick={() => navigate(`/projects/${projectId}`)}
-                    >
-                        {t('backToWorkspace')}
-                    </Button>
-                    <h1 className="mf-title text-[20px] m-0 flex items-center gap-3 min-w-0 overflow-hidden whitespace-nowrap">
-                        <span>{formatEpisodeLabel(episode.label, episode.number)}</span>
-                        {episode.title && <span className="text-[var(--text-secondary)]">{episode.title}</span>}
-                    </h1>
+            <header className="mf-work-strip mf-episode-heading">
+                <div className="mf-episode-identity">
+                    <button type="button" className="mf-work-back" aria-label={t('backToWorkspace')} title={t('backToWorkspace')}
+                        onClick={() => navigate(`/projects/${projectId}`)}>
+                        <IconArrowLeft />
+                    </button>
+                    <h1 title={episodeHeading(episode)}>{episodeHeading(episode)}</h1>
+                </div>
+                <div className="mf-episode-state">
                     <Tag color={statusInfo.color}>{statusInfo.label}</Tag>
                     <EpisodeSourceTag source={episode.source} linked={linked} />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 ml-auto">
+                <WorkspaceActions>
                     <Button size="small" theme="borderless" onClick={() => setActiveTab('flow')}>{t('toVideo')}</Button>
                     {episode.source === 'novel' && (
                         <Button size="small" theme="borderless" onClick={() => navigate(novelPlanUrl)}>{t(linked ? 'novelPlan.linked' : 'novelPlan.unlinked')}</Button>
@@ -652,7 +648,7 @@ export default function EpisodeDetail() {
                     {canContinue && (
                         <Button size="small" theme={continueIsPrimary && !canContinueFromNovel ? 'solid' : 'light'} onClick={() => setShowContinue(true)}>{t('freeContinue')}</Button>
                     )}
-                </div>
+                </WorkspaceActions>
             </header>
 
             {activeRuns.length > 0 && (() => {

@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
 from app.core.image_backend import get_image_backend
 from app.core.telemetry import (
     extract_llm_usage,
@@ -10,7 +15,8 @@ from app.core.telemetry import (
     set_usage_test_sink,
     usage_context,
 )
-from app.services.usage_service import _calc_cache_hit_rate
+from app.models.usage_record import UsageRecord
+from app.services.usage_service import _calc_cache_hit_rate, get_usage_summary, list_usage_records
 
 
 def test_extract_llm_usage_openai_cached_tokens():
@@ -118,3 +124,25 @@ async def test_instrumented_image_backend_captures_generation_record(operation):
         assert rec["status"] == "succeeded"
     finally:
         set_usage_test_sink(None)
+
+
+@pytest.mark.asyncio
+async def test_usage_period_filters_both_records_and_summary():
+    engine = create_engine("sqlite://")
+    UsageRecord.__table__.create(engine)
+    with Session(engine) as session:
+        now = datetime.now()
+        session.add_all([
+            UsageRecord(id="old", kind="llm", created_at=now - timedelta(days=9)),
+            UsageRecord(id="recent", kind="llm", created_at=now - timedelta(days=1)),
+            UsageRecord(id="image", kind="image", created_at=now),
+        ])
+        session.commit()
+        db = SimpleNamespace(execute=AsyncMock(side_effect=session.execute))
+        summary = await get_usage_summary(db, days=7)
+        page = await list_usage_records(db, days=7, page=2, page_size=1)
+        assert summary.totals.total_calls == page.total == 2
+        assert [row.id for row in page.items] == ["recent"]
+        assert (await list_usage_records(db, days=7, kind="llm")).total == 1
+        assert (await list_usage_records(db)).total == 3
+    engine.dispose()

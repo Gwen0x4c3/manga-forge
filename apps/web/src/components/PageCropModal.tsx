@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
-import { Modal, Select, Button, Toast } from '@douyinfe/semi-ui'
+import { Modal, Button, Toast } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { useTranslation } from 'react-i18next'
 import { assetImageService, storageFileUrl } from '@/services/project'
 import type { Asset, EpisodePage } from '@/services/project'

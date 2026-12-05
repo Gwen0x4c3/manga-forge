@@ -1,8 +1,3 @@
-/* Hallmark · shape: app screen · genre: modern-minimal (inferred) · theme: custom · redesign: full · scope: app
- * paper: #FDFDFE · accent: #494166 (grey-purple, user-specified) · display: Noto Serif CJK / Songti SC stack · body: system sans (Inter, Noto Sans SC, PingFang SC)
- * nav: kept shell (global sidebar + top bar), recomposed · signature: the manga page on a neutral grey well, the only colour on screen · states: loading, empty, error, full
- * axes: light/roman-serif/neutral · posture: Restrained · contrast: pass · themes: light (default), dark (kept), sepia (opt-in) · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 · weakest: S, a neutral workbench could be any editor; the CJK serif titles and the page-as-the-only-colour carry it */
 /* Hallmark · dropped "记忆引擎已同步" (decorative status pill with no logic behind it) · dropped "Ink & Paper v2.0" (decorative sidebar footer label) · dropped "MANGAFORGE EDITION" cover captions and the "MANGAFORGE EDITORIAL STUDIO" eyebrow (decorative labels, 54) */
 /* Hallmark · reworded: middle-dot meta strings split into columns or hairlines (63); tracked-caps labels set in the body face a step smaller (67); the logo's vermilion panel takes the accent (the user's palette replaces it) */
 /* Hallmark · waive 28b · the 漫画转视频 clip is the output of a Flow job with an output_key and no frame file, so there is nothing to use as a poster · it sits below the fold on its own tab of the chapter reader and is never the LCP */

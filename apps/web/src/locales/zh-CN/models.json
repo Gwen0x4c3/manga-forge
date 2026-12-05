@@ -43,8 +43,8 @@
     "quickFailed": "测试连接失败"
   },
   "header": {
-    "title": "模型与服务商管理",
-    "subtitle": "在此配置服务商与 Flow 扩展，再按角色分配推理、识图、作图与向量模型。",
+    "title": "模型与服务商",
+    "subtitle": "分配编剧、识图和作画模型，管理服务商与浏览器连接。",
     "refresh": "刷新状态",
     "addCustom": "添加自定义服务商",
     "loadFailed": "服务商列表加载失败，请稍后重试。",
@@ -139,5 +139,12 @@
     "connectOk": "连接成功：",
     "connectFail": "连接失败：",
     "latency": "（{{ms}} ms）"
+  },
+  "sections": {
+    "label": "模型设置",
+    "routing": "模型分工",
+    "providers": "已接入服务商",
+    "presets": "服务商目录",
+    "modelOptions": "可选模型"
   }
 }

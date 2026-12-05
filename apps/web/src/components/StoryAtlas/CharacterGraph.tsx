@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { Button, Input, Select, Toast } from '@douyinfe/semi-ui'
+import { Button, Input, Toast } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { useTranslation } from 'react-i18next'
 import { assetService, storageFileUrl } from '@/services/project'
 import type { StoryGraphCharacterNode, StoryGraphEdge } from '@/services/project'
@@ -176,6 +177,19 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
         return pos
     }, [filteredNodes, novelCharacters, sources])
 
+    // Fit the occupied rings and their labels, including on portrait canvases.
+    const frame = useMemo(() => {
+        const points = [...basePositions.values()]
+        if (!points.length) return { x: 0, y: 0, w: CANVAS_W, h: CANVAS_H }
+        const left = Math.min(...points.map(p => p.x - p.r)) - 50
+        const right = Math.max(...points.map(p => p.x + p.r)) + 50
+        const top = Math.min(...points.map(p => p.y - p.r)) - 42
+        const bottom = Math.max(...points.map(p => p.y + p.r)) + 66
+        const w = Math.max(360, right - left)
+        const h = Math.max(320, bottom - top)
+        return { x: (left + right - w) / 2, y: (top + bottom - h) / 2, w, h }
+    }, [basePositions])
+
     const getPos = (id: string) => {
         const base = basePositions.get(id)
         if (!base) return null
@@ -227,21 +241,19 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
     }
 
     const handleBgPointerMove = (e: React.PointerEvent) => {
-        if (dragNodeRef.current) {
-            const dx = (e.clientX - dragNodeRef.current.startX) / zoom
-            const dy = (e.clientY - dragNodeRef.current.startY) / zoom
-            const nid = dragNodeRef.current.id
-            setNodeOffsets((prev) => ({
+        const drag = dragNodeRef.current
+        const moving = drag || panRef.current
+        if (!moving) return
+        const pxPerUnit = svgRef.current?.getScreenCTM()?.a || 1
+        const dx = (e.clientX - moving.startX) / pxPerUnit
+        const dy = (e.clientY - moving.startY) / pxPerUnit
+        if (drag) {
+            setNodeOffsets(prev => ({
                 ...prev,
-                [nid]: { x: dragNodeRef.current!.origX + dx, y: dragNodeRef.current!.origY + dy },
+                [drag.id]: { x: drag.origX + dx / zoom, y: drag.origY + dy / zoom },
             }))
-            return
-        }
-        if (panRef.current) {
-            setPan({
-                x: panRef.current.origX + (e.clientX - panRef.current.startX),
-                y: panRef.current.origY + (e.clientY - panRef.current.startY),
-            })
+        } else {
+            setPan({ x: moving.origX + dx, y: moving.origY + dy })
         }
     }
 
@@ -387,10 +399,10 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
     )
 
     return (
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        <div className="mf-atlas-split">
             {/* GRAPH CANVAS */}
             {toolbarSlot && createPortal(controls, toolbarSlot)}
-            <div className="flex-1 min-w-0 min-h-[50vh] lg:min-h-0 relative mf-canvas-grid overflow-hidden">
+            <div className="flex-1 min-w-0 min-h-0 relative bg-[var(--bg-panel)] overflow-hidden">
                 {!toolbarSlot && <div className="mf-toolbar overflow-x-auto">{controls}</div>}
 
                 {/* Interactive Pan/Zoom/Drag SVG Canvas */}
@@ -402,8 +414,8 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                     onPointerDown={handleBgPointerDown}
                     onPointerMove={handleBgPointerMove}
                     onPointerUp={handleBgPointerUp}
-                    viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
-                    className="w-full h-full block cursor-grab active:cursor-grabbing select-none"
+                    viewBox={`${frame.x} ${frame.y} ${frame.w} ${frame.h}`}
+                    className="w-full h-full block touch-none cursor-grab active:cursor-grabbing select-none"
                 >
                     <defs>
                         {filteredNodes.map((node) => {
@@ -417,7 +429,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
                         })}
                     </defs>
 
-                    <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`} style={{ transformOrigin: `${CX}px ${CY}px` }}>
+                    <g transform={`translate(${pan.x + (1 - zoom) * (frame.x + frame.w / 2)}, ${pan.y + (1 - zoom) * (frame.y + frame.h / 2)}) scale(${zoom})`}>
                         {/* Co-occurrence Edges */}
                         {visibleEdges.map((edge) => {
                             const a = getPos(edge.source)
@@ -641,7 +653,7 @@ export default function CharacterGraph({ nodes, edges, novelCharacters, sources,
             </div>
 
             {/* INSPECTOR */}
-            <div className="flex-1 lg:contents min-h-0 flex flex-col max-lg:[&>aside]:w-full!">
+            <div className="mf-atlas-inspector">
                 <ResizableInspector
                     title={selectedNode ? t('character.inspectorTitle') : selectedEdge ? t('edge.inspectorTitle') : t('graph.inspectorTitle')}
                     subtitle={selectedNode ? roleLabel(selectedNode.role) : undefined}

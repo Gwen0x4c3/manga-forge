@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { Select, Tooltip } from '@douyinfe/semi-ui'
+import { Tooltip } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { useTranslation } from 'react-i18next'
 import type { StoryArcSummary, StoryBible, StoryPitSwimlane, StoryTimelineEpisode } from '@/services/project'
 import ResizableInspector from '@/components/ResizableInspector'
@@ -219,10 +220,10 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
     )
 
     return (
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        <div className="mf-atlas-split">
             {/* TIMELINE WORKSPACE */}
             {toolbarSlot && createPortal(controls, toolbarSlot)}
-            <div className="relative flex-1 min-w-0 min-h-[50vh] lg:min-h-0 flex flex-col overflow-hidden bg-[var(--bg-panel)]">
+            <div className="relative flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-panel)]">
                 {!toolbarSlot && <div className="mf-toolbar overflow-x-auto">{controls}</div>}
 
                 {/* Arc digest */}
@@ -470,7 +471,7 @@ export default function PitSwimlaneTimeline({ projectId, episodes, arcs, pits, t
             </div>
 
             {/* INSPECTOR */}
-            <div className="flex-1 lg:contents min-h-0 flex flex-col max-lg:[&>aside]:w-full!">
+            <div className="mf-atlas-inspector">
                 <ResizableInspector
                     title={t('pit.inspectorTitle')}
                     subtitle={selectedPit ? `P${selectedPit.priority}` : undefined}

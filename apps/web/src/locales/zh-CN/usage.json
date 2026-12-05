@@ -1,6 +1,6 @@
 {
-  "title": "模型用量与作图日志",
-  "subtitle": "实时统计全部 LLM 对话、向量嵌入与图像生成调用的输入/输出 Token、Prompt 缓存读写命中率、模型分布与耗时。",
+  "title": "用量与日志",
+  "subtitle": "查看模型调用、缓存和出图记录，按时段追踪用量。",
   "op": {
     "understand": "多模态剧情理解",
     "understand_novel_chapter": "小说章节理解",
@@ -59,7 +59,8 @@
   "range": {
     "all": "全部时间",
     "last7": "最近 7 天",
-    "last30": "最近 30 天"
+    "last30": "最近 30 天",
+    "label": "统计时段"
   },
   "totalDuration": "累计耗时",
   "refresh": "刷新统计",
@@ -85,11 +86,15 @@
     "failedCalls": "({{count}} 失败)"
   },
   "trend": {
-    "title": "每日 Token 与出图趋势",
+    "title": "每日用量",
     "days": "{{count}} 天",
+    "latestActiveDays": "最近 {{count}} 个有调用的日期",
     "tooltip": "{{date}}，总 Token {{tokens}}（缓存读 {{cacheRead}}），LLM {{count}} 次，出图 {{images}} 张",
     "legendTotal": "总 Token",
-    "legendCache": "其中缓存读"
+    "legendCache": "其中缓存读",
+    "metric": "图表指标",
+    "tokens": "Token",
+    "images": "出图数"
   },
   "byModel": {
     "title": "按模型统计",

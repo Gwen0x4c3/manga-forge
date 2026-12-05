@@ -271,7 +271,8 @@
       "pending": "待绘制"
     },
     "completed": "已完成 {{completed}} / {{total}} 页",
-    "progressAria": "整页绘制完成比例"
+    "progressAria": "整页绘制完成比例",
+    "details": "逐页进度"
   },
   "bubbleStyle": {
     "speech": "标准对白",

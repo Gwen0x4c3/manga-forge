@@ -6,7 +6,7 @@
     "createProject": "New project"
   },
   "recent": {
-    "title": "Recently edited projects",
+    "title": "Recent projects",
     "openLibrary": "Open project library",
     "emptyTitle": "No projects yet",
     "emptyDescription": "Recently edited projects will be listed here. Create your first one to get started.",
@@ -30,5 +30,31 @@
     "storyboardDesc": "Generate storyboards that continue the selected branch, check consistency automatically and refine each panel's rendering.",
     "letteringTitle": "Canvas lettering & export",
     "letteringDesc": "Adjust vertical and horizontal speech balloons on an infinite canvas, then export PDF, CBZ or webtoon strips."
+  },
+  "desk": {
+    "enter": "Open project",
+    "progress": "{{done}} / {{total}} episodes analyzed",
+    "shortcuts": "Project shortcuts",
+    "skip": "Skip to recent projects",
+    "featured": "Featured project",
+    "error": "Projects could not be loaded",
+    "loading": "Loading artwork…",
+    "filter": "Filter recent projects",
+    "library": "Library",
+    "preview": "Preview {{title}}",
+    "emptyFilter": "No recent projects match this filter."
+  },
+  "folio": {
+    "read": "Read {{title}}",
+    "open": "Open {{title}}",
+    "pages": "Finished pages",
+    "edition": "Final art / {{chapter}}",
+    "art": "Final art",
+    "retry": "Retry artwork preview",
+    "none": "No finished pages yet",
+    "preview": "Preview page {{page}}",
+    "position": "Page {{page}} of {{total}}",
+    "previous": "Previous page",
+    "next": "Next page"
   }
 }

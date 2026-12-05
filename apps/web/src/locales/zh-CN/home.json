@@ -6,7 +6,7 @@
     "createProject": "新建连载工程"
   },
   "recent": {
-    "title": "最近编辑的连载作品",
+    "title": "近期作品",
     "openLibrary": "进入作品库",
     "emptyTitle": "尚无连载工程",
     "emptyDescription": "这里会列出最近编辑的作品，先创建第一部。",
@@ -29,5 +29,31 @@
     "storyboardDesc": "接续所选分支的章节生成分镜、自动校验一致性并单格精修渲染。",
     "letteringTitle": "画布嵌字与出版导出",
     "letteringDesc": "在无限画布中调整竖排/横排气泡，输出 PDF、CBZ 与条漫。"
+  },
+  "desk": {
+    "enter": "进入作品",
+    "progress": "已理解 {{done}} / {{total}} 话",
+    "shortcuts": "作品快捷入口",
+    "skip": "跳到近期作品",
+    "featured": "案头作品",
+    "error": "作品暂未载入",
+    "loading": "正在取稿…",
+    "filter": "筛选近期作品",
+    "library": "作品库",
+    "preview": "在案头预览《{{title}}》",
+    "emptyFilter": "暂无符合条件的近期作品。"
+  },
+  "folio": {
+    "read": "阅读《{{title}}》成稿",
+    "open": "打开《{{title}}》",
+    "pages": "成稿选页",
+    "edition": "成稿 ／ {{chapter}}",
+    "art": "成稿",
+    "retry": "重试成稿预览",
+    "none": "尚无成稿",
+    "preview": "预览第 {{page}} 页",
+    "position": "第 {{page}} 页，共 {{total}} 页",
+    "previous": "上一页",
+    "next": "下一页"
   }
 }

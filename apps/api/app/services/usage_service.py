@@ -26,13 +26,7 @@ def _calc_cache_hit_rate(cache_read: int, input_tokens: int) -> float:
     return round(min(100.0, (cache_read / input_tokens) * 100.0), 2)
 
 
-async def get_usage_summary(
-    db: AsyncSession,
-    *,
-    project_id: str | None = None,
-    episode_id: str | None = None,
-    days: int | None = None,
-) -> UsageSummaryResponse:
+def _usage_query(project_id: str | None, episode_id: str | None, days: int | None):
     stmt = select(UsageRecord)
     if project_id:
         stmt = stmt.where(UsageRecord.project_id == project_id)
@@ -41,7 +35,17 @@ async def get_usage_summary(
     if days and days > 0:
         cutoff = datetime.now() - timedelta(days=days)
         stmt = stmt.where(UsageRecord.created_at >= cutoff)
+    return stmt
 
+
+async def get_usage_summary(
+    db: AsyncSession,
+    *,
+    project_id: str | None = None,
+    episode_id: str | None = None,
+    days: int | None = None,
+) -> UsageSummaryResponse:
+    stmt = _usage_query(project_id, episode_id, days)
     rows = (await db.execute(stmt.order_by(UsageRecord.created_at.asc()))).scalars().all()
 
     total_calls = len(rows)
@@ -237,6 +241,7 @@ async def list_usage_records(
     *,
     project_id: str | None = None,
     episode_id: str | None = None,
+    days: int | None = None,
     kind: str | None = None,
     model: str | None = None,
     operation: str | None = None,
@@ -244,11 +249,7 @@ async def list_usage_records(
     page: int = 1,
     page_size: int = 50,
 ) -> UsageRecordListResponse:
-    base = select(UsageRecord)
-    if project_id:
-        base = base.where(UsageRecord.project_id == project_id)
-    if episode_id:
-        base = base.where(UsageRecord.episode_id == episode_id)
+    base = _usage_query(project_id, episode_id, days)
     if kind:
         base = base.where(UsageRecord.kind == kind)
     if model:

@@ -33,3 +33,12 @@ export function formatEpisodeLabel(
     }
     return i18n.t('common:episode.numbered', { number: raw })
 }
+
+export function episodeHeading(episode: Pick<Episode, 'number' | 'label' | 'title'>): string {
+    const label = formatEpisodeLabel(episode.label, episode.number)
+    const title = episode.title?.trim()
+    if (!title) return label
+    const compact = title.replace(/\s+/g, '')
+    if (compact.startsWith(label.replace(/\s+/g, '')) || compact.startsWith(`第${episode.label || episode.number}话`)) return title
+    return `${label} · ${title}`
+}

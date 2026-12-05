@@ -33,6 +33,7 @@
   --nav-w: 232px;
   --nav-w-collapsed: 56px;
   --topbar-h: 44px;
+  --mast-height: 60px;
 
   /* ---- Motion ------------------------------------------------------------ */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -47,30 +48,37 @@
   --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 }
 
+@media (max-width: 60rem) {
+  :root { --mast-height: 52px; }
+}
+
 /* ---- Light (default): neutral workbench --------------------------------- */
 :root,
 [data-theme="light"] {
-  --bg-app: #FDFDFE;        /* interface base, the content area */
-  --bg-chrome: #F6F6F8;     /* global navigation and top bar */
+  color-scheme: light;
+  --desk-paper: #f7f7f2;
+  --press-mark: #fa4931;
+  --bg-app: #FFFFFF;        /* interface base, the content area */
+  --bg-chrome: #FAFAF7;     /* global navigation and top bar */
   --bg-panel: #FFFFFF;      /* raised panels, cards, workspace panes */
-  --bg-elevated: #F3F3F5;   /* wells, inputs, quiet fills */
-  --bg-hover: #ECECEF;
+  --bg-elevated: #F1F1EC;   /* wells, inputs, quiet fills */
+  --bg-hover: #ECEDE7;
   --bg-canvas: #E7E7E9;     /* around the artwork */
   --paper: #FFFFFF;         /* the sheet under a page image */
-  --paper-ink: #1D1D23;
-  --text-primary: #1D1D23;
-  --text-secondary: #55555F;
-  --text-muted: #6A6A75;
+  --paper-ink: #20211F;
+  --text-primary: #20211F;
+  --text-secondary: #555851;
+  --text-muted: #65665F;
   --text-disabled: #A3A3AC;
-  --border: #E2E2E6;
-  --border-subtle: #ECECEF;
+  --border: #DEDFD8;
+  --border-subtle: #ECEDE7;
   --border-field: #82828D;  /* a field's edge needs 3:1 */
-  --accent: #494166;
-  --accent-hover: #3C3557;
-  --accent-active: #322C4A;
+  --accent: #a63726;
+  --accent-hover: #8e2e20;
+  --accent-active: #7e271c;
   --accent-ink: #FFFFFF;
-  --accent-subtle: rgba(73, 65, 102, 0.10);
-  --accent-soft: rgba(73, 65, 102, 0.16);
+  --accent-subtle: rgba(166, 55, 38, 0.10);
+  --accent-soft: rgba(166, 55, 38, 0.16);
   --status-ok: #1E7F49;
   --status-warn: #9A6210;
   --status-danger: #B8322A;
@@ -101,6 +109,9 @@
 
 /* ---- Dark (kept): same roles, derived, never inverted ------------------ */
 [data-theme="dark"] {
+  color-scheme: dark;
+  --desk-paper: #1b1c1e;
+  --press-mark: #ff624b;
   --bg-app: #18181b;
   --bg-chrome: #1e1e21;
   --bg-panel: #222225;
@@ -116,12 +127,12 @@
   --border: #38383d;
   --border-subtle: #2b2b30;
   --border-field: #74747f;
-  --accent: #a6a0d2;
-  --accent-hover: #b7b2de;
-  --accent-active: #c6c2e6;
+  --accent: #ff937e;
+  --accent-hover: #ffad9c;
+  --accent-active: #ffbfaf;
   --accent-ink: #1d1d23;
-  --accent-subtle: rgba(166, 160, 210, 0.16);
-  --accent-soft: rgba(166, 160, 210, 0.24);
+  --accent-subtle: rgba(255, 147, 126, 0.16);
+  --accent-soft: rgba(255, 147, 126, 0.24);
   --status-ok: #4ade80;
   --status-warn: #f59e0b;
   --status-danger: #f0655a;
@@ -137,6 +148,9 @@
 
 /* ---- Sepia (opt-in, off by default): warm paper surfaces ---------------- */
 [data-theme="sepia"] {
+  color-scheme: light;
+  --desk-paper: #f0e8d7;
+  --press-mark: #da5635;
   --bg-app: #f5f3ef;
   --bg-chrome: #efede8;
   --bg-panel: #fffefa;
@@ -152,12 +166,12 @@
   --border: #ddd8ce;
   --border-subtle: #ebe7df;
   --border-field: #86827a;
-  --accent: #494166;
-  --accent-hover: #3c3557;
-  --accent-active: #322c4a;
+  --accent: #a63726;
+  --accent-hover: #8e2e20;
+  --accent-active: #7e271c;
   --accent-ink: #ffffff;
-  --accent-subtle: rgba(73, 65, 102, 0.10);
-  --accent-soft: rgba(73, 65, 102, 0.16);
+  --accent-subtle: rgba(166, 55, 38, 0.10);
+  --accent-soft: rgba(166, 55, 38, 0.16);
   --status-ok: #1e7f49;
   --status-warn: #9a6210;
   --status-danger: #b8322a;

@@ -274,7 +274,8 @@
       "pending": "Pending"
     },
     "completed": "{{completed}} / {{total}} pages done",
-    "progressAria": "Full-page rendering completion"
+    "progressAria": "Full-page rendering completion",
+    "details": "Status by page"
   },
   "bubbleStyle": {
     "speech": "Standard speech",

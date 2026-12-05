@@ -184,7 +184,8 @@
     "descriptionPlaceholder": "Import chapters and run multimodal understanding; characters, props, settings, the main plotline and foreshadowing are extracted automatically.",
     "concurrencyTooltip": "Concurrency for multimodal reading and cropping within a chapter (chapters always run one at a time; 3x–6x is recommended for high-throughput API providers)",
     "concurrencyAria": "Per-chapter understanding concurrency",
-    "languageAria": "Memory and output language"
+    "languageAria": "Memory and output language",
+    "manageProject": "Manage project"
   },
   "concurrency": {
     "option": "Concurrency {{value}}x",

@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Select } from '@douyinfe/semi-ui'
+import { Button } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { useTranslation } from 'react-i18next'
 import { memoryService } from '@/services/project'
 import { novelService } from '@/services/novel'
@@ -141,10 +142,8 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
 
     return (
         <div className="flex-1 min-h-0 flex flex-col lg:overflow-hidden overflow-y-auto">
-                <div className="mf-toolbar gap-3">
-                    <span className="text-[13px] font-semibold shrink-0" style={{ color: 'var(--text-primary)' }}>
-                        {title}
-                    </span>
+                <div className="mf-work-strip mf-toolbar mf-atlas-toolbar">
+                    <h1 className="mf-atlas-title">{title}</h1>
                     <span className="hidden md:inline text-[13px] truncate min-w-0" style={{ color: 'var(--text-muted)' }}>
                         {data.project_title}
                     </span>
@@ -172,8 +171,8 @@ export default function StoryAtlas({ projectId, defaultBranchId, mode, novelChar
                         )}
                     </div>
 
-                    <div className="ml-auto flex items-center gap-2 min-w-0">
-                        <div ref={setToolbarSlot} className="flex items-center gap-2 empty:hidden min-w-0 overflow-x-auto" />
+                    <div className="mf-atlas-tools">
+                        <div ref={setToolbarSlot} className="mf-atlas-slot" />
                         <Select
                             size="small"
                             value={branchId || data.branch_id}

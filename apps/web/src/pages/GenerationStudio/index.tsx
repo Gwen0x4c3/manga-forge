@@ -1,3 +1,4 @@
+import WorkspaceActions from '@/components/WorkspaceActions'
 import { continuePageArt, describePageArt, getSourcePageArt } from '@/utils/renderArt'
 import NovelOutputLanguage from '@/components/NovelOutputLanguage'
 import { novelService } from '@/services/novel'
@@ -9,13 +10,13 @@ import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     Spin,
     Button,
-    Select,
     TextArea,
     Toast,
     Input,
     Image,
     Modal,
 } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
     assetService,
@@ -35,7 +36,7 @@ import type {
     StoryboardPage,
     GenerationContext,
 } from '@/services/project'
-import { canStartNovelContinuation, formatEpisodeLabel } from '@/utils/episode'
+import { canStartNovelContinuation, episodeHeading } from '@/utils/episode'
 import BubbleCanvasEditor from '@/components/BubbleCanvasEditor'
 import NovelPageProgress from './NovelPageProgress'
 import PageRenderProgress from './PageRenderProgress'
@@ -501,35 +502,17 @@ export default function GenerationStudio() {
 
     return (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {/* Workspace header (44px) */}
-            <div
-                className="min-h-11 shrink-0 border-b px-4 flex flex-wrap items-center justify-between gap-x-3 bg-[var(--bg-panel)] border-[var(--border)]"
-            >
-                <div className="flex flex-wrap items-center gap-3 min-w-0 max-md:basis-full">
-                    <button
-                        type="button"
-                        onClick={() => navigate(`/projects/${projectId}/episodes/${episodeId}`)}
-                        className="h-8 px-2 rounded-md border-0 bg-transparent hover:bg-[var(--bg-hover)] text-[13px] flex items-center gap-1.5 cursor-pointer shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-                    >
+            <header className="mf-work-strip mf-editor-heading">
+                <div className="mf-episode-identity">
+                    <button type="button" className="mf-work-back" aria-label={t('action.backToReader')} title={t('action.backToReader')}
+                        onClick={() => navigate(`/projects/${projectId}/episodes/${episodeId}`)}>
                         <IconArrowLeft size={14} />
-                        <span>{t('action.backToReader')}</span>
                     </button>
-
-                    <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} />
-
-                    <h1 className="mf-title text-[16px] m-0 min-w-0 truncate flex items-baseline gap-2">
-                        {episode.title && new RegExp(`^第\\s*${episode.label || episode.number}\\s*话`).test(episode.title)
-                            ? <span className="truncate">{episode.title}</span>
-                            : <>
-                                <span className="shrink-0">{formatEpisodeLabel(episode.label, episode.number)}</span>
-                                {episode.title && <span className="truncate">{episode.title}</span>}
-                            </>}
-                    </h1>
-
-                    <span className="h-4 w-px hidden md:inline-block shrink-0" style={{ backgroundColor: 'var(--border)' }} />
+                    <h1 title={episodeHeading(episode)}>{episodeHeading(episode)}</h1>
+                </div>
 
                     {/* Step list */}
-                    <ol className="flex items-center gap-1 m-0 p-0 list-none overflow-x-auto whitespace-nowrap max-md:order-last max-md:basis-full" aria-label={t('step.ariaLabel')}>
+                    <ol className="mf-editor-stages" aria-label={t('step.ariaLabel')}>
                         {STAGES.map((st) => {
                             const active = activeStep === st.idx
                             return (
@@ -554,9 +537,8 @@ export default function GenerationStudio() {
                             )
                         })}
                     </ol>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0 max-md:ml-auto">
+                <WorkspaceActions>
                     {episode.source === 'novel' && draftStoryboard && (
                         <Button
                             size="small"
@@ -596,8 +578,8 @@ export default function GenerationStudio() {
                             {t('continue.next')}
                         </Button>
                     )}
-                </div>
-            </div>
+                </WorkspaceActions>
+            </header>
 
             <Modal
                 title={t('lettering.modalTitle')}
@@ -672,7 +654,7 @@ export default function GenerationStudio() {
                     </div>
                 )
             ) : (
-                <div className="flex-1 min-h-0 overflow-y-auto px-6 py-6">
+                <div className="mf-work-inset flex-1 min-h-0 overflow-y-auto">
                     <div className="max-w-[1200px] mx-auto space-y-6">
                 {episode.source === 'novel' && <NovelPageProgress key={episode.id} pages={progressPages}
                     runs={runList.filter(run => !isSampleRender(run))} images={generatedImages} retryUrl={`${novelPlanUrl}&episode=${episode.id}`}

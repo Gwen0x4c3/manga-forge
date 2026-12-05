@@ -52,7 +52,8 @@
     "import": "Import",
     "export": "Export",
     "selectAll": "Select all",
-    "clear": "Clear"
+    "clear": "Clear",
+    "tools": "Tools"
   },
   "state": {
     "empty": "No data",
@@ -64,6 +65,11 @@
     "unknown": "Unknown"
   },
   "project": {
+    "filter": {
+      "all": "All",
+      "manga": "Manga",
+      "novel": "Novels"
+    },
     "type": {
       "manga": "Manga creation",
       "novel": "Novel adaptation",

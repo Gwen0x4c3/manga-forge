@@ -1,10 +1,11 @@
 import { projectTypeLabel, projectWorkspace } from '@/utils/project'
-import { Outlet, useNavigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate, useNavigationType, useLocation, useMatches, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { Select } from '@douyinfe/semi-ui'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import Select from '@/i18n/LocalizedSelect'
 import { projectService } from '@/services/project'
-import { NARROW_QUERY, useAppStore } from '@/stores/app'
+import { NARROW_QUERY, useAppStore, type StudioTheme } from '@/stores/app'
+import './studio.css'
 import { useTranslation } from 'react-i18next'
 import { activeLocale, changeLocale } from '@/i18n'
 import {
@@ -65,10 +66,10 @@ const VIEW_LABEL_KEYS: Record<string, ViewLabelKey> = {
 }
 
 const GLOBAL_ITEMS = [
-    { path: '/', labelKey: 'view.overview', icon: IconHome },
-    { path: '/projects', labelKey: 'view.library', icon: IconBook },
-    { path: '/models', labelKey: 'view.models', icon: IconModelHub },
-    { path: '/usage', labelKey: 'view.usage', icon: IconTelemetry },
+    { path: '/', tab: 'masthead.home', labelKey: 'view.overview', icon: IconHome },
+    { path: '/projects', tab: 'masthead.library', labelKey: 'view.library', icon: IconBook },
+    { path: '/models', tab: 'masthead.models', labelKey: 'view.models', icon: IconModelHub },
+    { path: '/usage', tab: 'masthead.usage', labelKey: 'view.usage', icon: IconTelemetry },
 ] as const
 
 const THEMES = [
@@ -119,7 +120,7 @@ function NavItem({
             title={label}
             aria-current={active ? 'page' : undefined}
             onClick={onClick}
-            className={`w-full h-8 rounded-md border-0 cursor-pointer flex items-center text-[13px] transition-colors ${
+            className={`mf-rail-link w-full h-8 rounded-md border-0 cursor-pointer flex items-center text-[13px] transition-colors ${
                 collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
             } ${active ? '' : 'hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}
             style={{
@@ -143,22 +144,21 @@ function SectionHead({ collapsed, children }: { collapsed: boolean; children: Re
 export default function AppLayout() {
     const navigate = useNavigate()
     const location = useLocation()
-    const params = useParams<{ id?: string; projectId?: string; episodeId?: string }>()
+    const matches = useMatches()
     const [searchParams] = useSearchParams()
     const narrow = useMediaQuery(NARROW_QUERY)
     const { theme, setTheme, sidebarCollapsed, toggleSidebar, navOpen, setNavOpen } = useAppStore()
     const { t } = useTranslation(['layout', 'common'])
     const locale = activeLocale()
+    const ActiveThemeIcon = (THEMES.find(option => option.key === theme) ?? THEMES[0]).icon
 
-    const activeProjectId = params.projectId || params.id || null
+    const activeProjectId = matches.find(match => match.id === 'project')?.params.projectId
+    const routeId = matches.at(-1)?.id
+    const isDirectory = routeId === 'directory'
     const rawView = searchParams.get('view') || 'episodes'
-    const currentView = rawView === 'world' ? 'story' : rawView
+    const currentView = rawView === 'world' ? 'story' : rawView === 'atlas' ? 'characters' : rawView
     const mode = searchParams.get('mode')
-    const isEditorRoute = location.pathname.endsWith('/generate')
-    const isEpisodeRoute = Boolean(params.episodeId) && !isEditorRoute
-    const isContinuationRoute = location.pathname.endsWith('/continuations')
-    const isNovelRoute = location.pathname.endsWith('/novel')
-    const isMangaDexRoute = location.pathname.includes('/imports/mangadex')
+    const pathname = location.pathname.replace(/\/+$/, '') || '/'
 
     const { data: projectsData } = useQuery({
         queryKey: ['projects-nav'],
@@ -170,7 +170,7 @@ export default function AppLayout() {
     const { data: projectDetail } = useQuery({
         queryKey: ['project', activeProjectId],
         queryFn: () => projectService.get(activeProjectId!),
-        enabled: Boolean(activeProjectId && (currentView === 'pits' || currentView === 'story')),
+        enabled: Boolean(activeProjectId),
     })
     const activeProject = projectDetail || projects.find((p) => p.id === activeProjectId) || null
     const isNovelProject = activeProject?.workspace_kind === 'novel'
@@ -182,39 +182,23 @@ export default function AppLayout() {
         : VIEW_LABEL_KEYS
     const memoryLabel = currentView === 'pits' ? t('breadcrumb.sourcePits') : t('breadcrumb.sourceStory')
 
-    const breadcrumbLeaf = isEditorRoute
-        ? t('breadcrumb.editor')
-        : isEpisodeRoute
-          ? t('breadcrumb.episode')
-          : isMangaDexRoute
-            ? t('breadcrumb.mangadex')
-            : isNovelRoute
-              ? t('breadcrumb.novel')
-              : isContinuationRoute ? t('breadcrumb.continuation')
-              : activeProjectId
-              ? isNovelSourceMemory
-                ? memoryLabel
-                : mode === 'continuation' && (currentView === 'pits' || currentView === 'story')
-                  ? t(currentView === 'pits' ? 'breadcrumb.continuationPits' : 'breadcrumb.continuationStory')
-                  : t(viewLabels[currentView] || 'view.episodes')
-              : location.pathname.startsWith('/models')
-                ? t('breadcrumb.models')
-                : location.pathname.startsWith('/usage')
-                  ? t('breadcrumb.usage')
-                  : location.pathname.startsWith('/projects')
-                    ? t('breadcrumb.library')
-                    : t('breadcrumb.overview')
+    const projectLabels: Record<string, string> = {
+        editor: t('breadcrumb.editor'),
+        reader: t('breadcrumb.episode'),
+        mangadex: t('breadcrumb.mangadex'),
+        novel: t('breadcrumb.novel'),
+        continuations: t('breadcrumb.continuation'),
+    }
+    const breadcrumbLeaf = isDirectory
+        ? isNovelSourceMemory ? memoryLabel
+            : mode === 'continuation' && (currentView === 'pits' || currentView === 'story')
+                ? t(currentView === 'pits' ? 'breadcrumb.continuationPits' : 'breadcrumb.continuationStory')
+                : t(viewLabels[currentView] || 'view.episodes')
+        : projectLabels[routeId ?? '']
 
     const isFullBleedWorkspace =
-        isEditorRoute ||
-        isEpisodeRoute ||
-        isNovelRoute ||
-        isContinuationRoute ||
-        (Boolean(activeProjectId) &&
-            !isEpisodeRoute &&
-            !isMangaDexRoute &&
-            !isNovelSourceMemory &&
-            ['characters', 'pits', 'qa'].includes(currentView))
+        matches.some(match => match.id === 'project-canvas') ||
+        (isDirectory && !isNovelSourceMemory && ['characters', 'pits', 'qa'].includes(currentView))
 
     // The drawer closes after every navigation; Escape closes it from the keyboard.
     useEffect(() => { setNavOpen(false) }, [location.pathname, location.search, setNavOpen])
@@ -227,165 +211,74 @@ export default function AppLayout() {
 
     const collapsed = narrow ? false : sidebarCollapsed
     const drawerOpen = narrow && navOpen
+    const paperPage = activeProjectId ? null : pathname
+    const navigationType = useNavigationType()
+    const main = useRef<HTMLElement>(null)
+    const scrollView = paperPage || [location.pathname, currentView, mode].join('|')
+    const previousPage = useRef({ view: scrollView, key: location.key })
+    const paperScroll = useRef(new Map<string, number>())
+    useLayoutEffect(() => {
+        const scroller = main.current
+        if (!scroller) return
+        // The masthead stays fixed and the document itself never scrolls.
+        if (previousPage.current.view !== scrollView) {
+            scroller.scrollTop = navigationType === 'POP' ? paperScroll.current.get(location.key) ?? 0 : 0
+        }
+        if (navigationType === 'REPLACE') paperScroll.current.delete(previousPage.current.key)
+        if (!isFullBleedWorkspace) paperScroll.current.set(location.key, scroller.scrollTop)
+        previousPage.current = { view: scrollView, key: location.key }
+    }, [scrollView, isFullBleedWorkspace, navigationType, location.key])
 
     return (
         <div
             className="h-dvh w-full overflow-hidden flex flex-col"
-            style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}
+            data-workspace={activeProjectId ? 'project' : 'global'}
+            style={{ backgroundColor: 'var(--desk-paper)', color: 'var(--text-primary)' }}
         >
-            <header
-                className="h-11 shrink-0 border-b flex items-center justify-between gap-3 px-3 select-none"
-                style={{ backgroundColor: 'var(--bg-chrome)', borderColor: 'var(--border)' }}
-            >
-                <div className="flex items-center gap-2 min-w-0">
-                    <button
-                        type="button"
+            <header className={`mf-masthead${paperPage ? ' mf-masthead-paper' : ''}`}>
+                <div className="mf-masthead-inner">
+                    {(narrow || activeProjectId) && <button className="mf-menu-button" type="button"
                         onClick={narrow ? () => setNavOpen(!navOpen) : toggleSidebar}
-                        title={narrow ? t('nav.open') : sidebarCollapsed ? t('nav.expand') : t('nav.collapse')}
-                        aria-label={narrow ? t('nav.open') : sidebarCollapsed ? t('nav.expand') : t('nav.collapse')}
-                        aria-expanded={narrow ? navOpen : !sidebarCollapsed}
-                        className="w-8 h-8 rounded-md flex items-center justify-center border-0 bg-transparent hover:bg-[var(--bg-hover)] cursor-pointer transition-colors shrink-0"
-                        style={{ color: 'var(--text-secondary)' }}
-                    >
-                        {narrow ? <IconMenu size={16} /> : <IconSidebarToggle size={15} />}
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => navigate('/')}
-                        aria-label={t('nav.homeAria')}
-                        className="flex items-center gap-2 bg-transparent border-0 p-1 rounded-md hover:bg-[var(--bg-hover)] cursor-pointer transition-colors shrink-0"
-                        style={{ color: 'var(--text-primary)' }}
-                    >
-                        <MangaForgeLogo size={18} />
-                        <span className="text-[13px] font-semibold tracking-tight hidden sm:inline">MangaForge</span>
-                    </button>
-
-                    {projects.length > 0 ? (
-                        <>
-                            <span className="hidden md:inline" style={{ color: 'var(--border)' }}>/</span>
-                            <Select
-                                size="small"
-                                value={activeProjectId || '__all__'}
-                                onChange={(v) => {
-                                    const val = String(v)
-                                    if (val === '__all__') {
-                                        navigate('/projects')
-                                    } else {
-                                        const target = projects.find((p) => p.id === val)
-                                        if (target) navigate(projectWorkspace(target))
-                                    }
-                                }}
-                                style={{ width: 224, maxWidth: '30vw', backgroundColor: 'transparent' }}
-                                aria-label={t('nav.projectSwitcher')}
-                                borderless
-                            >
-                                <Select.Option value="__all__">{t('nav.allProjects')}</Select.Option>
-                                {projects.map((p) => (
-                                    <Select.Option key={p.id} value={p.id} label={p.title}>
-                                        {p.title}
-                                        <span className="mf-label ml-2">{projectTypeLabel(p)}</span>
-                                    </Select.Option>
-                                ))}
-                            </Select>
-                        </>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={() => navigate('/projects')}
-                            className="text-[13px] bg-transparent border-0 cursor-pointer px-1.5 py-1 rounded-md hover:bg-[var(--bg-hover)]"
-                            style={{ color: 'var(--text-secondary)' }}
-                        >
-                            {t('view.library')}
-                        </button>
-                    )}
-
-                    {(activeProject || location.pathname.startsWith('/usage') || location.pathname.startsWith('/models')) && (
-                        <>
-                            <span className="hidden lg:inline" style={{ color: 'var(--border)' }}>/</span>
-                            <span
-                                className="text-[13px] font-medium truncate hidden lg:inline"
-                                style={{ color: 'var(--text-primary)' }}
-                            >
-                                {breadcrumbLeaf}
-                            </span>
-                        </>
-                    )}
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                    <div
-                        role="group"
-                        aria-label={t('common:theme.label')}
-                        className="flex items-center rounded-md p-0.5"
-                        style={{ border: '1px solid var(--border)', backgroundColor: 'var(--bg-panel)' }}
-                    >
-                        {THEMES.map((option) => {
-                            const on = theme === option.key
-                            const ThemeIcon = option.icon
-                            return (
-                                <button
-                                    key={option.key}
-                                    type="button"
-                                    title={t(option.labelKey)}
-                                    aria-label={t(option.ariaKey)}
-                                    aria-pressed={on}
-                                    onClick={() => setTheme(option.key)}
-                                    className="h-6 w-7 rounded-[4px] border-0 flex items-center justify-center cursor-pointer transition-colors hover:text-[var(--text-primary)]"
-                                    style={{
-                                        backgroundColor: on ? 'var(--accent-subtle)' : 'transparent',
-                                        color: on ? 'var(--accent)' : 'var(--text-muted)',
-                                    }}
-                                >
-                                    <ThemeIcon size={14} />
-                                </button>
-                            )
-                        })}
+                        title={t(narrow ? (navOpen ? 'common:action.close' : 'nav.open') : collapsed ? 'nav.expand' : 'nav.collapse')}
+                        aria-label={t(narrow ? (navOpen ? 'common:action.close' : 'nav.open') : collapsed ? 'nav.expand' : 'nav.collapse')}
+                        aria-expanded={narrow ? navOpen : !collapsed} aria-controls="workspace-nav">
+                        {narrow ? <IconMenu size={19} /> : <IconSidebarToggle size={17} />}
+                    </button>}
+                    <Link to="/" className="mf-wordmark" aria-label={t('nav.homeAria')}>
+                        <MangaForgeLogo size={27} /><span>MangaForge</span>
+                    </Link>
+                    <nav className="mf-global-tabs" aria-label={t('nav.studio')}>
+                        {GLOBAL_ITEMS.map(item => <NavLink key={item.path} to={item.path} end={item.path === '/'}>
+                            {t(item.tab)}
+                        </NavLink>)}
+                    </nav>
+                    <div className="mf-preferences">
+                        <div className="mf-theme-segments" role="radiogroup" aria-label={t('common:theme.label')}>
+                            {THEMES.map(({ key, icon: Icon, labelKey, ariaKey }) => (
+                                <label key={key} title={t(labelKey)}>
+                                    <input type="radio" name="studio-theme" value={key} aria-label={t(ariaKey)}
+                                        checked={theme === key} onChange={() => setTheme(key)} />
+                                    <Icon size={16} />
+                                </label>
+                            ))}
+                        </div>
+                        <label className="mf-theme-picker" title={t('common:theme.label')}>
+                            <ActiveThemeIcon size={16} />
+                            <select aria-label={t('common:theme.label')} value={theme}
+                                onChange={e => setTheme(e.target.value as StudioTheme)}>
+                                {THEMES.map(option => <option key={option.key} value={option.key}>{t(option.ariaKey)}</option>)}
+                            </select>
+                        </label>
+                        <div className="mf-language-picker" role="group" aria-label={t('common:language.label')}>
+                            {LOCALES.map(option => <button type="button" key={option.code} lang={option.code}
+                                title={t(option.labelKey)} aria-label={t(option.labelKey)} aria-pressed={locale === option.code}
+                                onClick={() => void changeLocale(option.code)}>{option.short}</button>)}
+                        </div>
+                        <Link className="mf-mast-create" to="/projects?create=1" replace={paperPage === '/projects'}
+                            title={t('nav.createProject')} aria-label={t('nav.createProject')}>
+                            <IconPlus size={16} /><span>{t('nav.createProject')}</span>
+                        </Link>
                     </div>
-
-                    <div
-                        role="group"
-                        aria-label={t('common:language.label')}
-                        className="flex items-center rounded-md p-0.5"
-                        style={{ border: '1px solid var(--border)', backgroundColor: 'var(--bg-panel)' }}
-                    >
-                        {LOCALES.map((option) => {
-                            const on = locale === option.code
-                            return (
-                                <button
-                                    key={option.code}
-                                    type="button"
-                                    lang={option.code}
-                                    title={t(option.labelKey)}
-                                    aria-label={t(option.labelKey)}
-                                    aria-pressed={on}
-                                    onClick={() => changeLocale(option.code)}
-                                    className="h-6 min-w-7 px-1.5 rounded-[4px] border-0 text-[12px] font-medium cursor-pointer transition-colors hover:text-[var(--text-primary)]"
-                                    style={{
-                                        backgroundColor: on ? 'var(--accent-subtle)' : 'transparent',
-                                        color: on ? 'var(--accent)' : 'var(--text-muted)',
-                                    }}
-                                >
-                                    {option.short}
-                                </button>
-                            )
-                        })}
-                    </div>
-
-                    <button
-                        type="button"
-                        aria-label={t('nav.createProject')}
-                        onClick={() => navigate('/projects?create=1')}
-                        className="h-8 px-2.5 rounded-md flex items-center gap-1.5 text-[13px] font-medium cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
-                        style={{
-                            backgroundColor: 'var(--bg-panel)',
-                            border: '1px solid var(--border)',
-                            color: 'var(--text-primary)',
-                        }}
-                    >
-                        <IconPlus size={14} />
-                        <span className="hidden sm:inline">{t('nav.createProject')}</span>
-                    </button>
                 </div>
             </header>
 
@@ -393,18 +286,18 @@ export default function AppLayout() {
                 {drawerOpen && (
                     <div
                         className="fixed inset-0"
-                        style={{ backgroundColor: 'var(--scrim)', zIndex: 'var(--z-modal)' }}
+                        style={{ top: 'var(--mast-height)', backgroundColor: 'var(--scrim)', zIndex: 'var(--z-modal)' }}
                         onClick={() => setNavOpen(false)}
                         aria-hidden="true"
                     />
                 )}
 
-                <aside
+                {(narrow || activeProjectId) && <aside id="workspace-nav" inert={narrow && !navOpen}
                     className={`shrink-0 border-r flex flex-col select-none overflow-y-auto transition-transform duration-200 ${
                         narrow ? 'fixed left-0 bottom-0' : 'relative'
                     }`}
                     style={{
-                        top: narrow ? 'var(--topbar-h)' : undefined,
+                        top: narrow ? 'var(--mast-height)' : undefined,
                         width: narrow ? 'var(--nav-w)' : collapsed ? 'var(--nav-w-collapsed)' : 'var(--nav-w)',
                         zIndex: narrow ? 'var(--z-toast)' : undefined,
                         backgroundColor: 'var(--bg-chrome)',
@@ -415,31 +308,46 @@ export default function AppLayout() {
                     aria-label={t('nav.ariaLabel')}
                 >
                     <nav className="flex-1 py-2">
-                        <SectionHead collapsed={collapsed}>{t('nav.studio')}</SectionHead>
-                        <div className="px-2 space-y-0.5">
-                            {GLOBAL_ITEMS.map((item) => (
-                                <NavItem
-                                    key={item.path}
-                                    active={location.pathname === item.path}
-                                    collapsed={collapsed}
-                                    icon={item.icon}
-                                    label={t(item.labelKey)}
-                                    onClick={() => navigate(item.path)}
-                                />
-                            ))}
-                        </div>
+                        {narrow && <>
+                            <SectionHead collapsed={collapsed}>{t('nav.studio')}</SectionHead>
+                            <div className="px-2 space-y-0.5">
+                                {GLOBAL_ITEMS.map(item => (
+                                    <NavItem
+                                        key={item.path}
+                                        active={location.pathname === item.path}
+                                        collapsed={collapsed}
+                                        icon={item.icon}
+                                        label={t(item.labelKey)}
+                                        onClick={() => navigate(item.path)}
+                                    />
+                                ))}
+                            </div>
+                        </>}
 
                         {activeProjectId ? (
                             <>
-                                <SectionHead collapsed={collapsed}>
-                                    <span title={activeProject?.title}>{activeProject?.title || t('nav.currentProject')}</span>
-                                </SectionHead>
+                                {!collapsed && <div className="mf-project-switch">
+                                    <Select aria-label={t('nav.projectSwitcher')} borderless size="small" value={activeProjectId}
+                                        onChange={value => {
+                                            const project = projects.find(p => p.id === value)
+                                            if (project) navigate(projectWorkspace(project))
+                                            else if (value === '__all__') navigate('/projects')
+                                        }}>
+                                        <Select.Option value="__all__">{t('nav.allProjects')}</Select.Option>
+                                        {activeProject && !projects.some(p => p.id === activeProjectId) &&
+                                            <Select.Option value={activeProject.id}>{activeProject.title}</Select.Option>}
+                                        {projects.map(p => <Select.Option key={p.id} value={p.id} label={p.title}>
+                                            {p.title}<span className="mf-label ml-2">{projectTypeLabel(p)}</span>
+                                        </Select.Option>)}
+                                    </Select>
+                                    {breadcrumbLeaf && <div className="mf-current-view">{breadcrumbLeaf}</div>}
+                                </div>}
                                 <div className="px-2 space-y-0.5">
                                     {PROJECT_VIEW_ITEMS.map((item) => {
                                         const label = viewLabels[item.key] || item.labelKey
                                         const active = item.key === 'novel'
-                                            ? isNovelRoute
-                                            : !isNovelRoute && !isContinuationRoute && !isEpisodeRoute && !isEditorRoute && !isMangaDexRoute && currentView === item.key
+                                            ? routeId === 'novel'
+                                            : isDirectory && currentView === item.key
                                         return (
                                             <NavItem
                                                 key={item.key}
@@ -452,7 +360,7 @@ export default function AppLayout() {
                                         )
                                     })}
                                     <NavItem
-                                        active={isMangaDexRoute}
+                                        active={routeId === 'mangadex'}
                                         collapsed={collapsed}
                                         icon={IconImport}
                                         label={t('nav.mangadexImport')}
@@ -483,19 +391,22 @@ export default function AppLayout() {
                             )
                         )}
                     </nav>
-                </aside>
+                </aside>}
 
-                <main
+                <main ref={main} inert={drawerOpen}
+                    onScroll={!isFullBleedWorkspace ? event => { paperScroll.current.set(location.key, event.currentTarget.scrollTop) } : undefined}
                     className={`flex-1 min-w-0 min-h-0 ${
                         isFullBleedWorkspace ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'
                     }`}
                 >
-                    {isFullBleedWorkspace ? (
+                    {paperPage ? (
+                        <div className="mf-paper"><div className="mf-paper-width mf-global-content"><Outlet /></div></div>
+                    ) : isFullBleedWorkspace ? (
                         <div className="flex-1 min-h-0 flex flex-col">
                             <Outlet />
                         </div>
                     ) : (
-                        <div className="max-w-[1380px] mx-auto px-6 py-6">
+                        <div className="mf-content">
                             <Outlet />
                         </div>
                     )}

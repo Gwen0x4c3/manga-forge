@@ -1,9 +1,11 @@
+import WorkspaceActions from '@/components/WorkspaceActions'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Banner, Button, Input, Select, TextArea, Toast } from '@douyinfe/semi-ui'
+import { Banner, Button, Input, TextArea, Toast } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { novelService } from '@/services/novel'
 import type { NovelBulkRun, NovelChapter, NovelSeries, NovelVisualProfile } from '@/services/novel'
 import { projectService } from '@/services/project'
@@ -479,7 +481,7 @@ function VisualForm({ projectId, profile }: { projectId: string; profile: NovelV
     })
 
     return (
-        <section className="max-w-[960px] space-y-6">
+        <section className="mf-novel-visual space-y-6">
             <div>
                 <h2 className="m-0 text-[16px] font-semibold">{t('visual.title')}</h2>
                 <p className="m-0 mt-1 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{t('visual.description')}</p>
@@ -555,7 +557,7 @@ function VisualView({ projectId }: { projectId: string }) {
     })
     if (visual.isLoading) {
         return (
-            <div className="max-w-[960px] space-y-6" aria-busy="true">
+            <div className="mf-novel-visual space-y-6" aria-busy="true">
                 <div className="mf-skeleton h-5 w-40" />
                 <div className="mf-well space-y-4 p-4">
                     <div className="grid gap-4 md:grid-cols-2">
@@ -664,8 +666,8 @@ function Workspace({ projectId }: { projectId: string }) {
     return (
         <div className="flex-1 min-h-0 flex flex-col">
             <header
-                className="z-[var(--z-sticky)] flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 border-b px-4 lg:px-6"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border)' }}
+                className="mf-work-strip mf-novel-heading z-[var(--z-sticky)] flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 border-b px-4 lg:px-6"
+                style={{ borderColor: 'var(--border)' }}
             >
                 <h1 className="m-0 shrink-0 text-[13px] font-semibold">{t('title')}</h1>
                 {project.data && <p className="mf-title m-0 min-w-0 max-w-[40ch] truncate text-[16px]">{project.data.title}</p>}
@@ -691,11 +693,11 @@ function Workspace({ projectId }: { projectId: string }) {
                         })}
                     </nav>
                 )}
-                <div className="ml-auto flex basis-full flex-wrap items-center justify-end gap-2 py-1 lg:basis-auto lg:shrink-0 lg:py-0">
+                <WorkspaceActions>
                     <Link to={`/projects/${projectId}?view=episodes&source=novel`} className="mf-link text-[13px]">{t('nav.viewEpisodes')}</Link>
                     {tab === 'source' && chapters.length > 0 && importControls}
                     {project.data && <DeleteProjectButton project={project.data} onDeleted={() => navigate('/projects', { replace: true })} />}
-                </div>
+                </WorkspaceActions>
             </header>
             {readingLayout ? (
                 series.data ? (
@@ -703,7 +705,7 @@ function Workspace({ projectId }: { projectId: string }) {
                         importControls={importControls} />
                 ) : <ReadingLayoutSkeleton />
             ) : (
-                <div className="flex-1 min-h-0 space-y-4 overflow-y-auto px-4 py-4 lg:space-y-6 lg:px-6 lg:py-6">
+                <div key={tab} className="mf-work-inset flex-1 min-h-0 space-y-4 overflow-y-auto lg:space-y-6">
                     {(project.isLoading || series.isLoading) && <BlockSkeleton />}
                     {(project.isError || series.isError) && <Banner type="danger" description={t('source.loadError')} closeIcon={null} />}
                     {project.isSuccess && !exists && (

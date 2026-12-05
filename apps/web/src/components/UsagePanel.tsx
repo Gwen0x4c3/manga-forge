@@ -1,8 +1,10 @@
+import './usage.css'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Select, Table, Tag, Tooltip } from '@douyinfe/semi-ui'
+import { Button, Table, Tag, Tooltip } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { usageService } from '@/services/project'
 import type { UsageByModelItem, UsageRecordItem } from '@/services/project'
 import { IconRefresh } from "@/components/StudioIcons"
@@ -46,7 +48,7 @@ const KIND_COLORS: Record<string, 'blue' | 'orange' | 'grey'> = {
     embedding: 'grey',
 }
 
-export function formatTokens(n: number): string {
+function formatTokens(n: number): string {
     if (!n) return '0'
     if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)} B`
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} M`
@@ -54,7 +56,7 @@ export function formatTokens(n: number): string {
     return String(n)
 }
 
-export function formatDuration(ms: number): string {
+function formatDuration(ms: number): string {
     if (!ms) return '0 ms'
     if (ms < 1000) return `${ms} ms`
     if (ms < 60_000) return `${(ms / 1000).toFixed(2)} s`
@@ -92,11 +94,12 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
         refetch: refetchRecords,
         isFetching: recordsFetching,
     } = useQuery({
-        queryKey: ['usage-records', projectId, episodeId, kindFilter, modelFilter, page, pageSize],
+        queryKey: ['usage-records', projectId, episodeId, days, kindFilter, modelFilter, page, pageSize],
         queryFn: () =>
             usageService.records({
                 project_id: projectId,
                 episode_id: episodeId,
+                days,
                 kind: kindFilter,
                 model: modelFilter,
                 page,
@@ -106,9 +109,13 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
 
     const totals = summary?.totals
     const byModel = summary?.by_model || []
-    const daily = summary?.daily || []
+    const recordedDays = summary?.daily ?? []
+    const daily = days === undefined ? recordedDays.slice(-30) : recordedDays
+    const [metric, setMetric] = useState<'tokens' | 'images'>('tokens')
+    const [inspectedDate, setInspectedDate] = useState('')
+    const inspected = daily.find(d => d.date === inspectedDate) ?? daily.at(-1)
     const records = recordsData?.items || []
-    const maxDailyTokens = Math.max(1, ...daily.map((d) => d.total_tokens))
+    const peak = Math.max(0, ...daily.map(d => metric === 'tokens' ? d.total_tokens : d.image_count))
 
     const modelOptions = Array.from(new Set(byModel.map((m) => m.model)))
 
@@ -436,23 +443,17 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
     ]
 
     return (
-        <div className="space-y-6">
-            {/* Top Controls Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                    <Select
-                        size="small"
-                        value={days ?? 0}
-                        onChange={(v) => {
-                            const n = Number(v)
-                            setDays(n > 0 ? n : undefined)
-                        }}
-                        style={{ width: 120 }}
-                    >
-                        <Select.Option value={0}>{t('range.all')}</Select.Option>
-                        <Select.Option value={7}>{t('range.last7')}</Select.Option>
-                        <Select.Option value={30}>{t('range.last30')}</Select.Option>
-                    </Select>
+        <div className="mf-usage-report">
+            <div className="mf-usage-controls">
+                <div className="mf-usage-range">
+                    <div className="mf-project-filters" role="group" aria-label={t('range.label')}>
+                        {([['all', undefined], ['last7', 7], ['last30', 30]] as const).map(([key, period]) => (
+                            <button key={key} type="button" aria-pressed={days === period}
+                                onClick={() => { setDays(period); setPage(1); setModelFilter(undefined) }}>
+                                {t(`range.${key}` as const)}
+                            </button>
+                        ))}
+                    </div>
                     <span className="text-[12px] text-[var(--text-muted)]">
                         {t('totalDuration')} <span className="mf-num">{formatDuration(totals?.total_duration_ms || 0)}</span>
                     </span>
@@ -489,11 +490,11 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                     ))}
                 </div>
             ) : totals ? (
-                <div className="grid grid-cols-2 gap-y-6 xl:grid-cols-4 xl:divide-x xl:divide-[var(--border)]">
-                    <div className="space-y-1 pr-6">
+                <div className="mf-usage-stats">
+                    <div className="mf-usage-stat">
                         <div className="mf-label">{t('stats.totalTokens')}</div>
                         <Tooltip content={t('stats.exactTotal', { count: (totals?.total_tokens || 0).toLocaleString(i18n.language) })}>
-                            <div className="mf-num text-[20px] font-semibold text-[var(--text-primary)]">
+                            <div className="mf-usage-figure">
                                 {formatTokens(totals?.total_tokens || 0)}
                             </div>
                         </Tooltip>
@@ -503,15 +504,10 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         </div>
                     </div>
 
-                    <div className="space-y-1 xl:px-6">
+                    <div className="mf-usage-stat">
                         <div className="mf-label">{t('stats.cacheHitRate')}</div>
-                        <div className="flex items-baseline gap-2">
-                            <span
-                                className="mf-num text-[20px] font-semibold"
-                                style={{
-                                    color: (totals?.cache_hit_rate || 0) >= 30 ? 'var(--status-ok)' : 'var(--text-primary)',
-                                }}
-                            >
+                        <div className="flex flex-wrap items-baseline gap-2">
+                            <span className="mf-usage-figure">
                                 {(totals?.cache_hit_rate || 0).toFixed(1)}%
                             </span>
                             <span className="text-[12px] text-[var(--text-muted)]">{t('stats.cacheReadOverInput')}</span>
@@ -531,10 +527,10 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         </div>
                     </div>
 
-                    <div className="space-y-1 xl:px-6">
+                    <div className="mf-usage-stat">
                         <div className="mf-label">{t('stats.requests')}</div>
                         <div className="flex items-baseline gap-1.5">
-                            <span className="mf-num text-[20px] font-semibold text-[var(--text-primary)]">
+                            <span className="mf-usage-figure">
                                 {totals?.llm_calls || 0}
                             </span>
                             <span className="text-[12px] text-[var(--text-muted)]">{t('stats.callsUnit')}</span>
@@ -547,10 +543,10 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         </div>
                     </div>
 
-                    <div className="space-y-1 xl:pl-6">
+                    <div className="mf-usage-stat">
                         <div className="mf-label">{t('stats.imageRecords')}</div>
                         <div className="flex items-baseline gap-1.5">
-                            <span className="mf-num text-[20px] font-semibold text-[var(--text-primary)]">
+                            <span className="mf-usage-figure">
                                 {totals?.total_images || 0}
                             </span>
                             <span className="text-[12px] text-[var(--text-muted)]">{t('stats.imagesUnit')}</span>
@@ -566,61 +562,53 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                 </div>
             ) : null}
 
-            {/* Daily Trend (when data exists) */}
-            {daily.length > 0 && (
-                <section className="space-y-2">
-                    <h3 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
-                        {t('trend.title')} <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{t('trend.days', { count: daily.length })}</span>
-                    </h3>
-                    <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-panel)] p-4">
-                        <div className="flex h-24 items-end gap-2 overflow-x-auto pb-1">
-                            {daily.slice(-21).map((d) => {
-                                const hPct = Math.max(6, Math.round((d.total_tokens / maxDailyTokens) * 100))
-                                const cachePct =
-                                    d.total_tokens > 0 ? Math.round((d.cache_read_tokens / d.total_tokens) * 100) : 0
-                                return (
-                                    <Tooltip
-                                        key={d.date}
-                                        content={t('trend.tooltip', { date: d.date, tokens: formatTokens(d.total_tokens), cacheRead: formatTokens(d.cache_read_tokens), count: d.llm_calls, images: d.image_count })}
-                                    >
-                                        <div className="flex flex-col items-center gap-1 min-w-[28px] flex-1 max-w-[48px] h-full justify-end">
-                                            <div
-                                                className="w-full rounded-[2px] relative overflow-hidden"
-                                                style={{
-                                                    height: `${hPct}%`,
-                                                    backgroundColor: 'var(--accent)',
-                                                }}
-                                            >
-                                                <div
-                                                    className="absolute bottom-0 left-0 right-0"
-                                                    style={{
-                                                        height: `${Math.min(100, cachePct)}%`,
-                                                        backgroundColor: 'var(--status-ok)',
-                                                        opacity: 0.7,
-                                                    }}
-                                                />
-                                            </div>
-                                            <span className="mf-num text-[12px] text-[var(--text-muted)]">
-                                                {d.date.slice(5)}
-                                            </span>
-                                        </div>
-                                    </Tooltip>
-                                )
-                            })}
+            {inspected && (
+                <section className="mf-usage-trend">
+                    <header>
+                        <h2>{t('trend.title')} <small>{t(daily.length < recordedDays.length ? 'trend.latestActiveDays' : 'trend.days', { count: daily.length })}</small></h2>
+                        <div role="group" aria-label={t('trend.metric')} className="mf-project-filters">
+                            {(['tokens', 'images'] as const).map(value => (
+                                <button key={value} type="button" aria-pressed={metric === value}
+                                    onClick={() => setMetric(value)}>{t(`trend.${value}` as const)}</button>
+                            ))}
                         </div>
-                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--text-secondary)]">
-                            <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--accent)' }} />{t('trend.legendTotal')}</span>
-                            <span className="flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--status-ok)' }} />{t('trend.legendCache')}</span>
+                    </header>
+                    <div className="mf-chart">
+                        <div className="mf-chart-scale" aria-hidden="true">
+                            <span>{metric === 'tokens' ? formatTokens(peak) : peak}</span><span>0</span>
+                        </div>
+                        <div className="mf-chart-scroll">
+                            <div className="mf-chart-bars">
+                                {daily.map(d => {
+                                    const value = metric === 'tokens' ? d.total_tokens : d.image_count
+                                    const label = t('trend.tooltip', { date: d.date, tokens: formatTokens(d.total_tokens), cacheRead: formatTokens(d.cache_read_tokens), count: d.llm_calls, images: d.image_count })
+                                    return (
+                                        <button key={d.date} type="button" aria-label={label} aria-pressed={inspected.date === d.date}
+                                            onFocus={() => setInspectedDate(d.date)} onPointerEnter={() => setInspectedDate(d.date)}
+                                            onClick={() => setInspectedDate(d.date)}>
+                                            <span className="mf-chart-bar" style={{ height: (peak ? value / peak * 100 : 0) + '%' }}>
+                                                {metric === 'tokens' && value > 0 && <i style={{ height: Math.min(100, d.cache_read_tokens / value * 100) + '%' }} />}
+                                            </span>
+                                            <time dateTime={d.date}>{d.date.slice(5)}</time>
+                                        </button>
+                                    )
+                                })}
+                            </div>
                         </div>
                     </div>
+                    <footer>
+                        <span className="mf-chart-key">{t(metric === 'tokens' ? 'trend.legendTotal' : 'trend.images')}</span>
+                        {metric === 'tokens' && <span className="mf-chart-key cache">{t('trend.legendCache')}</span>}
+                        <span className="mf-chart-reading">{t('trend.tooltip', { date: inspected.date, tokens: formatTokens(inspected.total_tokens), cacheRead: formatTokens(inspected.cache_read_tokens), count: inspected.llm_calls, images: inspected.image_count })}</span>
+                    </footer>
                 </section>
             )}
 
             {/* Breakdown by Model */}
             <section className="space-y-2.5">
-                <h3 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
+                <h2>
                     {t('byModel.title')} <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{byModel.length}</span>
-                </h3>
+                </h2>
                 <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-panel)] overflow-hidden">
                     {byModel.length === 0 ? (
                         <div className="mf-empty">
@@ -629,6 +617,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         </div>
                     ) : (
                         <Table
+                            scroll={{ x: 980 }}
                             size="small"
                             rowKey={(r?: UsageByModelItem) => `${r?.kind}-${r?.provider}-${r?.model}`}
                             columns={modelColumns}
@@ -642,12 +631,13 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
             {/* Detailed Call & Image Generation Logs */}
             <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
+                    <h2>
                         {t('records.title')} <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{recordsData?.total || 0}</span>
-                    </h3>
+                    </h2>
                     <div className="flex flex-wrap items-center gap-2">
                         <Select
                             size="small"
+                            aria-label={t('col.kind')}
                             value={kindFilter || ''}
                             onChange={(v) => {
                                 setKindFilter(v ? String(v) : undefined)
@@ -662,6 +652,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
                         </Select>
                         <Select
                             size="small"
+                            aria-label={t('col.model')}
                             value={modelFilter || ''}
                             onChange={(v) => {
                                 setModelFilter(v ? String(v) : undefined)
@@ -688,6 +679,7 @@ export default function UsagePanel({ projectId, episodeId }: Props) {
 
                 <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-panel)] overflow-hidden">
                     <Table
+                        scroll={{ x: 1250 }}
                         size="small"
                         rowKey="id"
                         loading={recordsLoading}

@@ -4,13 +4,13 @@ import {
     Button,
     Checkbox,
     Input,
-    Select,
     Spin,
     Table,
     TextArea,
     Tag,
     Toast,
 } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { branchService, importService } from '@/services/project'
@@ -168,8 +168,8 @@ export default function MangaDexImportPage() {
     const progressPct = progressTotal > 0 ? Math.min(100, Math.round((progressDone / progressTotal) * 100)) : 0
 
     return (
-        <div className="space-y-8">
-            <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="mf-import-page space-y-8">
+            <header className="mf-page-heading flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div className="space-y-1">
                     <Button icon={<IconArrowLeft size={14} />} theme="borderless" onClick={() => navigate(`/projects/${projectId}`)}>
                         {t('backToProject')}
@@ -184,10 +184,11 @@ export default function MangaDexImportPage() {
                 </Button>
             </header>
 
-            <div className="space-y-2 rounded-[var(--radius-md)] bg-[var(--bg-elevated)] px-4 py-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+            <div className="mf-import-entry">
+            <aside className="mf-import-notes">
                 <div>{t('notice.language')}</div>
                 <div>{t('notice.auth')}</div>
-            </div>
+            </aside>
 
             <section className="max-w-[640px] space-y-4">
                 <div className="space-y-1.5">
@@ -251,6 +252,7 @@ export default function MangaDexImportPage() {
                     </div>
                 </div>
             </section>
+            </div>
 
             <section className="space-y-4">
                 <div className="flex items-center justify-between">

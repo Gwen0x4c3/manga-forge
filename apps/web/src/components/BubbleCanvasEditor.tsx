@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Button, Input, TextArea, Select, Slider, Toast } from '@douyinfe/semi-ui'
+import { Button, Input, TextArea, Slider, Toast } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { storageFileUrl } from '@/services/project'
 import type { BubbleCustomBox, BubbleLayoutItem, ComposedPage, GenerationRun, Storyboard } from '@/services/project'
 import ResizableInspector from './ResizableInspector'

@@ -12,10 +12,10 @@
   "theme": {
     "label": "界面主题",
     "light": "浅色",
-    "dark": "深色",
+    "dark": "深夜",
     "sepia": "护眼",
     "lightAria": "浅色主题",
-    "darkAria": "深色主题",
+    "darkAria": "深夜模式",
     "sepiaAria": "护眼主题"
   },
   "action": {
@@ -52,7 +52,8 @@
     "import": "导入",
     "export": "导出",
     "selectAll": "全选",
-    "clear": "清空"
+    "clear": "清空",
+    "tools": "工具"
   },
   "state": {
     "empty": "暂无数据",
@@ -64,6 +65,11 @@
     "unknown": "未知"
   },
   "project": {
+    "filter": {
+      "all": "全部",
+      "manga": "漫画",
+      "novel": "小说"
+    },
     "type": {
       "manga": "漫画创作",
       "novel": "小说改编",

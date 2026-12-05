@@ -177,7 +177,8 @@
     "descriptionPlaceholder": "导入连载章节并执行多模态理解后，系统将自动提取人物/道具/场景设定、主线脉络与伏笔。",
     "concurrencyTooltip": "单话内多模态读图与裁剪并发度（话间始终严格串行；高并发 API 服务商建议调至 3x～6x）",
     "concurrencyAria": "单话理解并发度",
-    "languageAria": "记忆与输出偏好语言"
+    "languageAria": "记忆与输出偏好语言",
+    "manageProject": "管理作品"
   },
   "concurrency": {
     "option": "并发 {{value}}x",

@@ -1,5 +1,6 @@
 {
-  "title": "Projects",
+  "title": "Project library",
+  "loadError": "Couldn’t load the project library",
   "countLabel_one": "project",
   "countLabel_other": "projects",
   "search": {
@@ -11,7 +12,7 @@
   },
   "create": {
     "manga": "New manga",
-    "novel": "New novel adaptation",
+    "novel": "Adapt a novel",
     "modalTitleManga": "New manga project",
     "modalTitleNovel": "New novel adaptation project",
     "typeAriaLabel": "New project type",

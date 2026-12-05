@@ -1,5 +1,6 @@
 {
   "title": "连载作品库",
+  "loadError": "作品库加载失败",
   "countLabel": "部作品",
   "search": {
     "placeholder": "检索作品名…"
@@ -9,8 +10,8 @@
     "all": "全部作品"
   },
   "create": {
-    "manga": "新建漫画作品",
-    "novel": "新建小说改编",
+    "manga": "新建漫画",
+    "novel": "改编小说",
     "modalTitleManga": "新建连载漫画项目",
     "modalTitleNovel": "新建小说改编项目",
     "typeAriaLabel": "新作品类型",

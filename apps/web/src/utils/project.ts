@@ -1,6 +1,11 @@
 import type { Project } from '@/services/project'
 import i18n from '@/i18n'
 
+export function splitProjectTitle(title: string) {
+    const [name, ...editions] = title.split(/\s+·\s+/)
+    return { name, edition: editions.join(' · ') }
+}
+
 export function projectWorkspace(project: Project) {
     return `/projects/${project.id}${project.workspace_kind === 'novel' ? '/novel' : '?view=episodes'}`
 }

@@ -42,5 +42,11 @@
     "usage": "Model usage & render log",
     "library": "Projects",
     "overview": "Overview"
+  },
+  "masthead": {
+    "home": "Workbench",
+    "library": "Library",
+    "models": "Models",
+    "usage": "Usage"
   }
 }

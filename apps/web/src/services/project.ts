@@ -1113,6 +1113,7 @@ export const usageService = {
     summary: (params?: { project_id?: string; episode_id?: string; days?: number }) =>
         api.get<UsageSummaryResponse>('/usage/summary', { params }),
     records: (params?: {
+        days?: number
         project_id?: string
         episode_id?: string
         kind?: string

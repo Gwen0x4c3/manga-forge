@@ -44,7 +44,7 @@
   },
   "header": {
     "title": "Models & providers",
-    "subtitle": "Configure providers and the Flow extension here, then assign reasoning, vision, image and embedding models to each role.",
+    "subtitle": "Assign models to writing, vision and artwork, and manage connected providers.",
     "refresh": "Refresh status",
     "addCustom": "Add custom provider",
     "loadFailed": "Failed to load the provider list. Please try again later.",
@@ -139,5 +139,12 @@
     "connectOk": "Connected: ",
     "connectFail": "Connection failed: ",
     "latency": " ({{ms}} ms)"
+  },
+  "sections": {
+    "label": "Model settings",
+    "routing": "Model roles",
+    "providers": "Connected providers",
+    "presets": "Provider catalog",
+    "modelOptions": "Model choices"
   }
 }

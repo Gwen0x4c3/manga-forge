@@ -1,3 +1,5 @@
+import ProjectCover from '@/components/ProjectCover'
+import WorkspaceActions from '@/components/WorkspaceActions'
 import { continuePageArt } from '@/utils/renderArt'
 import { canStartNovelContinuation, formatEpisodeLabel } from '@/utils/episode'
 import { projectTypeLabel } from '@/utils/project'
@@ -11,7 +13,6 @@ import {
     Tag,
     Modal,
     Form,
-    Select,
     Toast,
     Input,
     TextArea,
@@ -21,6 +22,7 @@ import {
     Banner,
     Tooltip,
 } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import type { TagColor } from '@douyinfe/semi-ui/lib/es/tag'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -272,7 +274,8 @@ function AssetGridSkeleton({ count = 8 }: { count?: number }) {
 
 export default function ProjectDetail() {
     const { t } = useTranslation(['projectDetail', 'common'])
-    const { id: projectId } = useParams<{ id: string }>()
+    const { t: layoutLabel } = useTranslation('layout')
+    const { projectId } = useParams<{ projectId: string }>()
     const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
     const sourceParam = searchParams.get('source')
@@ -446,6 +449,13 @@ export default function ProjectDetail() {
     )
 
     const episodes = useMemo(() => episodesData?.items || [], [episodesData])
+    const episodeOptions = useMemo(() => episodes.map((episode) => ({
+        value: episode.id,
+        label: t('episodeOption', {
+            number: episode.label,
+            title: episode.title || (STATUS_META[episode.status] ? t(STATUS_META[episode.status].label) : episode.status),
+        }),
+    })), [episodes, t])
     const unanalyzedCount = useMemo(
         () => episodes.filter((e) => e.status === 'imported').length,
         [episodes],
@@ -1178,6 +1188,11 @@ export default function ProjectDetail() {
         activeView === 'qa' ||
         (activeView === 'pits' && pitViewMode === 'timeline')
     // The pits table renders inside the full-bleed shell, so it owns its scrolling and padding.
+    const viewTitle = {
+        story: layoutLabel(hasSourceMemory ? 'breadcrumb.continuationStory' : 'view.story'),
+        assets: layoutLabel('view.assets'), branches: layoutLabel('view.branches'),
+        usage: layoutLabel('view.projectUsage'), pits: layoutLabel('view.pits'),
+    }[activeView]
     const isPitsTable = activeView === 'pits' && pitViewMode === 'table'
     const directoryLoading = sourceGroup ? filtered.isLoading : episodesLoading
     const directoryError = sourceGroup ? filtered.isError : episodesError
@@ -1232,23 +1247,30 @@ export default function ProjectDetail() {
                     </div>
                 </div>
             ) : (
-                <div className={isPitsTable ? 'max-w-[1380px] mx-auto px-6 py-6 space-y-6' : 'space-y-6'}>
+                <div className={isPitsTable ? 'mf-content space-y-6' : 'space-y-6'}>
                     {/* Page header: the work, its description, its figures, and the actions */}
-                    <header className="space-y-3">
-                        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                            <div className="min-w-0 flex-1 space-y-2">
+                    {viewTitle ? (
+                        <header className="mf-page-heading mf-section-heading">
+                            <Link to={`/projects/${projectId}?view=episodes`} className="mf-crumb">{project.title}</Link>
+                            <h1>{viewTitle}</h1>
+                        </header>
+                    ) : <header className="mf-page-heading mf-directory-heading space-y-3">
+                        <div className="mf-directory-book">
+                            {project.cover_image_path && <div className="mf-directory-cover"><ProjectCover project={project} /></div>}
+                            <div className="min-w-0 space-y-2">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <h1 className="mf-title m-0 text-[24px]">{project.title}</h1>
+                                    {projectTypeLabel(project).split(' / ').map(label => <Tag key={label}>{label}</Tag>)}
                                     {storyBible?.art_style && <Tag>{t('header.artStyleAnchored')}</Tag>}
-                                    {projectTypeLabel(project).split(' / ').map((label) => (
-                                        <Tag key={label}>{label}</Tag>
-                                    ))}
                                 </div>
-                                <p className="m-0 max-w-[72ch] text-[14px] leading-relaxed text-[var(--text-secondary)]">
-                                    {project.description || t('header.descriptionPlaceholder')}
-                                </p>
+                                <h1 className="m-0">{project.title}</h1>
+                                {project.description && <p className="m-0 max-w-[80ch] text-[14px] leading-relaxed text-[var(--text-secondary)]">{project.description}</p>}
                             </div>
-                            <div className="flex shrink-0 flex-wrap items-center gap-2 xl:justify-end">
+                        </div>
+                        <div className="mf-directory-commands">
+                            <Button theme="solid" icon={<IconForward />} disabled={episodes.length === 0} onClick={() => openContinueModal()}>
+                                {t('action.continueNext')}
+                            </Button>
+                            <WorkspaceActions label={t('header.manageProject')}>
                                     <Button
                                         theme="light"
                                         icon={<IconLink />}
@@ -1283,16 +1305,8 @@ export default function ProjectDetail() {
                                     >
                                         {t('action.understandAll')}{unanalyzedCount > 0 ? ` (${unanalyzedCount})` : ''}
                                     </Button>
-                                    <Button
-                                        icon={<IconForward />}
-                                        theme={activeView === 'episodes' ? 'solid' : 'light'}
-                                        disabled={episodes.length === 0}
-                                        onClick={() => openContinueModal()}
-                                    >
-                                        {t('action.continueNext')}
-                                    </Button>
                                     <DeleteProjectButton project={project} onDeleted={() => navigate('/projects', { replace: true })} />
-                                </div>
+                            </WorkspaceActions>
                         </div>
                         <dl className="m-0 flex flex-wrap items-baseline gap-x-6 gap-y-1">
                             <Stat label={t('stat.episodes')} value={episodesData?.total || 0} unit={t('unit.episode')} />
@@ -1326,10 +1340,10 @@ export default function ProjectDetail() {
                                 </dd>
                             </div>
                         </dl>
-                    </header>
+                    </header>}
 
                     {/* Whole-book understanding progress */}
-                    {understandProgress && understandProgress.total_episodes > 0 && (
+                    {(activeView === 'episodes' || understandProgress?.active) && understandProgress && understandProgress.total_episodes > 0 && (
                         <div className="mf-well px-4">
                             <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[12px]">
                                 {understandProgress.active ? (
@@ -1462,7 +1476,7 @@ export default function ProjectDetail() {
                                         </Select>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
                                     <Link to={`/projects/${projectId}/continuations`} className="mf-link text-[13px]">{t('episodes.continuationPlans')}</Link>
                                     {understoodCount > 0 && (
                                         <Button
@@ -1536,7 +1550,7 @@ export default function ProjectDetail() {
 
                     {/* VIEW: STORY BIBLE & MAIN PLOTLINE */}
                     {activeView === 'story' && (
-                        <section className="max-w-[880px] space-y-6">
+                        <section className="mf-reference-sheet space-y-6">
                             {hasSourceMemory && (
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <h2 className="mf-title m-0 text-[20px]">{t('story.continuationTitle')}</h2>
@@ -1804,7 +1818,7 @@ export default function ProjectDetail() {
 
                     {/* VIEW: VISUAL ASSETS GALLERY */}
                     {activeView === 'assets' && (
-                        <section className="space-y-4">
+                        <section className="mf-reference-sheet space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Select
@@ -2235,9 +2249,9 @@ export default function ProjectDetail() {
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <Form.Select field="category" label={t('importModal.category')} style={{ width: '100%' }} initValue="regular">
-                            <Select.Option value="regular">{t('category.regular')}</Select.Option>
-                            <Select.Option value="special">{t('category.special')}</Select.Option>
-                            <Select.Option value="extra">{t('category.extra')}</Select.Option>
+                            <Select.Option key={t('category.regular')} value="regular">{t('category.regular')}</Select.Option>
+                            <Select.Option key={t('category.special')} value="special">{t('category.special')}</Select.Option>
+                            <Select.Option key={t('category.extra')} value="extra">{t('category.extra')}</Select.Option>
                         </Form.Select>
                         <Form.Input field="title" label={t('importModal.titleField')} />
                     </div>
@@ -2423,13 +2437,7 @@ export default function ProjectDetail() {
                     <Form.Input field="title" label={t('pitModal.titleField')} rules={[{ required: true }]} />
                     <Form.TextArea field="description" label={t('pitModal.descriptionField')} rows={3} />
                     <Form.InputNumber field="priority" label={t('pitModal.priorityField')} min={0} max={10} />
-                    <Form.Select field="introduced_episode_id" label={t('pitModal.introducedField')} style={{ width: '100%' }} rules={[{ required: true }]}>
-                        {episodes.map((e: Episode) => (
-                            <Select.Option key={e.id} value={e.id}>
-                                {t('episodeOption', { number: e.label, title: e.title || e.status })}
-                            </Select.Option>
-                        ))}
-                    </Form.Select>
+                    <Form.Select field="introduced_episode_id" label={t('pitModal.introducedField')} style={{ width: '100%' }} rules={[{ required: true }]} optionList={episodeOptions} />
                     <Form.Input field="trigger_hint" label={t('pitModal.triggerHintField')} />
                     <div className="flex justify-end gap-2 mt-4">
                         <Button onClick={() => setShowCreatePit(false)}>{t('common:action.cancel')}</Button>
@@ -2464,13 +2472,7 @@ export default function ProjectDetail() {
                             <div className="mb-1 font-semibold text-[var(--text-primary)]">{resolvingPit.title}</div>
                             <div>{resolvingPit.description}</div>
                         </div>
-                        <Form.Select field="resolved_episode_id" label={t('resolveModal.episodeField')} style={{ width: '100%' }} rules={[{ required: true }]}>
-                            {episodes.map((e: Episode) => (
-                                <Select.Option key={e.id} value={e.id}>
-                                    {t('episodeOption', { number: e.label, title: e.title || e.status })}
-                                </Select.Option>
-                            ))}
-                        </Form.Select>
+                        <Form.Select field="resolved_episode_id" label={t('resolveModal.episodeField')} style={{ width: '100%' }} rules={[{ required: true }]} optionList={episodeOptions} />
                         <div className="flex justify-end gap-2 mt-4">
                             <Button onClick={() => setShowResolvePit(false)}>{t('common:action.cancel')}</Button>
                             <Button htmlType="submit" theme="solid" loading={resolvePitMutation.isPending}>
@@ -2649,7 +2651,7 @@ export default function ProjectDetail() {
                 >
                     <Form.Select field="type" label={t('createAssetModal.typeField')} style={{ width: '100%' }} rules={[{ required: true }]}>
                         {ASSET_TYPE_OPTIONS.map((opt) => (
-                            <Select.Option key={opt.value} value={opt.value}>
+                            <Select.Option key={t(opt.label)} value={opt.value}>
                                 {t(opt.label)}
                             </Select.Option>
                         ))}
@@ -2841,13 +2843,7 @@ export default function ProjectDetail() {
                         })
                     }}
                 >
-                    <Form.Select field="episode_id" label={t('forkModal.episodeField')} style={{ width: '100%' }} rules={[{ required: true }]}>
-                        {episodes.map((e: Episode) => (
-                            <Select.Option key={e.id} value={e.id}>
-                                {t('episodeOption', { number: e.label, title: e.title || e.status })}
-                            </Select.Option>
-                        ))}
-                    </Form.Select>
+                    <Form.Select field="episode_id" label={t('forkModal.episodeField')} style={{ width: '100%' }} rules={[{ required: true }]} optionList={episodeOptions} />
                     <Form.Input field="branch_name" label={t('forkModal.nameField')} placeholder={t('forkModal.namePlaceholder')} rules={[{ required: true }]} />
                     <Form.TextArea field="description" label={t('forkModal.descriptionField')} />
                     <div className="flex justify-end gap-2 mt-4">

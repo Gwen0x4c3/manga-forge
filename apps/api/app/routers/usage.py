@@ -29,6 +29,7 @@ async def get_usage_summary(
 async def list_usage_records(
     project_id: str | None = Query(None),
     episode_id: str | None = Query(None),
+    days: int | None = Query(None, ge=1, le=365),
     kind: str | None = Query(None, description="llm|embedding|image"),
     model: str | None = Query(None),
     operation: str | None = Query(None),
@@ -41,6 +42,7 @@ async def list_usage_records(
         db,
         project_id=project_id,
         episode_id=episode_id,
+        days=days,
         kind=kind,
         model=model,
         operation=operation,

@@ -1,12 +1,15 @@
+import './models.css'
+import PageHeader from '@/layouts/PageHeader'
 import FlowBrowserPair, { browserStatus } from '@/components/FlowBrowserPair'
-import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Checkbox, Input, Modal, Popconfirm, Select, Tag, Toast } from '@douyinfe/semi-ui'
+import { Button, Checkbox, Input, Modal, Popconfirm, Tag, Toast } from '@douyinfe/semi-ui'
+import Select from '@/i18n/LocalizedSelect'
 import { providerService } from '@/services/project'
 import type { ModelProviderItem, ProviderPreset, RoleBindingItem } from '@/services/project'
-import { IconDelete, IconEdit, IconPlus, IconRefresh, IconExternal } from "@/components/StudioIcons"
+import { IconDelete, IconEdit, IconPlus, IconRefresh, IconExternal } from '@/components/StudioIcons'
 
 const ROLE_META = {
     main_llm: { title: 'roles.main_llm.title', subtitle: 'roles.main_llm.subtitle' },
@@ -35,6 +38,7 @@ function formatCtx(ctx?: number | null): string {
 
 export default function ModelsPage() {
     const queryClient = useQueryClient()
+    const location = useLocation()
     const [searchParams, setSearchParams] = useSearchParams()
     const { data, isLoading, isError, refetch, isFetching } = useQuery({
         queryKey: ['providers-overview'],
@@ -58,6 +62,7 @@ export default function ModelsPage() {
     const [activateRoles, setActivateRoles] = useState<string[]>(['main_llm'])
     const [testing, setTesting] = useState(false)
     const [testResult, setTestResult] = useState<{ ok: boolean; latency_ms: number; message: string } | null>(null)
+    const [openedFlowRequest, setOpenedFlowRequest] = useState<string>()
 
     // Per-role draft selections
     const [roleDrafts, setRoleDrafts] = useState<
@@ -72,7 +77,16 @@ export default function ModelsPage() {
     const flowPreset = presetByKey.get('google_flow_browser')
     const flowAccounts = providers.filter(p => p.preset_key === 'google_flow_browser' && p.enabled)
 
-    const openPresetModal = useCallback((preset: ProviderPreset) => {
+    const sections = [
+        { id: 'routing', title: t('sections.routing'), count: roles.length },
+        { id: 'providers', title: t('sections.providers'), count: providers.length },
+        { id: 'presets', title: t('sections.presets'), count: presets.length },
+        ...(flowPreset ? [{ id: 'flow-accounts', title: 'Google Flow', count: flowAccounts.length }] : []),
+    ]
+    const requested = searchParams.get('section') || location.hash.slice(1)
+    const section = sections.find(item => item.id === requested)?.id || 'routing'
+
+    function openPresetModal(preset: ProviderPreset) {
         setEditingProvider(null)
         setActivePreset(preset)
         setFormName(preset.name)
@@ -86,9 +100,9 @@ export default function ModelsPage() {
         setActivateRoles(defaultRoles)
         setTestResult(null)
         setModalOpen(true)
-    }, [])
+    }
 
-    const openEditModal = useCallback((p: ModelProviderItem) => {
+    function openEditModal(p: ModelProviderItem) {
         const preset = data?.presets.find(item => item.key === p.preset_key) || null
         setEditingProvider(p)
         setActivePreset(preset)
@@ -108,18 +122,24 @@ export default function ModelsPage() {
                 : null,
         )
         setModalOpen(true)
-    }, [data?.presets])
+    }
+
+    // A deep link opens a draft once, even while provider data refreshes in the background.
+    const flowTarget = searchParams.get('flow')
+    if (flowTarget && data && openedFlowRequest !== location.key) {
+        setOpenedFlowRequest(location.key)
+        const existing = providers.find(p => p.preset_key === 'google_flow_browser' && p.id === flowTarget)
+        if (existing) openEditModal(existing)
+        else if (flowTarget === 'new' && flowPreset) openPresetModal(flowPreset)
+    }
 
     useEffect(() => {
-        const target = searchParams.get('flow')
-        if (!target || !data) return
-        const existing = data.providers.find(p => p.preset_key === 'google_flow_browser' && p.id === target)
-        if (existing) openEditModal(existing)
-        else if (target === 'new' && flowPreset) openPresetModal(flowPreset)
+        if (!flowTarget || openedFlowRequest !== location.key) return
         const next = new URLSearchParams(searchParams)
         next.delete('flow')
+        next.set('section', 'flow-accounts')
         setSearchParams(next, { replace: true })
-    }, [data, flowPreset, searchParams, setSearchParams, openEditModal, openPresetModal])
+    }, [flowTarget, openedFlowRequest, location.key, searchParams, setSearchParams])
 
     const saveMutation = useMutation({
         mutationFn: async () => {
@@ -254,7 +274,7 @@ export default function ModelsPage() {
             <div className="space-y-8">
                 <div className="space-y-2">
                     <div className="mf-skeleton h-6 w-48" />
-                    <div className="mf-skeleton h-4 w-96" />
+                    <div className="mf-skeleton h-4 w-full max-w-96" />
                 </div>
                 <div className="space-y-3">
                     <div className="mf-skeleton h-4 w-40" />
@@ -271,32 +291,19 @@ export default function ModelsPage() {
     }
 
     return (
-        <div className="space-y-8">
-            <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div className="space-y-1.5">
-                    <h1 className="text-[24px] font-semibold m-0 text-[var(--text-primary)]">
-                        {t('header.title')}
-                    </h1>
-                    <p className="text-sm text-[var(--text-secondary)] m-0">
-                        {t('header.subtitle')}
-                    </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                    <Button theme="light" icon={<IconRefresh />} loading={isFetching} onClick={() => refetch()}>
-                        {t('header.refresh')}
-                    </Button>
-                    <Button
-                        theme="solid"
-                        icon={<IconPlus />}
-                        onClick={() => {
-                            const custom = presetByKey.get('custom') || presets[0]
-                            if (custom) openPresetModal(custom)
-                        }}
-                    >
-                        {t('header.addCustom')}
-                    </Button>
-                </div>
-            </header>
+        <div className="mf-models-page">
+            <PageHeader title={t('header.title')} description={t('header.subtitle')}
+                actions={<>
+                    <button type="button" disabled={isFetching} onClick={() => refetch()}>
+                        <IconRefresh />{t('header.refresh')}
+                    </button>
+                    <button type="button" className="mf-action-main" onClick={() => {
+                        const custom = presetByKey.get('custom') || presets[0]
+                        if (custom) openPresetModal(custom)
+                    }}>
+                        <IconPlus />{t('header.addCustom')}
+                    </button>
+                </>} />
 
             {isError && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] bg-[var(--status-danger-soft)] px-3 py-2 text-[13px] text-[var(--status-danger)]">
@@ -305,22 +312,21 @@ export default function ModelsPage() {
                 </div>
             )}
 
-            {flowPreset && <section id="flow-accounts" className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg-panel)] p-4">
-                <div>
-                    <h2 className="m-0 text-[14px] font-semibold">{t('flow.title')}</h2>
-                    <p className="mt-1 mb-0 text-xs text-[var(--text-muted)]">{t('flow.subtitle')}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    {flowAccounts.map(p => <Button key={p.id} size="small" onClick={() => openEditModal(p)}>
-                        {t('flow.account', { name: p.name, status: browserStatus(p.flow_status) })}
-                    </Button>)}
-                    <Button size="small" icon={<IconPlus />} onClick={() => openPresetModal(flowPreset)}>{t('flow.add')}</Button>
-                </div>
-            </section>}
+            <div className="mf-model-index">
+                <nav aria-label={t('sections.label')} className="mf-model-nav">
+                    {sections.map(item => (
+                        <Link key={item.id} to={{ search: item.id === 'routing' ? '' : '?section=' + item.id }}
+                            aria-current={section === item.id ? 'page' : undefined}>
+                            {item.title}<small>{item.count}</small>
+                        </Link>
+                    ))}
+                </nav>
+                <div className="mf-model-section">
+
 
             {/* SECTION 1: 4-ROLE MODEL ROUTING */}
-            <section className="space-y-3">
-                <div className="flex items-center justify-between">
+            {section === 'routing' && <section>
+                <div className="mf-model-intro">
                     <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
                         {t('routing.title')}
                     </h2>
@@ -329,8 +335,8 @@ export default function ModelsPage() {
                     </span>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-px bg-[var(--border)] rounded-[6px] overflow-hidden border border-[var(--border)]">
-                    {roles.map((r, i) => {
+                <div className="mf-role-grid">
+                    {roles.map((r) => {
                         const meta = roleMeta(r.role)
                         const draft = getRoleDraft(r)
                         const chosenProvider = draft.provider_id ? providerById.get(draft.provider_id) : null
@@ -344,14 +350,11 @@ export default function ModelsPage() {
                         ).filter(Boolean)
 
                         return (
-                            <div key={r.role} className="bg-[var(--bg-panel)] p-4 space-y-3">
+                            <div key={r.role} className="mf-model-role">
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="space-y-0.5">
                                         <div className="flex items-center gap-2">
-                                            <span className="mf-num text-[12px] text-[var(--text-muted)]">
-                                                {i + 1}
-                                            </span>
-                                            <span className="text-sm font-semibold text-[var(--text-primary)]">
+                                            <span className="mf-role-title">
                                                 {meta.title ? t(meta.title) : r.role}
                                             </span>
                                         </div>
@@ -364,7 +367,7 @@ export default function ModelsPage() {
                                     </span>
                                 </div>
 
-                                <div className="rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 text-[13px] text-[var(--text-secondary)] flex items-center justify-between gap-2">
+                                <div className="mf-role-current">
                                     <span className="truncate">
                                         {t('routing.current')}<strong className="font-semibold text-[var(--text-primary)]">{r.effective_provider}</strong>
                                         <span className="mx-1.5 text-[var(--text-muted)]">/</span>
@@ -372,11 +375,12 @@ export default function ModelsPage() {
                                     </span>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                    <div className="sm:col-span-5">
+                                <div className="mf-role-fields">
+                                    <div className="min-w-0">
                                         <Select
                                             size="small"
                                             style={{ width: '100%' }}
+                                            aria-label={t('providers.colName')}
                                             value={draft.provider_id}
                                             placeholder={t('routing.placeholderAuto')}
                                             onChange={(v) => {
@@ -401,10 +405,11 @@ export default function ModelsPage() {
                                             ))}
                                         </Select>
                                     </div>
-                                    <div className="sm:col-span-5">
+                                    <div className="min-w-0">
                                         <Input
                                             size="small"
                                             disabled={!draft.provider_id || chosenProvider?.preset_key === 'codex_imagegen'}
+                                            aria-label={t('routing.modelPlaceholder')}
                                             value={draft.model_id}
                                             placeholder={chosenProvider?.default_model || t('routing.modelPlaceholder')}
                                             onChange={(val) =>
@@ -412,7 +417,7 @@ export default function ModelsPage() {
                                             }
                                         />
                                     </div>
-                                    <div className="sm:col-span-2 flex justify-end">
+                                    <div className="mf-role-apply">
                                         <Button
                                             size="small"
                                             theme="light"
@@ -447,6 +452,7 @@ export default function ModelsPage() {
                                         <Select
                                             size="small"
                                             style={{ minWidth: 204 }}
+                                            aria-label={t('routing.concurrencyTitle')}
                                             value={draft.concurrency}
                                             onChange={(v) =>
                                                 setRoleDraft(r.role, { ...draft, concurrency: Number(v) || 1 })
@@ -463,7 +469,8 @@ export default function ModelsPage() {
                                 )}
 
                                 {draft.provider_id && candidateModels.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5">
+                                    <details className="mf-role-alternatives"><summary>{t('sections.modelOptions')} <small>{Math.min(candidateModels.length, 8)}</small></summary>
+                                    <div className="flex flex-wrap gap-1.5 pt-2">
                                         {candidateModels.slice(0, 8).map((mid) => {
                                             const active = draft.model_id === mid
                                             return (
@@ -486,16 +493,15 @@ export default function ModelsPage() {
                                                 </button>
                                             )
                                         })}
-                                    </div>
+                                    </div></details>
                                 )}
                             </div>
                         )
                     })}
                 </div>
-            </section>
-
+            </section>}
             {/* SECTION 2: CONFIGURED PROVIDERS */}
-            <section className="space-y-3">
+            {section === 'providers' && <section className="space-y-4">
                 <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
                         {t('providers.title')} <span className="mf-num text-[12px] font-normal text-[var(--text-muted)]">{providers.length}</span>
                     </h2>
@@ -594,11 +600,9 @@ export default function ModelsPage() {
                     </table>
                     </div>
                 )}
-            </section>
-
-            
+            </section>}
             {/* SECTION 3: ONE-CLICK PRESET CATALOG */}
-            <section className="space-y-5">
+            {section === 'presets' && <section className="space-y-5">
                 <h2 className="text-[16px] font-semibold m-0 text-[var(--text-primary)]">
                     {t('presets.title')}
                 </h2>
@@ -613,29 +617,31 @@ export default function ModelsPage() {
                                 {items.map((preset) => {
                                     const alreadyCount = providers.filter((p) => p.preset_key === preset.key).length
                                     return (
-                                        <li
-                                            key={preset.key}
-                                            onClick={() => openPresetModal(preset)}
-                                            className="flex cursor-pointer flex-col gap-1.5 py-3 transition-colors hover:bg-[var(--bg-hover)]"
-                                        >
-                                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                                <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-                                                    {preset.name}
+                                        <li key={preset.key}>
+                                            <button
+                                                type="button"
+                                                onClick={() => openPresetModal(preset)}
+                                                className="mf-preset-choice"
+                                            >
+                                                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                                    <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+                                                        {preset.name}
+                                                    </span>
+                                                    <span className="flex flex-wrap items-center gap-x-2 text-[12px] text-[var(--text-secondary)]">
+                                                        {preset.supports_llm && <span>LLM</span>}
+                                                        {preset.supports_vision && <span>{t('presets.vision')}</span>}
+                                                        {preset.supports_image && <span>{t('presets.image')}</span>}
+                                                        {preset.supports_embedding && <span>Embedding</span>}
+                                                        {preset.default_model && <span className="mf-num">{preset.default_model}</span>}
+                                                    </span>
+                                                    <span className="ml-auto text-[12px]" style={{ color: alreadyCount > 0 ? 'var(--status-ok)' : 'var(--accent)' }}>
+                                                        {alreadyCount > 0 ? <>{t('presets.connected')} <span className="mf-num">{alreadyCount}</span></> : t('presets.add')}
+                                                    </span>
                                                 </span>
-                                                <span className="flex flex-wrap items-center gap-x-2 text-[12px] text-[var(--text-secondary)]">
-                                                    {preset.supports_llm && <span>LLM</span>}
-                                                    {preset.supports_vision && <span>{t('presets.vision')}</span>}
-                                                    {preset.supports_image && <span>{t('presets.image')}</span>}
-                                                    {preset.supports_embedding && <span>Embedding</span>}
-                                                    {preset.default_model && <span className="mf-num">{preset.default_model}</span>}
+                                                <span className="text-[13px] leading-relaxed m-0 text-[var(--text-secondary)]">
+                                                    {preset.description}
                                                 </span>
-                                                <span className="ml-auto text-[12px]" style={{ color: alreadyCount > 0 ? 'var(--status-ok)' : 'var(--accent)' }}>
-                                                    {alreadyCount > 0 ? <>{t('presets.connected')} <span className="mf-num">{alreadyCount}</span></> : t('presets.add')}
-                                                </span>
-                                            </div>
-                                            <p className="text-[13px] leading-relaxed m-0 text-[var(--text-secondary)]">
-                                                {preset.description}
-                                            </p>
+                                            </button>
                                         </li>
                                     )
                                 })}
@@ -643,9 +649,22 @@ export default function ModelsPage() {
                         </div>
                     )
                 })}
-            </section>
+            </section>}
+            {section === 'flow-accounts' && flowPreset && <section id="flow-accounts" className="mf-model-flow">
+                <div>
+                    <h2 className="m-0 text-[14px] font-semibold">{t('flow.title')}</h2>
+                    <p className="mt-1 mb-0 text-xs text-[var(--text-muted)]">{t('flow.subtitle')}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    {flowAccounts.map(p => <Button key={p.id} size="small" onClick={() => openEditModal(p)}>
+                        {t('flow.account', { name: p.name, status: browserStatus(p.flow_status) })}
+                    </Button>)}
+                    <Button size="small" icon={<IconPlus />} onClick={() => openPresetModal(flowPreset)}>{t('flow.add')}</Button>
+                </div>
+            </section>}
+                </div>
+            </div>
 
-            
             {/* CREATE / EDIT PROVIDER MODAL */}
             <Modal
                 title={isFlow ? t('modal.flowTitle') : editingProvider ? t('modal.editTitle', { name: editingProvider.name }) : t('modal.addTitle', { name: activePreset?.name || t('modal.customFallback') })}

@@ -31,7 +31,7 @@ export default function NovelSourceMemory({ project, view }: { project: Project;
 
     return (
         <section className="max-w-[880px] space-y-5">
-            <header className="space-y-2 border-b border-[var(--border)] pb-4">
+            <header className="mf-page-heading space-y-2">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <h1 className="mf-title m-0 text-[24px]">{title}</h1>
                     <span className="text-[13px] text-[var(--text-muted)]">{project.title}</span>

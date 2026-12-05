@@ -1,6 +1,6 @@
 {
-  "title": "Model usage & image logs",
-  "subtitle": "Live statistics for all LLM chats, embedding and image generation calls: input/output tokens, prompt cache read/write hit rate, model distribution and latency.",
+  "title": "Usage & logs",
+  "subtitle": "Track model calls, token usage, cache reads and generated images over time.",
   "op": {
     "understand": "Multimodal story understanding",
     "understand_novel_chapter": "Novel chapter understanding",
@@ -62,7 +62,8 @@
   "range": {
     "all": "All time",
     "last7": "Last 7 days",
-    "last30": "Last 30 days"
+    "last30": "Last 30 days",
+    "label": "Reporting period"
   },
   "totalDuration": "Total time",
   "refresh": "Refresh stats",
@@ -91,12 +92,16 @@
     "failedCalls_other": "({{count}} failed)"
   },
   "trend": {
-    "title": "Daily tokens & images",
+    "title": "Daily usage",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
+    "latestActiveDays": "Last {{count}} active days",
     "tooltip": "{{date}}, {{tokens}} tokens ({{cacheRead}} cache read), {{count}} LLM calls, {{images}} images",
     "legendTotal": "Total tokens",
-    "legendCache": "of which cache read"
+    "legendCache": "of which cache read",
+    "metric": "Chart metric",
+    "tokens": "Token",
+    "images": "Images"
   },
   "byModel": {
     "title": "By model",
