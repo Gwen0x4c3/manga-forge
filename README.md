@@ -11,7 +11,12 @@
 
 MangaForge extracts the cast, props and unresolved plot threads from an existing manga so you can storyboard and draw its next chapter. It also adapts novels into comics across multiple volumes.
 
-<a href="docs/assets/showcase/rtl_reader.jpg"><img src="docs/assets/showcase/rtl_reader.jpg" width="900" alt="Generated continuation of Uncle from Another World open in the right-to-left spread reader"></a>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/studio_desk_dark_en.webp">
+  <img src="docs/assets/showcase/studio_desk_en.webp" width="900" alt="The workbench with a finished manga spread, page selector and recent projects">
+</picture>
+
+The workbench supports English and Simplified Chinese, with light, dark and sepia themes in the top bar. [Light](docs/assets/showcase/studio_desk_en.webp) · [Dark](docs/assets/showcase/studio_desk_dark_en.webp) · [Project library](docs/assets/showcase/project_library_en.webp)
 
 ## Continue a manga
 
@@ -21,7 +26,7 @@ Import local images, archives or MangaDex chapters. MangaForge follows the readi
 
 | Chapter workbench | Visual asset library |
 | :---: | :---: |
-| <a href="docs/assets/showcase/project_workbench.jpg"><img src="docs/assets/showcase/project_workbench.jpg" width="410" alt="Chapter list, analysis status and continuation controls for Uncle from Another World"></a> | <a href="docs/assets/showcase/asset_library_items.webp"><img src="docs/assets/showcase/asset_library_items.webp" width="410" alt="Key items from the manga with the asset-type menu open"></a> |
+| <a href="docs/assets/showcase/project_workbench_en.jpg"><img src="docs/assets/showcase/project_workbench_en.jpg" width="410" alt="Chapter list, analysis status and continuation controls for Uncle from Another World"></a> | <a href="docs/assets/showcase/asset_library_items_en.webp"><img src="docs/assets/showcase/asset_library_items_en.webp" width="410" alt="Key items from the manga with the asset-type menu open"></a> |
 
 <p>
   <a href="docs/assets/showcase/ref_ojisan.jpg"><img src="docs/assets/showcase/ref_ojisan.jpg" height="84" alt="Uncle"></a>
@@ -35,21 +40,21 @@ Five character references extracted from *Uncle from Another World*.
 
 ### Follow a thread across chapters
 
-See who appears together, track a clue through to its resolution, or use Story Detective to find the chapter behind a plot detail.
+See who appears together, track a clue through to its resolution, or use Story Detective to find the chapter behind a plot detail. [Ask Story Detective](docs/assets/showcase/story_atlas_qa_en.jpg)
 
 | Character appearances and relationships | Plot threads over time |
 | :---: | :---: |
-| <a href="docs/assets/showcase/character_graph.webp"><img src="docs/assets/showcase/character_graph.webp" width="410" alt="Character graph with portraits cropped from the source pages"></a> | <a href="docs/assets/showcase/clue_timeline.webp"><img src="docs/assets/showcase/clue_timeline.webp" width="410" alt="Clues across chapters and details of a selected plot thread"></a> |
+| <a href="docs/assets/showcase/character_graph_en.webp"><img src="docs/assets/showcase/character_graph_en.webp" width="410" alt="Character graph with portraits cropped from the source pages"></a> | <a href="docs/assets/showcase/clue_timeline_en.webp"><img src="docs/assets/showcase/clue_timeline_en.webp" width="410" alt="Clues across chapters and details of a selected plot thread"></a> |
 
 ### Storyboard and draw the next chapter
 
 Choose the cast and plot threads, review the storyboard, then draw each complete page in one image request. Adjust a panel or its lettering and export to PDF, CBZ or a vertical PNG strip.
 
-| Look up a story detail | Edit balloons and lettering |
+| World and story settings | Edit balloons and lettering |
 | :---: | :---: |
-| <a href="docs/assets/showcase/story_atlas_qa.jpg"><img src="docs/assets/showcase/story_atlas_qa.jpg" width="410" alt="Story Detective answer with the related characters and the research history"></a> | <a href="docs/assets/showcase/bubble_studio.jpg"><img src="docs/assets/showcase/bubble_studio.jpg" width="410" alt="Bubble selection on a manga page with its lettering controls"></a> |
+| <a href="docs/assets/showcase/world_rules_en.webp"><img src="docs/assets/showcase/world_rules_en.webp" width="410" alt="The running story and world rules for Uncle from Another World"></a> | <a href="docs/assets/showcase/bubble_studio_en.jpg"><img src="docs/assets/showcase/bubble_studio_en.jpg" width="410" alt="Bubble selection on a manga page with its lettering controls"></a> |
 
-**Generated continuation** · Chapter 5 picks up where chapter 4 ends. Its events and clues carry into chapter 6.
+**Generated continuation** · Chapter 5 picks up where chapter 4 ends. Its events and clues carry into chapter 6. [Right-to-left spread reader](docs/assets/showcase/rtl_reader_en.jpg)
 
 | Chapter 5 · Page 1 | Chapter 6 · Page 2 |
 | :---: | :---: |
@@ -77,7 +82,7 @@ Fork at a chapter ending and give the next chapter a turning point or an ending 
 
 ## Adapt a novel
 
-Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. After automatic chapter splitting and merging, review each page’s shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review.jpg)
+Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. After automatic chapter splitting and merging, review each page’s shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review_en.jpg)
 
 Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy drew each full page in one image request. MangaForge added the Simplified Chinese lettering.
 
@@ -87,7 +92,7 @@ Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy
 
 **Finished-page reader** · Browse all 32 pages as thumbnails and open any page at full size.
 
-<a href="docs/assets/showcase/novel_ch1_thumbnails.webp"><img src="docs/assets/showcase/novel_ch1_thumbnails.webp" width="900" alt="Thumbnail overview of all 32 finished pages in episode one"></a>
+<a href="docs/assets/showcase/novel_ch1_thumbnails_en.webp"><img src="docs/assets/showcase/novel_ch1_thumbnails_en.webp" width="900" alt="Thumbnail overview of all 32 finished pages in episode one"></a>
 
 ## On a phone
 
@@ -95,7 +100,7 @@ Under 60rem the global menu becomes a drawer, the reader gives the page the full
 
 | Chapter reader | Manga editor | Novel source |
 | :---: | :---: | :---: |
-| <a href="docs/assets/showcase/mobile_reader.jpg"><img src="docs/assets/showcase/mobile_reader.jpg" width="230" alt="Chapter reader on a phone: the page fills the width under the title and its actions"></a> | <a href="docs/assets/showcase/mobile_editor.jpg"><img src="docs/assets/showcase/mobile_editor.jpg" width="230" alt="Manga editor on a phone: the page fits the width and the toolbar wraps to two rows"></a> | <a href="docs/assets/showcase/mobile_novel.jpg"><img src="docs/assets/showcase/mobile_novel.jpg" width="230" alt="Novel source on a phone: the chapter picker sits above the reading column"></a> |
+| <a href="docs/assets/showcase/mobile_reader_en.jpg"><img src="docs/assets/showcase/mobile_reader_en.jpg" width="230" alt="Chapter artwork fills the width beneath the compact mobile reader controls"></a> | <a href="docs/assets/showcase/mobile_editor_en.jpg"><img src="docs/assets/showcase/mobile_editor_en.jpg" width="230" alt="Chapter artwork and editing controls on a phone"></a> | <a href="docs/assets/showcase/mobile_novel_en.jpg"><img src="docs/assets/showcase/mobile_novel_en.jpg" width="230" alt="Novel source on a phone: the chapter picker sits above the reading column"></a> |
 
 ## Stack and models
 
@@ -108,7 +113,7 @@ Choose providers for writing, vision, images and embeddings in the Model Hub and
 
 | Model roles and providers | Model usage |
 | :---: | :---: |
-| <a href="docs/assets/showcase/model_hub.jpg"><img src="docs/assets/showcase/model_hub.jpg" width="410" alt="Provider selection for writing, vision and image generation"></a> | <a href="docs/assets/showcase/usage_dashboard.jpg"><img src="docs/assets/showcase/usage_dashboard.jpg" width="410" alt="Token usage, latency and cache metrics"></a> |
+| <a href="docs/assets/showcase/model_hub_en.jpg"><img src="docs/assets/showcase/model_hub_en.jpg" width="410" alt="Model assignments for writing, vision, illustration and embeddings"></a> | <a href="docs/assets/showcase/usage_dashboard_en.jpg"><img src="docs/assets/showcase/usage_dashboard_en.jpg" width="410" alt="Usage by date range, with daily trends and a log of model calls"></a> |
 
 </details>
 

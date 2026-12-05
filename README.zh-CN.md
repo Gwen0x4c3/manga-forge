@@ -11,7 +11,12 @@
 
 MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原作的故事续画下一话。也支持按卷导入小说，改编成漫画。
 
-<a href="docs/assets/showcase/rtl_reader.jpg"><img src="docs/assets/showcase/rtl_reader.jpg" width="900" alt="《异世界舅舅》续画成稿在工作台中的右开双页阅读效果"></a>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/showcase/studio_desk_dark.webp">
+  <img src="docs/assets/showcase/studio_desk.webp" width="900" alt="工作台上的《门口的晴香》、成稿选页和近期作品">
+</picture>
+
+顶栏可切换中英文界面，以及浅色、深夜和护眼主题。 [浅色](docs/assets/showcase/studio_desk.webp) · [深夜](docs/assets/showcase/studio_desk_dark.webp) · [作品库](docs/assets/showcase/project_library.webp)
 
 ## 漫画续画
 
@@ -35,7 +40,7 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 ### 追踪跨话线索
 
-用人物图谱查同场角色，在时间线上看伏笔从埋下到回收。剧情问答附章节出处，可直接回看。
+用人物图谱查同场角色，在时间线上看伏笔从埋下到回收。剧情问答可追溯到章节。[剧情侦探提问界面](docs/assets/showcase/story_atlas_qa.jpg)
 
 | 人物共现关系 | 伏笔时间线 |
 | :---: | :---: |
@@ -45,11 +50,11 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 选定角色与伏笔，审阅分镜后按整页绘制，每页一次生图。可以单格重绘、本地排字，导出 PDF、CBZ 或长条 PNG。
 
-| 查阅剧情依据 | 编辑气泡与排字 |
+| 世界观与设定 | 编辑气泡与排字 |
 | :---: | :---: |
-| <a href="docs/assets/showcase/story_atlas_qa.jpg"><img src="docs/assets/showcase/story_atlas_qa.jpg" width="410" alt="剧情侦探的回答、关联角色与研究记录"></a> | <a href="docs/assets/showcase/bubble_studio.jpg"><img src="docs/assets/showcase/bubble_studio.jpg" width="410" alt="漫画页面上的气泡和右侧样式面板"></a> |
+| <a href="docs/assets/showcase/world_rules.webp"><img src="docs/assets/showcase/world_rules.webp" width="410" alt="《异世界舅舅》的主线、世界规则与连载设定"></a> | <a href="docs/assets/showcase/bubble_studio.jpg"><img src="docs/assets/showcase/bubble_studio.jpg" width="410" alt="漫画页面上的气泡和右侧样式面板"></a> |
 
-**续画成稿** · 第 5 话接续第 4 话，第 6 话沿用上一话写回的剧情和线索。
+**续画成稿** · 第 5 话接续第 4 话，第 6 话沿用上一话写回的剧情和线索。[右开双页阅读](docs/assets/showcase/rtl_reader.jpg)
 
 | 第 5 话 · 第 1 页 | 第 6 话 · 第 2 页 |
 | :---: | :---: |
@@ -95,7 +100,7 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 | 章节阅读 | 漫画编辑器 | 小说原文 |
 | :---: | :---: | :---: |
-| <a href="docs/assets/showcase/mobile_reader.jpg"><img src="docs/assets/showcase/mobile_reader.jpg" width="230" alt="手机上的章节阅读：画稿占满宽度，标题和操作在上方"></a> | <a href="docs/assets/showcase/mobile_editor.jpg"><img src="docs/assets/showcase/mobile_editor.jpg" width="230" alt="手机上的漫画编辑器：页面适应宽度，工具栏折成两行"></a> | <a href="docs/assets/showcase/mobile_novel.jpg"><img src="docs/assets/showcase/mobile_novel.jpg" width="230" alt="手机上的小说原文：章节选择在阅读列上方"></a> |
+| <a href="docs/assets/showcase/mobile_reader.jpg"><img src="docs/assets/showcase/mobile_reader.jpg" width="230" alt="手机阅读器收起工具后按屏幕宽度显示画稿"></a> | <a href="docs/assets/showcase/mobile_editor.jpg"><img src="docs/assets/showcase/mobile_editor.jpg" width="230" alt="手机漫画编辑器中的画稿与编辑工具"></a> | <a href="docs/assets/showcase/mobile_novel.jpg"><img src="docs/assets/showcase/mobile_novel.jpg" width="230" alt="手机上的小说原文：章节选择在阅读列上方"></a> |
 
 ## 技术栈与模型
 
@@ -108,7 +113,7 @@ React 19、TypeScript 与 Semi UI 构建工作台，FastAPI 提供接口，Celer
 
 | 模型角色与服务商 | 模型用量 |
 | :---: | :---: |
-| <a href="docs/assets/showcase/model_hub.jpg"><img src="docs/assets/showcase/model_hub.jpg" width="410" alt="按文本、视觉和生成任务配置服务商"></a> | <a href="docs/assets/showcase/usage_dashboard.jpg"><img src="docs/assets/showcase/usage_dashboard.jpg" width="410" alt="用量、耗时与缓存统计"></a> |
+| <a href="docs/assets/showcase/model_hub.jpg"><img src="docs/assets/showcase/model_hub.jpg" width="410" alt="分别为分镜、识图、作画和向量检索分配模型"></a> | <a href="docs/assets/showcase/usage_dashboard.jpg"><img src="docs/assets/showcase/usage_dashboard.jpg" width="410" alt="按时段查看用量、每日趋势和模型调用明细"></a> |
 
 </details>
 
