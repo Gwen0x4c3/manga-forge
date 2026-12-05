@@ -3,15 +3,16 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import sys
+import textwrap
 from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from PIL import Image
-
 from app.core.image_backend import OpenAIImageBackend
 from app.providers import codex_imagegen
+from PIL import Image
 
 
 def _png(color: str) -> bytes:
@@ -20,7 +21,10 @@ def _png(color: str) -> bytes:
         return output.getvalue()
 
 
-def test_codex_attaches_every_reference_and_reads_verified_builtin_output(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("command", "prefix"), [
+    (None, ["codex"]), ("agent-run --proxy codex", ["agent-run", "--proxy", "codex"]),
+])
+def test_codex_attaches_every_reference_and_reads_verified_builtin_output(tmp_path, monkeypatch, command, prefix):
     auth_home = tmp_path / "authenticated"
     auth_home.mkdir()
     (auth_home / "auth.json").write_text("test authentication")
@@ -31,7 +35,8 @@ def test_codex_attaches_every_reference_and_reads_verified_builtin_output(tmp_pa
     (other_thread / "different-render.png").write_bytes(_png("yellow"))
     monkeypatch.setenv("CODEX_HOME", str(auth_home))
     monkeypatch.setenv("OPENAI_API_KEY", "do not forward")
-    monkeypatch.setattr(codex_imagegen.shutil, "which", lambda name: "/bin/true")
+    monkeypatch.setattr(codex_imagegen.shutil, "which", lambda name, path: f"/bin/{name}")
+    monkeypatch.setattr(codex_imagegen.settings, "CODEX_IMAGEGEN_HTTPS_PROXY", "http://proxy.test:8080")
     refs = [_png("red"), _png("blue")]
     requests = []
 
@@ -71,12 +76,16 @@ def test_codex_attaches_every_reference_and_reads_verified_builtin_output(tmp_pa
 
     async def fake_subprocess(*args, cwd, env, stdout, **kwargs):
         requests.append((cwd, env))
+        assert list(args[:len(prefix)]) == [f"/bin/{prefix[0]}", *prefix[1:]]
+        assert env["HTTPS_PROXY"] == env["https_proxy"] == "http://proxy.test:8080"
         assert "OPENAI_API_KEY" not in env
         assert not cwd.is_relative_to(auth_home)
         return Process(args, env, stdout)
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_subprocess)
-    data, size = asyncio.run(codex_imagegen.generate("Draw a scene", (1024, 768), [(ref, "image/png") for ref in refs]))
+    data, size = asyncio.run(codex_imagegen.generate(
+        "Draw a scene", (1024, 768), [(ref, "image/png") for ref in refs], command=command,
+    ))
     assert data == _png("purple")
     assert size == (16, 16)
     assert len(requests) == 2
@@ -84,6 +93,50 @@ def test_codex_attaches_every_reference_and_reads_verified_builtin_output(tmp_pa
     assert (auth_home / "auth.json").read_text() == "refreshed login"
     assert not (auth_home / "generated_images" / thread_id).exists()
     assert (other_thread / "different-render.png").exists()
+
+
+def test_only_registered_launchers_are_run_and_docker_has_its_own_diagnostic(monkeypatch):
+    wrapper = "'/opt/tools/image proxy' codex"
+    monkeypatch.setattr(codex_imagegen.settings, "CODEX_IMAGEGEN_ALLOWED_COMMANDS", [wrapper])
+    assert codex_imagegen.normalize_command('"/opt/tools/image proxy" codex') == wrapper
+    assert codex_imagegen.normalize_command("   ") == "codex"
+    for invalid in ["sh", "codex --version", "agent-run --proxy bash", "codex | cat", "'unterminated"]:
+        with pytest.raises(codex_imagegen.CodexConfigError):
+            asyncio.run(codex_imagegen.check_connection(invalid))
+    monkeypatch.setattr(codex_imagegen.shutil, "which", lambda _, path: None)
+    for docker, message in [(True, "Docker"), (False, "PATH")]:
+        monkeypatch.setattr(codex_imagegen, "in_container", lambda: docker)
+        with pytest.raises(RuntimeError, match=message):
+            asyncio.run(codex_imagegen.check_connection(wrapper))
+
+
+def test_service_without_user_bin_on_path_can_draw_through_a_proxy_launcher(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / ".codex"))
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-service-path"))
+    bin_dir = tmp_path / ".local/bin"
+    bin_dir.mkdir(parents=True)
+    launcher = bin_dir / "agent-run"
+    launcher.write_text('#!/bin/sh\n[ "$1" = "--proxy" ] || exit 1\nshift\nexec "$@"\n')
+    codex = bin_dir / "codex"
+    (bin_dir / "sample.png").write_bytes(_png("green"))
+    codex.write_text(f"#!{sys.executable}\n" + textwrap.dedent("""\
+        import json, os, sys, uuid
+        from pathlib import Path
+        if sys.argv[-2:] == ["login", "status"]:
+            print("Logged in using ChatGPT")
+        else:
+            assert "exec" in sys.argv and b"$imagegen" in sys.stdin.buffer.read()
+            thread = str(uuid.uuid4())
+            output = Path(os.environ["CODEX_HOME"]) / "generated_images" / thread
+            output.mkdir(parents=True)
+            (output / "page.png").write_bytes(Path(__file__).with_name("sample.png").read_bytes())
+            print(json.dumps({"type": "thread.started", "thread_id": thread}))
+    """))
+    for path in (launcher, codex):
+        path.chmod(0o755)
+    data, size = asyncio.run(codex_imagegen.generate("test", (16, 16), [], command="agent-run --proxy codex"))
+    assert data == _png("green") and size == (16, 16)
 
 
 def test_codex_rejects_corrupt_output_and_output_outside_its_home(tmp_path):

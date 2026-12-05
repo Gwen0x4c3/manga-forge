@@ -6,7 +6,9 @@ import asyncio
 import io
 import json
 import os
+import shlex
 import shutil
+import signal
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,8 +18,11 @@ from uuid import UUID
 
 from PIL import Image
 
+from app.config import settings
+
 PRESET = "codex_imagegen"
 MODEL = "codex-imagegen"
+DEFAULT_COMMAND = "codex"
 _GENERATION_TIMEOUT = 360
 _MAX_PNG_BYTES = 32 * 1024 * 1024
 _ENV_KEYS = {
@@ -30,27 +35,64 @@ class CodexConfigError(ValueError):
     pass
 
 
+def in_container() -> bool:
+    return os.environ.get("MANGAFORGE_IN_CONTAINER") == "1" or any(
+        Path(marker).is_file() for marker in ("/.dockerenv", "/run/.containerenv")
+    )
+
+
+def allowed_commands() -> list[str]:
+    return list(dict.fromkeys([DEFAULT_COMMAND, "agent-run --proxy codex", *settings.CODEX_IMAGEGEN_ALLOWED_COMMANDS]))
+
+
+def normalize_command(command: str | None) -> str:
+    # The model hub can select an operator-approved argv prefix, not arbitrary server programs.
+    try:
+        argv = shlex.split((command or "").strip() or DEFAULT_COMMAND)
+        for allowed in allowed_commands():
+            if argv == shlex.split(allowed) and argv:
+                return allowed
+    except ValueError as exc:
+        raise CodexConfigError("Codex 启动命令的引号不完整") from exc
+    raise CodexConfigError("请选择已登记的 Codex 启动命令。其他启动器可通过 CODEX_IMAGEGEN_ALLOWED_COMMANDS 添加。")
+
+
 @contextmanager
-def _cli_workspace() -> Iterator[tuple[Path, Path, Path, dict[str, str]]]:
-    binary = shutil.which("codex")
-    if not binary:
-        raise RuntimeError("找不到 Codex CLI，请在运行 MangaForge 的主机上安装 codex")
+def _cli_workspace(command: str | None) -> Iterator[tuple[list[str], Path, Path, dict[str, str]]]:
+    argv = shlex.split(normalize_command(command))
     home = Path.home().resolve()
+    search_path = os.environ.get("PATH") or os.defpath
+    if os.name == "posix":
+        # Service managers often omit the user-local bin directory used by the standalone installer.
+        search_path = os.pathsep.join([search_path, str(home / ".local/bin")])
+    binary = shutil.which(argv[0], path=search_path)
+    if not binary:
+        if in_container():
+            raise RuntimeError("容器内找不到所选 Codex 启动程序。请按 Docker 部署指南为 API 和 Worker 配置该命令。")
+        raise RuntimeError("找不到所选 Codex 启动程序。请确认它在 MangaForge 服务用户的 PATH 中。")
     codex_home = Path(os.environ.get("CODEX_HOME") or home / ".codex").resolve()
     env = {key: value for key, value in os.environ.items() if key.upper() in _ENV_KEYS}
-    env.update(HOME=str(home), USERPROFILE=str(home), CODEX_HOME=str(codex_home), CODEX_CI="1")
+    if settings.CODEX_IMAGEGEN_HTTPS_PROXY:
+        env["https_proxy"] = env["HTTPS_PROXY"] = settings.CODEX_IMAGEGEN_HTTPS_PROXY
+    env.update(PATH=search_path, HOME=str(home), USERPROFILE=str(home), CODEX_HOME=str(codex_home), CODEX_CI="1")
     with TemporaryDirectory(prefix="mangaforge-codex-") as temp:
-        yield Path(binary).resolve(), Path(temp).resolve(), codex_home, env
+        yield [os.path.abspath(binary), *argv[1:]], Path(temp).resolve(), codex_home, env
 
 
-async def _check_login(binary: Path, work: Path, env: dict[str, str]) -> None:
+async def _check_login(argv: list[str], work: Path, env: dict[str, str]) -> None:
     process = await asyncio.create_subprocess_exec(
-        str(binary), "-c", 'cli_auth_credentials_store="auto"', "login", "status", cwd=work, env=env,
+        *argv, "-c", 'cli_auth_credentials_store="auto"', "login", "status", cwd=work, env=env,
+        start_new_session=os.name == "posix",
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     stdout, stderr = await _communicate(process, timeout=15)
-    if process.returncode or b"Logged in using ChatGPT" not in (stdout or b"") + (stderr or b""):
-        raise RuntimeError("请以运行 MangaForge 的系统用户执行 codex login，使用 ChatGPT 登录")
+    output = (stdout or b"") + (stderr or b"")
+    if process.returncode and b"not logged in" not in output.lower():
+        raise RuntimeError("Codex 登录检查失败，请在 MangaForge 服务环境中用所选启动命令运行 login status")
+    if process.returncode or b"Logged in using ChatGPT" not in output:
+        if in_container():
+            raise RuntimeError("请在 API 容器内使用 ChatGPT 登录 Codex，并让 Worker 挂载同一 Codex 登录卷。")
+        raise RuntimeError("请以 MangaForge 服务用户在所选启动命令后加 login，使用 ChatGPT 登录")
 
 
 async def _communicate(
@@ -59,16 +101,21 @@ async def _communicate(
     try:
         return await asyncio.wait_for(process.communicate(data), timeout=timeout)
     except (TimeoutError, asyncio.CancelledError):
-        if process.returncode is None:
-            process.kill()
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            elif process.returncode is None:
+                process.kill()
+        except ProcessLookupError:
+            pass
         await process.communicate()
         raise
 
 
-async def check_connection() -> None:
+async def check_connection(command: str | None = None) -> None:
     try:
-        with _cli_workspace() as (binary, work, _, env):
-            await _check_login(binary, work, env)
+        with _cli_workspace(command) as (argv, work, _, env):
+            await _check_login(argv, work, env)
     except (OSError, TimeoutError) as exc:
         raise RuntimeError("无法检查 Codex CLI 登录状态") from exc
 
@@ -124,14 +171,14 @@ def _stage_references(work: Path, references: list[tuple[bytes, str]]) -> list[s
 
 
 async def generate(
-    prompt: str, size: tuple[int, int], references: list[tuple[bytes, str]],
+    prompt: str, size: tuple[int, int], references: list[tuple[bytes, str]], *, command: str | None = None,
 ) -> tuple[bytes, tuple[int, int]]:
     try:
-        with _cli_workspace() as (binary, work, codex_home, env):
-            await _check_login(binary, work, env)
+        with _cli_workspace(command) as (argv, work, codex_home, env):
+            await _check_login(argv, work, env)
             paths = await asyncio.to_thread(_stage_references, work, references)
             args = [
-                str(binary), "--ask-for-approval", "never", "exec",
+                *argv, "--ask-for-approval", "never", "exec",
                 "--cd", str(work), "--skip-git-repo-check", "--ephemeral",
                 "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only", "--json",
                 "--disable", "shell_tool", "--disable", "unified_exec",
@@ -156,7 +203,7 @@ async def generate(
             with (work / "codex-events.jsonl").open("w+b") as events:
                 process = await asyncio.create_subprocess_exec(
                     *args, cwd=work, env=env, stdin=asyncio.subprocess.PIPE,
-                    stdout=events, stderr=asyncio.subprocess.DEVNULL,
+                    stdout=events, stderr=asyncio.subprocess.DEVNULL, start_new_session=os.name == "posix",
                 )
                 await _communicate(process, timeout=_GENERATION_TIMEOUT, data=instructions.encode("utf-8"))
                 if process.returncode:

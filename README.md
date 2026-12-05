@@ -132,7 +132,7 @@ make migrate
 make -j3 api web worker
 ```
 
-Open the workspace and select your providers in the Model Hub. For local Codex image generation, run `codex login` as the account that runs the API and worker. [Local workspace](http://localhost:5173) · [API docs](http://localhost:8000/docs) · [Configuration](.env.example)
+Open the workspace and select your providers in the Model Hub. For Codex image generation, choose the CLI launch command (default `codex`) and sign in as the account running the API and worker. [Local workspace](http://localhost:5173) · [API docs](http://localhost:8000/docs) · [Configuration](.env.example) · [Codex in Docker](docs/docker.md#codex-imagegen)
 
 To have your own agent find character references and upload them to the asset library, run `npx skills add gwen0x4c3/manga-forge` in the agent’s project directory. [Asset curator skill](skills/manga-forge-asset-curator/SKILL.md)
 

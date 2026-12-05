@@ -458,6 +458,9 @@ class GeminiImageBackend(ImageBackend):
 class CodexImageBackend(ImageBackend):
     _model = codex_imagegen.MODEL
 
+    def __init__(self, command: str | None = None):
+        self._command = command
+
     async def generate(
         self,
         prompt: str,
@@ -470,7 +473,7 @@ class CodexImageBackend(ImageBackend):
     ) -> ImageResult:
         refs = reference_images or []
         data, (width, height) = await codex_imagegen.generate(
-            _compose_prompt(prompt, negative_prompt, context), size, refs,
+            _compose_prompt(prompt, negative_prompt, context), size, refs, command=self._command,
         )
         return ImageResult(data, None, {"model": self._model, "size": f"{width}x{height}", "references": len(refs)})
 
@@ -1162,7 +1165,7 @@ class InstrumentedImageBackend(ImageBackend):
 
 
 def get_image_backend(backend_name: str | None = None, model: str | None = None) -> ImageBackend:
-    from app.core.provider_runtime import resolve_role_config
+    from app.core.provider_runtime import codex_command_for_book, resolve_role_config
 
     resolved = resolve_role_config("image_gen")
     if backend_name:
@@ -1199,7 +1202,10 @@ def get_image_backend(backend_name: str | None = None, model: str | None = None)
             raise ValueError("请先在模型中心绑定已配对的 Flow 浏览器")
         inner: ImageBackend = GoogleFlowImageBackend(eff_model or resolved.model, resolved.provider_id)
     elif backend == codex_imagegen.PRESET:
-        inner = CodexImageBackend()
+        command = resolved.cli_command
+        if backend_name and not (resolved.source == "database" and resolved.provider_key == backend):
+            command = codex_command_for_book()
+        inner = CodexImageBackend(command)
     elif backend == "antigravity":
         # A novel may explicitly select Agy while the same provider is bound in the model hub.
         target = resolved.base_url if resolved.interface_type == "antigravity" else None

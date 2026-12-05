@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     AGY_CLI_BIN: str = "agy"
     AGY_BRIDGE_DIR: str = ""
+    CODEX_IMAGEGEN_ALLOWED_COMMANDS: list[str] = []
+    CODEX_IMAGEGEN_HTTPS_PROXY: str = ""
     COMFYUI_URL: str = "http://localhost:8188"
     COMFYUI_WORKFLOW_PATH: str = ""
 

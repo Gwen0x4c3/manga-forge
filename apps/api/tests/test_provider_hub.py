@@ -12,7 +12,12 @@ from app.core.secret_box import decrypt_secret, encrypt_secret, mask_api_key
 from app.database import Base
 from app.models.model_provider import ModelProvider, ModelRoleBinding
 from app.providers import codex_imagegen
-from app.schemas.provider import ProviderCreateRequest, ProviderTestRequest, ProviderUpdateRequest, RoleBindingUpdateRequest
+from app.schemas.provider import (
+    ProviderCreateRequest,
+    ProviderTestRequest,
+    ProviderUpdateRequest,
+    RoleBindingUpdateRequest,
+)
 from app.services import provider_service
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -229,6 +234,7 @@ def test_codex_preset_binds_only_the_image_role():
         assert created.default_model == codex_imagegen.MODEL
         assert not created.has_api_key
         assert created.base_url == ""
+        assert created.cli_command == "codex"
         binding = await db.get(ModelRoleBinding, "image_gen")
         assert binding.provider_id == created.id
         with pytest.raises(codex_imagegen.CodexConfigError):
@@ -240,6 +246,57 @@ def test_codex_preset_binds_only_the_image_role():
 
     with Session(engine) as session:
         asyncio.run(run(_AsyncSessionAdapter(session)))
+    engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_codex_launch_command_round_trip_probe_and_render(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine, tables=[ModelProvider.__table__, ModelRoleBinding.__table__])
+    monkeypatch.setattr(provider_runtime, "_sync_engine", engine)
+    monkeypatch.setattr(provider_runtime, "_cache_ts", 0.0)
+    monkeypatch.setattr(provider_runtime, "_cache_snapshot", {})
+    monkeypatch.setattr(telemetry, "_test_sink", lambda _: None)
+    probe = AsyncMock()
+    draw = AsyncMock(return_value=(b"image", (64, 64)))
+    monkeypatch.setattr(codex_imagegen, "check_connection", probe)
+    monkeypatch.setattr(codex_imagegen, "generate", draw)
+    wrapper = "agent-run --proxy codex"
+    with Session(engine) as session:
+        db = _AsyncSessionAdapter(session)
+        saved = await provider_service.create_provider(db, ProviderCreateRequest(
+            name="Proxy", preset_key=codex_imagegen.PRESET, cli_command=wrapper, activate_roles=["image_gen"],
+        ))
+        row = await db.get(ModelProvider, saved.id)
+        assert saved.cli_command == row.cli_command == wrapper
+        assert (await provider_service.test_provider(db, ProviderTestRequest(provider_id=saved.id))).ok
+        probe.assert_awaited_with(wrapper)
+        assert row.last_test_status == "ok"
+        probe.side_effect = RuntimeError("unavailable")
+        draft = ProviderTestRequest(provider_id=saved.id, cli_command="codex")
+        assert not (await provider_service.test_provider(db, draft)).ok
+        probe.assert_awaited_with("codex")
+        assert row.last_test_status == "ok"
+        for override in (None, codex_imagegen.PRESET):
+            await get_image_backend(override).generate("draw")
+            assert draw.await_args.kwargs["command"] == wrapper
+        await provider_service.update_role_binding(db, "image_gen", RoleBindingUpdateRequest(provider_id=None))
+        await get_image_backend(codex_imagegen.PRESET).generate("draw")
+        assert draw.await_args.kwargs["command"] == wrapper
+        await provider_service.update_provider(db, saved.id, ProviderUpdateRequest(name="Renamed"))
+        assert row.cli_command == wrapper
+        cleared = await provider_service.update_provider(db, saved.id, ProviderUpdateRequest(cli_command=""))
+        assert cleared.cli_command == "codex" and cleared.last_test_status is None
+        with pytest.raises(codex_imagegen.CodexConfigError):
+            await provider_service.update_provider(db, saved.id, ProviderUpdateRequest(cli_command="python"))
+        row.cli_command = None  # Before launch commands were configurable.
+        await db.commit()
+        overview = await provider_service.get_overview(db)
+        assert overview.providers[0].cli_command == "codex"
+        assert overview.in_container == codex_imagegen.in_container()
+        assert wrapper in overview.codex_commands
     engine.dispose()
 
 
@@ -263,7 +320,9 @@ async def test_bound_agy_local_target_reaches_the_image_backend(tmp_path, monkey
     monkeypatch.setattr(provider_runtime.settings, "AGY_BRIDGE_DIR", "")
     with Session(engine) as session:
         db = _AsyncSessionAdapter(session)
-        probe = await provider_service.test_provider(db, ProviderTestRequest(preset_key="antigravity", base_url=str(cli)))
+        probe = await provider_service.test_provider(
+            db, ProviderTestRequest(preset_key="antigravity", base_url=str(cli)),
+        )
         assert probe.ok
         saved = await provider_service.create_provider(db, ProviderCreateRequest(
             name="Local CLI", preset_key="antigravity", base_url=str(cli), activate_roles=["image_gen"],

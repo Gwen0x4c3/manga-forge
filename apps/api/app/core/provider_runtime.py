@@ -35,6 +35,7 @@ class ResolvedModelConfig:
     extra_headers: dict[str, str] = field(default_factory=dict)
     image_size: str = "1024x1024"
     concurrency: int = 1
+    cli_command: str | None = None
 
 
 _CACHE_TTL_SEC = 5.0
@@ -245,6 +246,7 @@ def _load_db_snapshot() -> dict[str, ResolvedModelConfig]:
                     extra_headers=headers,
                     image_size=str(params.get("image_size") or settings.IMAGE_DEFAULT_SIZE or "1024x1024"),
                     concurrency=eff_conc,
+                    cli_command=p.cli_command,
                 )
     except Exception:
         logger.debug("Provider DB lookup skipped; falling back to .env", exc_info=True)
@@ -277,6 +279,18 @@ def resolve_role_config(role: str = "main_llm") -> ResolvedModelConfig:
     return _env_fallback(role)
 
 
+def codex_command_for_book() -> str | None:
+    """A book can explicitly request Codex while a different provider owns the image role."""
+    from app.models.model_provider import ModelProvider
+
+    with Session(_get_sync_engine()) as session:
+        return session.scalar(
+            select(ModelProvider.cli_command)
+            .where(ModelProvider.preset_key == codex_imagegen.PRESET, ModelProvider.enabled.is_(True))
+            .order_by(ModelProvider.created_at.desc(), ModelProvider.id.desc()).limit(1)
+        )
+
+
 async def probe_provider_connection(
     *,
     interface_type: str,
@@ -285,6 +299,7 @@ async def probe_provider_connection(
     model: str | None = None,
     extra_headers: dict[str, str] | None = None,
     preset_key: str = "custom",
+    cli_command: str | None = None,
 ) -> dict[str, Any]:
     """Verify endpoint reachability + auth and discover live models via /models (with safe fallback)."""
     import shutil
@@ -294,15 +309,15 @@ async def probe_provider_connection(
 
     if codex_imagegen.PRESET in {preset_key, interface_type}:
         try:
-            await codex_imagegen.check_connection()
-        except RuntimeError as exc:
+            await codex_imagegen.check_connection(cli_command)
+        except (RuntimeError, codex_imagegen.CodexConfigError) as exc:
             return {
                 "ok": False, "latency_ms": int((time.perf_counter() - t0) * 1000), "message": str(exc), "models": [],
             }
         return {
             "ok": True,
             "latency_ms": int((time.perf_counter() - t0) * 1000),
-            "message": "本机 Codex CLI 的 ChatGPT 登录已就绪",
+            "message": "API 已通过所选命令确认 Codex 的 ChatGPT 登录状态",
             "models": [codex_imagegen.MODEL],
         }
 
