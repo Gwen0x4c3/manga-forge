@@ -6,13 +6,16 @@ import re
 from collections import Counter
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.asset import Asset
-from app.models.novel import NovelChapter, NovelParagraph, NovelSeries, NovelVolume
+from app.models.episode import Episode
+from app.models.generation_run import GenerationRun
+from app.models.novel import NovelChapter, NovelIllustration, NovelParagraph, NovelSeries, NovelVolume
+from app.models.novel_adaptation import NovelAdaptation
 from app.schemas.novel_adaptation import VisualProfile
 from app.services.novel_asset_details import VISUAL_ASSET_TYPES, character_aliases
-from app.services.novel_pacing import SERIAL_TARGET, serial_episodes
+from app.services.novel_pacing import SERIAL_TARGET, TEXT_PER_PAGE, serial_episodes
 
 
 def fingerprint(data) -> str:
@@ -38,11 +41,13 @@ async def episode_visual_profile(db, project_id, plan, episode):
     series = await db.get(NovelSeries, project_id)
     if not series or not series.visual_profile:
         return plan["visual_profile"]
-    direction = VisualProfile.from_saved(series.visual_profile).model_dump(exclude={"output_language", "image_backend"})
+    direction = VisualProfile.from_saved(series.visual_profile).model_dump(
+        exclude={"output_language", "image_backend", "max_auto_redraws"},
+    )
     return {**plan["visual_profile"], **direction}
 
 
-async def load_source(db, project_id, chapter_ids):
+async def load_source(db, project_id, chapter_ids, *, require_analysis=True):
     chapters = list(
         (
             await db.scalars(
@@ -57,7 +62,7 @@ async def load_source(db, project_id, chapter_ids):
         raise HTTPException(422, "请选择本作品内的不同章节")
     if any(c.analysis_status == "not_applicable" for c in chapters):
         raise HTTPException(422, "分话需要原文，请选择正文章节")
-    if any(c.analysis_status != "completed" for c in chapters):
+    if require_analysis and any(c.analysis_status != "completed" for c in chapters):
         raise HTTPException(409, "请先完成所选章节的原文理解")
     blocks = {c.id: [] for c in chapters}
     paragraphs = await db.scalars(
@@ -101,14 +106,76 @@ def ranges(paragraphs):
     return result
 
 
-def make_plan(chapters, paragraphs, count, pages, profile, *, target_pages=SERIAL_TARGET):
+async def next_production(db, project_id):
+    """Return a concrete episode or an uncovered source interval so repeat clicks address the same work."""
+    rows = await db.scalars(select(NovelAdaptation).where(NovelAdaptation.project_id == project_id)
+                            .order_by(NovelAdaptation.created_at.desc(), NovelAdaptation.id.desc()))
+    plans = [row for row in rows if not row.payload.get("continuation")]
+    specs = [s for plan in plans for s in plan.payload["episodes"]]
+    reservations = {eid for spec in specs if (eid := spec.get("reserved_id") or spec.get("episode_id"))}
+    episodes = dict((await db.execute(select(Episode.id, Episode.status).where(
+        Episode.project_id == project_id, Episode.id.in_(reservations)))).all())
+    covered = {}
+    for s in specs:
+        if episodes.get(s.get("episode_id")) == "published":
+            for interval in s["sources"]:
+                covered.setdefault(interval["chapter_id"], []).append((interval["start"], interval["end"]))
+
+    # Follow the most recent intact plan. Older drafts may be alternate adaptations.
+    current = next((p for p in plans if all(
+        not (eid := s.get("reserved_id") or s.get("episode_id")) or eid in episodes for s in p.payload["episodes"]
+    )), None)
+    if current:
+        for index, spec in enumerate(current.payload["episodes"]):
+            eid = spec.get("episode_id")
+            if episodes.get(eid) != "published":
+                run = await db.get(GenerationRun, spec["run_id"]) if spec.get("run_id") else None
+                return {"plan_id": current.id, "index": index, "episode_id": eid,
+                        "active": bool(run and run.status in ("queued", "running")), "title": spec["title"]}
+
+    chapters = await db.execute(select(
+        NovelVolume.number, NovelChapter.id, NovelChapter.title, func.max(NovelParagraph.number),
+        func.sum(func.char_length(NovelParagraph.text)),
+    ).select_from(NovelVolume).join(NovelChapter).join(NovelParagraph).where(
+        NovelVolume.series_id == project_id, NovelChapter.analysis_status != "not_applicable",
+    ).group_by(NovelVolume.number, NovelChapter.id, NovelChapter.title, NovelChapter.number)
+      .order_by(NovelVolume.number, NovelChapter.number))
+    ids, first, last, size, volume, title = [], 1, 0, 0, None, ""
+    for volume_no, cid, name, total, chars in chapters:
+        if ids and (volume_no != volume or size >= SERIAL_TARGET * TEXT_PER_PAGE or len(ids) >= 250):
+            break
+        start, end = 1, total
+        for a, b in sorted(covered.get(cid, [])):
+            if a > start:
+                end = a - 1
+                break
+            start = max(start, b + 1)
+        if ids and start != 1:
+            break
+        if start > end:
+            continue
+        if not ids:
+            volume, first, title = volume_no, start, name
+        ids.append(cid)
+        last = end
+        size += chars * (end - start + 1) / total
+        if end < total:
+            break
+    if ids:
+        return {"title": title, "source": {"chapter_ids": ids, "first_paragraph": first, "last_paragraph": last}}
+    return None
+
+
+def make_plan(chapters, paragraphs, count, pages, profile, *, target_pages=SERIAL_TARGET, allow_short=False):
+    if not paragraphs:
+        raise HTTPException(422, "所选区间没有小说正文")
     by_id = {c.id: c for c in chapters}
     scenes = [(c.id, s) for c in chapters for s in (c.analysis or {}).get("scenes", []) if s.get("paragraph_numbers")]
     breaks = {(cid, max(s["paragraph_numbers"])) for cid, s in scenes}
     limits = ranges(paragraphs)
     breaks.update((r["chapter_id"], r["end"]) for r in limits)
     automatic = count is None
-    groups = serial_episodes(paragraphs, breaks, target_pages) if automatic else (
+    groups = serial_episodes(paragraphs, breaks, target_pages, allow_short=allow_short) if automatic else (
         (group, pages) for group in balanced_groups(paragraphs, count, breaks)
     )
     episodes = []
@@ -126,6 +193,18 @@ def make_plan(chapters, paragraphs, count, pages, profile, *, target_pages=SERIA
                 **({"page_count": page_count} if automatic else {}),
             }
         )
+    return {
+        "chapter_ids": list(by_id),
+        "limits": limits,
+        "pages_per_episode": target_pages if automatic else pages,
+        **({"planning_mode": "auto"} if automatic else {}),
+        "episodes": episodes,
+        "assets": source_assets(chapters),
+        "visual_profile": VisualProfile.from_saved(profile).model_dump(exclude={"max_auto_redraws"}),
+    }
+
+
+def source_assets(chapters):
     assets = {}
     appearances = Counter()
     for c in chapters:
@@ -147,15 +226,52 @@ def make_plan(chapters, paragraphs, count, pages, profile, *, target_pages=SERIA
                 asset["locked"] |= bool(f.get("lock_design"))
     for aid, asset in assets.items():
         asset["locked"] |= appearances[aid] > 1 and asset["type"] == "character"
-    return {
-        "chapter_ids": list(by_id),
-        "limits": limits,
-        "pages_per_episode": target_pages if automatic else pages,
-        **({"planning_mode": "auto"} if automatic else {}),
-        "episodes": episodes,
-        "assets": list(assets.values()),
-        "visual_profile": VisualProfile.from_saved(profile).model_dump(),
-    }
+    return list(assets.values())
+
+
+async def populate_assets(db, project_id, payload, paragraphs, *, only_selected=False):
+    """Collect references for the selected edition and concrete source paragraphs."""
+    positions = {(p.chapter_id, p.number) for p in paragraphs} if only_selected else set()
+    selected = {item["id"]: item for item in payload["assets"]}
+    illustrated = await db.execute(
+        select(NovelIllustration, Asset)
+        .join(Asset, NovelIllustration.asset_id == Asset.id)
+        .where(
+            Asset.project_id == project_id,
+            NovelIllustration.chapter_id.in_(payload["chapter_ids"]),
+            NovelIllustration.status == "assigned",
+            NovelIllustration.asset_image_id.is_not(None),
+        )
+        .order_by(NovelIllustration.chapter_id, NovelIllustration.position)
+    )
+    for picture, asset in illustrated:
+        if only_selected and (picture.chapter_id, picture.paragraph_number) not in positions:
+            continue
+        entry = selected.setdefault(
+            asset.id,
+            {
+                "id": asset.id,
+                "name": asset.name,
+                "type": asset.type,
+                "description": asset.description or "",
+                "locked": False,
+                "appearances": {},
+            },
+        )
+        if picture.paragraph_number:
+            occurrences = entry["appearances"].setdefault(picture.chapter_id, [])
+            if picture.paragraph_number not in occurrences:
+                occurrences.append(picture.paragraph_number)
+    if only_selected:
+        for entry in list(selected.values()):
+            entry["appearances"] = {
+                chapter_id: [n for n in numbers if (chapter_id, n) in positions]
+                for chapter_id, numbers in entry.get("appearances", {}).items()
+            }
+            if not any(entry["appearances"].values()):
+                del selected[entry["id"]]
+    await apply_series_asset_library(db, project_id, selected, paragraphs)
+    payload["assets"] = list(selected.values())
 
 
 def add_named_characters(selected, characters, paragraphs):

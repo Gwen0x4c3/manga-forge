@@ -4,7 +4,7 @@
     "imported": "Imported range",
     "chapters": "<num>{{understood}} / {{total}}</num> chapters understood",
     "volumes": "<num>{{understood}} / {{total}}</num> volumes fully understood",
-    "hint": "Before drawing, import the remaining volumes and chapters so character relationships and foreshadowing can be checked. Chapters that are already understood can be planned and drawn now.",
+    "hint": "Automatic production can start from imported text. Later chapters provide context for recurring characters.",
     "importMissing": "Import missing volumes",
     "continueChapter": "Continue understanding unfinished chapters",
     "chapterTitle": "Chapter asset check",
@@ -338,9 +338,9 @@
     "manualLength": "Set the plan length manually",
     "episodeCount": "Target episodes",
     "pageCount": "Pages per episode",
-    "missingAnalysis": "The plan can be created once the selected source chapters are understood.",
+    "missingAnalysis": "Automatic production will first read the pending chapters.",
     "understand": "Understand <link>{{chapter}}</link> now",
-    "confirmHint": "Confirm the range to generate the plan; finished pages are saved on a separate branch.",
+    "confirmHint": "Automatic production draws the first episode of this range on a separate branch.",
     "create": "Create continuation plan",
     "chapterOption": "Volume {{number}} · {{title}}"
   },
@@ -353,5 +353,16 @@
     "selectHint": "Once a source is selected, the comic's continuation point is located automatically.",
     "importHint": "Import the novel text first, then locate the comic's continuation point.",
     "addVolumes": "Add volumes to the selected source"
+  },
+  "auto": {
+    "first": "Produce the first episode",
+    "hint": "The worker reads the selected chapters, plans the adaptation and draws its first episode. You can close this page and produce later episodes from the plan.",
+    "episode": "Produce this episode",
+    "resume": "Resume production",
+    "read": "Read finished pages",
+    "continue": "Produce the next episode",
+    "next": "Produce next episode",
+    "progress": "View production progress",
+    "flagged": "Review pages {{pages}}"
   }
 }

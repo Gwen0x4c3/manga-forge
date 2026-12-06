@@ -18,6 +18,7 @@ from app.services.continuation_art import first_planned_episode
 from app.services.novel_adaptation import fingerprint
 from app.services.novel_art_direction import art_direction
 from app.services.novel_pacing import sentence_fragments
+from app.services.novel_production import review_storyboard
 from app.services.understanding_service import _create_completion_text, _extract_json_object, _glm_no_thinking_kwargs
 
 
@@ -360,7 +361,7 @@ async def request_script_stage(client, cfg, system, payload, validate, *, stage,
             ]
 
 
-async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, language, *, db=None):
+async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, language, *, db=None, edit=None):
     sources = {}
     for p, fragment in group:
         key = (p.chapter_id, p.number)
@@ -483,6 +484,8 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
             }
             if "manga_handoff" in prompt:
                 script_input["manga_handoff"] = prompt["manga_handoff"]
+            if edit:
+                script_input["editorial_correction"] = edit
             script = await request_script_stage(
                 client, cfg, PAGE_SCRIPT_SYSTEM, script_input, validate_script, stage="script",
                 review=script_edit_note, **tracking,
@@ -523,7 +526,7 @@ async def draw_script_page(episode, run, spec, plan, group, page_idx, previous, 
         data["novel_asset_ids"] = panel_asset_ids(panel, catalog)
         assign_dialogue_cues(data["dialogue"], data["novel_asset_ids"], characters, direction)
         panels.append(data)
-    return {"page_number": page_idx, "layout": page.layout, "panels": panels}
+    return {"page_number": page_idx, "page_kind": script.page_kind, "layout": page.layout, "panels": panels}
 
 
 async def build_storyboard(db, episode, run, spec, plan, language):
@@ -534,7 +537,7 @@ async def build_storyboard(db, episode, run, spec, plan, language):
         return cached.content
     continuation = plan.get("continuation")
     paragraphs = await episode_paragraphs(db, spec, series_id=continuation["series_id"] if continuation else None)
-    expected_digest = spec.get("source_digest") if continuation else None
+    expected_digest = spec.get("source_digest")
     if expected_digest and fingerprint([p.text for p in paragraphs]) != expected_digest:
         raise ValueError("原著正文已有修订，请重新核对接续位置")
     chapters = await db.scalars(select(NovelChapter).where(NovelChapter.id.in_({p.chapter_id for p in paragraphs})))
@@ -567,6 +570,33 @@ async def build_storyboard(db, episode, run, spec, plan, language):
         draft.content = {"pages": list(pages), "output_language": language, "pacing_version": 2}
         run.params = {**run.params, "phase": "storyboard", "pages_completed": len(pages), "page_count": len(groups)}
         await db.commit()
+    if run.params.get("automatic"):
+        run.params = {**run.params, "phase": "editorial"}
+        await db.commit()
+        if "editorial_edits" not in draft.content:
+            edits = await review_storyboard(episode, run.id, pages, groups)
+            draft.content = {**draft.content, "editorial_edits": {str(n): note for n, note in (edits or {}).items()}}
+            run.params = {**run.params, "editorial_status": "checked" if edits is not None else "unavailable"}
+            await db.commit()
+        for number, note in draft.content["editorial_edits"].items():
+            if number in draft.content.get("applied_edits", []):
+                continue
+            i = int(number) - 1
+            group = groups[i] if continuation else await bounded_page_passage(db, groups[i])
+            try:
+                pages[i] = await draw_script_page(
+                    episode, run, spec, {**plan, "pages_per_episode": len(groups)}, group, i + 1,
+                    previous_page_context(pages[:i], groups[i]), language, db=db, edit=note,
+                )
+            except (RuntimeError, ValueError):
+                # The existing page has already passed source/structure validation.
+                run.params = {**run.params, "editorial_kept": [*run.params.get("editorial_kept", []), i + 1]}
+            applied = [*draft.content.get("applied_edits", []), number]
+            draft.content = {**draft.content, "pages": list(pages), "applied_edits": applied}
+            kept = run.params.get("editorial_kept", [])
+            run.params = {**run.params, "phase": "editorial", "pages_completed": len(pages),
+                          "editorial_pages": [int(n) for n in applied if int(n) not in kept]}
+            await db.commit()
     selected = {aid for page in pages for panel in page["panels"] for aid in panel["novel_asset_ids"]}
     board = {
         "title": spec["title"],

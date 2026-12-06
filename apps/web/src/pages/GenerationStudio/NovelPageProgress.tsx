@@ -91,7 +91,7 @@ export default function NovelPageProgress({ pages, runs, images, retryUrl, selec
         {writing && planned > 0 && <Progress percent={Math.round(100 * completed / planned)} aria-label={t('progress.storyboardProgressAria')} />}
         {writing && completed < planned && <div className="flex flex-wrap items-baseline gap-x-3 text-[14px]">
             <span>{t(parent?.status === 'queued' ? 'progress.storyboardQueued' : 'progress.writingPage', { page: completed + 1 })}</span>
-            <span className="text-[var(--text-secondary)]">{t('progress.confirmToDraw')}</span>
+            <span className="text-[var(--text-secondary)]">{t(parent?.params?.automatic ? 'progress.autoDraw' : 'progress.confirmToDraw')}</span>
         </div>}
         {parent?.status === 'failed' && <div role="alert"
             className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md bg-[var(--status-danger-soft)] px-3 py-2 text-[14px] text-[var(--status-danger)]">

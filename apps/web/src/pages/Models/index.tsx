@@ -54,9 +54,11 @@ export default function ModelsPage() {
 
     const [formName, setFormName] = useState('')
     const [formBaseUrl, setFormBaseUrl] = useState('')
+    const [formCliCommand, setFormCliCommand] = useState('codex')
     const [formApiKey, setFormApiKey] = useState('')
     const isFlow = activePreset?.key === 'google_flow_browser'
     const isCodex = activePreset?.key === 'codex_imagegen'
+    const dockerLauncher = data?.codex_commands?.includes(formCliCommand.trim()) ? formCliCommand.trim() : 'codex'
     const [formDefaultModel, setFormDefaultModel] = useState('')
     const [formModels, setFormModels] = useState<string[]>([])
     const [activateRoles, setActivateRoles] = useState<string[]>(['main_llm'])
@@ -91,6 +93,7 @@ export default function ModelsPage() {
         setActivePreset(preset)
         setFormName(preset.name)
         setFormBaseUrl(preset.base_url)
+        setFormCliCommand('codex')
         setFormApiKey('')
         setFormDefaultModel(preset.default_model)
         setFormModels(preset.models.map((m) => m.id))
@@ -108,6 +111,7 @@ export default function ModelsPage() {
         setActivePreset(preset)
         setFormName(p.name)
         setFormBaseUrl(p.base_url)
+        setFormCliCommand(p.cli_command || 'codex')
         setFormApiKey('')
         setFormDefaultModel(p.default_model)
         setFormModels(p.models_cache || [])
@@ -154,6 +158,7 @@ export default function ModelsPage() {
                 return providerService.update(editingProvider.id, {
                     name: formName.trim(),
                     base_url: formBaseUrl.trim(),
+                    cli_command: isCodex ? formCliCommand.trim() : undefined,
                     api_key: formApiKey.trim() || undefined,
                     default_model: formDefaultModel.trim(),
                     models_cache: formModels,
@@ -164,6 +169,7 @@ export default function ModelsPage() {
                 name: formName.trim(),
                 interface_type: activePreset?.interface_type || 'openai_compatible',
                 base_url: formBaseUrl.trim(),
+                cli_command: isCodex ? formCliCommand.trim() : undefined,
                 api_key: formApiKey.trim() || undefined,
                 default_model: formDefaultModel.trim(),
                 models_cache: formModels,
@@ -220,6 +226,7 @@ export default function ModelsPage() {
                 preset_key: editingProvider?.preset_key || activePreset?.key || 'custom',
                 interface_type: editingProvider?.interface_type || activePreset?.interface_type || 'openai_compatible',
                 base_url: formBaseUrl.trim(),
+                cli_command: isCodex ? formCliCommand.trim() : undefined,
                 api_key: isFlow ? undefined : formApiKey.trim() || undefined,
                 model: formDefaultModel.trim() || undefined,
                 extra_headers: activePreset?.extra_headers,
@@ -536,7 +543,7 @@ export default function ModelsPage() {
                                         <div className="font-semibold text-[var(--text-primary)]">{p.name}</div>
                                         <div className="text-[12px] text-[var(--text-muted)]">
                                             {p.preset_key === 'google_flow_browser' ? t('providers.flowVideo') :
-                                                (p.base_url || t('providers.defaultEndpoint')).replace(/^\/(?:home|Users)\/[^/]+\//, '~/')}
+                                                (p.cli_command || p.base_url || t('providers.defaultEndpoint')).replace(/^\/(?:home|Users)\/[^/]+\//, '~/')}
                                         </div>
                                     </td>
                                     <td className="py-3 pr-4">
@@ -721,6 +728,28 @@ export default function ModelsPage() {
                         </div>}
                     </div>
 
+                    {isCodex && <div className="space-y-2">
+                        <label className="mf-label block" htmlFor="codex-launch-command">{t('modal.codexCommand')}</label>
+                        <Input id="codex-launch-command" value={formCliCommand} list="codex-launch-options"
+                            disabled={testing} maxLength={500} spellCheck={false}
+                            onChange={value => { setFormCliCommand(value); setTestResult(null) }} />
+                        <datalist id="codex-launch-options">
+                            {data?.codex_commands?.map(command => <option key={command} value={command} />)}
+                        </datalist>
+                        <p className="text-[var(--text-muted)]">{t('modal.codexCommandHint')}</p>
+                        {data?.in_container && <aside className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2">
+                            <p>{t('modal.codexDocker')}</p>
+                            <details className="mt-1">
+                                <summary className="cursor-pointer text-[var(--accent)]">{t('modal.codexDockerSetup')}</summary>
+                                <p className="mt-2">{t('modal.codexDockerSteps')}</p>
+                                <pre className="my-2 overflow-x-auto">{`docker compose exec api ${dockerLauncher} login --device-auth\ndocker compose exec worker ${dockerLauncher} login status`}</pre>
+                                <a className="text-[var(--accent)] hover:underline" target="_blank" rel="noreferrer"
+                                    href="https://github.com/Gwen0x4c3/manga-forge/blob/main/docs/docker.md#codex-imagegen">
+                                    {t('modal.codexDockerGuide')}
+                                </a>
+                            </details>
+                        </aside>}
+                    </div>}
                     {!isCodex && <div>
                         <label className="mf-label block mb-1" style={{ color: 'var(--text-primary)' }}>
                                 {t((editingProvider?.interface_type || activePreset?.interface_type) === 'antigravity'

@@ -255,7 +255,16 @@
     "negativePrompt": "Negative prompt: {{prompt}}",
     "pageArtAlt": "Full-page art for page {{number}}",
     "viewPagePrompt": "View the full-page prompt actually used for this art",
-    "previewPrompt": "Preview the page prompts and reference images"
+    "previewPrompt": "Preview the page prompts and reference images",
+    "autoDraw": "Drawing and lettering will start automatically.",
+    "autoSource": "Preparing source · {{done}} / {{total}} chapters",
+    "autoEditorial": "Checking the storyboard against the source",
+    "proofs": "Proof pages {{pages}} · extra redraws {{used}} / {{limit}}",
+    "corrected": "Correction verified",
+    "verified": "Verified",
+    "reused": "Existing page reused",
+    "flagged": "Original retained with a flagged detail",
+    "unverified": "Original retained without a visual verdict"
   },
   "renderProgress": {
     "ariaLabel": "Full-page rendering progress",

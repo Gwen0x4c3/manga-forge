@@ -16,11 +16,18 @@ from app.models.episode_page import EpisodePage
 from app.models.novel import NovelChapter, NovelSeries, NovelVolume
 from app.models.novel_adaptation import NovelAdaptation, NovelContinuationBinding, NovelContinuationEpisode
 from app.models.project import Project
-from app.routers.novel_adaptation import populate_assets, series_row
+from app.routers.novel_adaptation import generate, series_row
 from app.schemas.novel_adaptation import SourceRange
 from app.services.continuation_art import episode_continuation_art, freeze_continuation_art
 from app.services.continuation_match import match_continuation
-from app.services.novel_adaptation import fingerprint, freeze_source_text, load_source, make_plan, plan_key
+from app.services.novel_adaptation import (
+    fingerprint,
+    freeze_source_text,
+    load_source,
+    make_plan,
+    plan_key,
+    populate_assets,
+)
 from app.services.novel_pacing import SERIAL_MAX, SERIAL_MIN, SERIAL_TARGET
 
 router = APIRouter(prefix="/episodes/{episode_id}/continuation")
@@ -138,7 +145,7 @@ async def published_overlap(db, base, series_id, last):
     return False
 
 
-async def selected_text(db, request):
+async def selected_text(db, request, *, require_analysis=True):
     ordered = list(await db.scalars(
         select(NovelChapter.id).join(NovelVolume).where(
             NovelVolume.series_id == request.series_id, NovelChapter.analysis_status != "not_applicable",
@@ -149,7 +156,7 @@ async def selected_text(db, request):
     chapter_ids = ordered[ordered.index(request.chapter_id):ordered.index(request.end_chapter_id) + 1]
     if not 1 <= len(chapter_ids) <= 250:
         raise HTTPException(422, "截止章应位于起始章之后或与其相同，一次最多选择 250 章")
-    chapters, paragraphs = await load_source(db, request.series_id, chapter_ids)
+    chapters, paragraphs = await load_source(db, request.series_id, chapter_ids, require_analysis=require_analysis)
     numbers = {(p.chapter_id, p.number) for p in paragraphs}
     if (request.chapter_id, request.start) not in numbers:
         raise HTTPException(422, "起始段落不在所选原文内")
@@ -184,20 +191,33 @@ async def usual_page_count(db, base):
 async def create_continuation_plan(
     episode_id: str, request: ContinuationPlanRequest, db: AsyncSession = Depends(get_db),
 ):
+    return await _create_plan(db, episode_id, request, automatic=False)
+
+
+@router.post("/produce", status_code=202)
+async def produce_continuation(
+    episode_id: str, request: ContinuationPlanRequest, db: AsyncSession = Depends(get_db),
+):
+    plan = await _create_plan(db, episode_id, request, automatic=True)
+    parent = await db.get(Episode, episode_id)
+    return await generate(parent.project_id, plan["id"], 0, True, db, automatic=True)
+
+
+async def _create_plan(db, episode_id, request, *, automatic):
     series = await db.get(NovelSeries, request.series_id, with_for_update=True)
     if not series:
         raise HTTPException(404, "原著小说不存在")
     parent, base, _ = await origin(db, episode_id, lock=True)
     owner = parent.project_id
     await db.scalar(select(Project.id).where(Project.id == owner).with_for_update())
-    chapters, paragraphs = await selected_text(db, request)
+    chapters, paragraphs = await selected_text(db, request, require_analysis=not automatic)
     if request.base_page_number and not await db.scalar(select(EpisodePage.id).where(
         EpisodePage.episode_id == base.id, EpisodePage.page_index == request.base_page_number - 1,
     ).limit(1)):
         raise HTTPException(422, "漫画依据页不在所选原稿内")
     target_pages = await usual_page_count(db, base) if request.episode_count is None else request.pages_per_episode
     plan = make_plan(chapters, paragraphs, request.episode_count, request.pages_per_episode,
-                     series.visual_profile, target_pages=target_pages)
+                     series.visual_profile, target_pages=target_pages, allow_short=automatic)
     freeze_source_text(plan, paragraphs)
     await populate_assets(db, series.id, plan, paragraphs, only_selected=True)
     # Append to the same AI series only when starting at its tip in the same edition.
@@ -223,7 +243,12 @@ async def create_continuation_plan(
     )
     # A fresh branch ID is an output. Only confirmed source and art inputs identify a repeated request.
     plan_input = {**plan, "continuation": {k: v for k, v in plan["continuation"].items() if k != "branch_id"}}
-    request_key = fingerprint([parent.id, request.model_dump(), plan_input])
+    if automatic:
+        plan["prepare_source"] = True
+        request_key = fingerprint(["produce", parent.id, request.model_dump(),
+                                   [(p.chapter_id, p.number, p.text) for p in paragraphs]])
+    else:
+        request_key = fingerprint([parent.id, request.model_dump(), plan_input])
     previous = await db.scalar(select(NovelAdaptation).where(
         NovelAdaptation.project_id == owner, NovelAdaptation.payload["continuation_key"].as_string() == request_key,
     ).order_by(NovelAdaptation.created_at.desc(), NovelAdaptation.id.desc()).limit(1))

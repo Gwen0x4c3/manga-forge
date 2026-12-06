@@ -29,6 +29,7 @@ class CharacterDesignResult(BaseModel):
 
 
 class VisualProfile(BaseModel):
+    max_auto_redraws: int = Field(default=1, ge=0, le=2)
     image_backend: Literal["", "codex_imagegen", "antigravity"] = ""
     output_language: OutputLanguage = "zh-CN"
     world: str = Field("", max_length=500)
@@ -80,6 +81,11 @@ class SourceRange(BaseModel):
         if self.end < self.start:
             raise ValueError("结束段须位于起始段之后")
         return self
+
+
+class ProductionRequest(PlanRequest):
+    first_paragraph: int = Field(default=1, ge=1)
+    last_paragraph: int | None = Field(default=None, ge=1)
 
 
 class EpisodeOutline(BaseModel):

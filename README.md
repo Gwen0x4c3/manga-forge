@@ -82,9 +82,9 @@ Fork at a chapter ending and give the next chapter a turning point or an ending 
 
 ## Adapt a novel
 
-Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. After automatic chapter splitting and merging, review each page’s shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review_en.jpg)
+Import EPUB, TXT or Markdown and reuse character designs and book illustrations across volumes. **Produce next episode** takes the next passage through storyboarding, drawing and lettering. You can also edit shots, dialogue and references before drawing. [Storyboard review](docs/assets/showcase/novel_storyboard_review_en.jpg)
 
-Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Agy drew each full page in one image request. MangaForge added the Simplified Chinese lettering.
+Episode 1 of **Riku Misora’s *I Kissed My Girlfriend’s Little Sister***. Codex drew page 10 and Agy drew page 26, each in one image request. MangaForge added the Simplified Chinese lettering.
 
 | Page 10 · Haruka offers juice | Page 26 · The phone call |
 | :---: | :---: |
@@ -132,7 +132,7 @@ make migrate
 make -j3 api web worker
 ```
 
-Open the workspace and select your providers in the Model Hub. For local Codex image generation, run `codex login` as the account that runs the API and worker. [Local workspace](http://localhost:5173) · [API docs](http://localhost:8000/docs) · [Configuration](.env.example)
+Open the workspace and select your providers in the Model Hub. For Codex image generation, choose the CLI launch command (default `codex`) and sign in as the account running the API and worker. [Local workspace](http://localhost:5173) · [API docs](http://localhost:8000/docs) · [Configuration](.env.example) · [Codex in Docker](docs/docker.md#codex-imagegen)
 
 To have your own agent find character references and upload them to the asset library, run `npx skills add gwen0x4c3/manga-forge` in the agent’s project directory. [Asset curator skill](skills/manga-forge-asset-curator/SKILL.md)
 

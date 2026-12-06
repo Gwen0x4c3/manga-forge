@@ -14,17 +14,18 @@ from app.models.generation_run import GenerationRun
 from app.models.novel import NovelIllustration, NovelSeries
 from app.models.novel_adaptation import NovelAdaptation, NovelContinuationEpisode
 from app.models.project import Project
-from app.schemas.novel_adaptation import PlanEdit, PlanRequest, VisualProfile
+from app.schemas.novel_adaptation import PlanEdit, PlanRequest, ProductionRequest, VisualProfile
 from app.services import episode_service, generation_service
 from app.services.continuation_art import continuation_character_options, remap_continuation_characters
 from app.services.novel_adaptation import (
-    apply_series_asset_library,
     episode_visual_profile,
     fingerprint,
     freeze_source_text,
     load_source,
     make_plan,
+    next_production,
     plan_key,
+    populate_assets,
     validate_edit,
 )
 from app.services.novel_illustrations import recognize_one
@@ -84,80 +85,70 @@ async def list_plans(project_id: str, db: AsyncSession = Depends(get_db)):
     return [{"id": row.id, **row.payload} for row in rows]
 
 
-async def populate_assets(db, project_id, payload, paragraphs, *, only_selected=False):
-    """Collect references for the selected edition and concrete source paragraphs."""
-    positions = {(p.chapter_id, p.number) for p in paragraphs} if only_selected else set()
-    selected = {item["id"]: item for item in payload["assets"]}
-    illustrated = await db.execute(
-        select(NovelIllustration, Asset)
-        .join(Asset, NovelIllustration.asset_id == Asset.id)
-        .where(
-            Asset.project_id == project_id,
-            NovelIllustration.chapter_id.in_(payload["chapter_ids"]),
-            NovelIllustration.status == "assigned",
-            NovelIllustration.asset_image_id.is_not(None),
-        )
-        .order_by(NovelIllustration.chapter_id, NovelIllustration.position)
-    )
-    for picture, asset in illustrated:
-        if only_selected and (picture.chapter_id, picture.paragraph_number) not in positions:
-            continue
-        entry = selected.setdefault(
-            asset.id,
-            {
-                "id": asset.id,
-                "name": asset.name,
-                "type": asset.type,
-                "description": asset.description or "",
-                "locked": False,
-                "appearances": {},
-            },
-        )
-        if picture.paragraph_number:
-            occurrences = entry["appearances"].setdefault(picture.chapter_id, [])
-            if picture.paragraph_number not in occurrences:
-                occurrences.append(picture.paragraph_number)
-    if only_selected:
-        for entry in list(selected.values()):
-            entry["appearances"] = {
-                chapter_id: [n for n in numbers if (chapter_id, n) in positions]
-                for chapter_id, numbers in entry.get("appearances", {}).items()
-            }
-            if not any(entry["appearances"].values()):
-                del selected[entry["id"]]
-    await apply_series_asset_library(db, project_id, selected, paragraphs)
-    payload["assets"] = list(selected.values())
-
-
 @router.post("/plans", status_code=201)
 async def create_plan(project_id: str, request: PlanRequest, db: AsyncSession = Depends(get_db)):
+    return await _create_plan(db, project_id, request, automatic=False)
+
+
+@router.post("/produce", status_code=202)
+async def produce_first(project_id: str, request: ProductionRequest, db: AsyncSession = Depends(get_db)):
+    plan = await _create_plan(db, project_id, request, automatic=True)
+    return await generate(project_id, plan["id"], 0, True, db, automatic=True)
+
+
+@router.get("/next-production")
+async def suggest_next(project_id: str, db: AsyncSession = Depends(get_db)):
     await series_row(db, project_id)
-    await load_source(db, project_id, request.chapter_ids)
-    pending = list(
-        await db.scalars(
+    return await next_production(db, project_id)
+
+
+async def _create_plan(db, project_id, request, *, automatic):
+    await series_row(db, project_id)
+    if not automatic:
+        await load_source(db, project_id, request.chapter_ids)
+        pending = await db.scalars(
             select(NovelIllustration.id).where(
                 NovelIllustration.chapter_id.in_(request.chapter_ids),
                 NovelIllustration.status.in_(("pending", "running")),
             )
         )
-    )
-    for illustration_id in pending:
-        if (await recognize_one(db, illustration_id)).status == "running":
-            raise HTTPException(409, "所选章节的插图正在识别，请稍后再生成分话方案")
+        for illustration_id in list(pending):
+            if (await recognize_one(db, illustration_id)).status == "running":
+                raise HTTPException(409, "所选章节的插图正在识别，请稍后再生成分话方案")
     # Reset the read snapshot before acquiring the same lock as chapter and identity updates.
     await db.commit()
     series = await db.get(NovelSeries, project_id, with_for_update=True, populate_existing=True)
     if not series:
         raise HTTPException(404, "小说项目已删除")
-    chapters, paragraphs = await load_source(db, project_id, request.chapter_ids)
-    payload = make_plan(chapters, paragraphs, request.episode_count, request.pages_per_episode, series.visual_profile)
-    await populate_assets(db, project_id, payload, paragraphs)
+    chapters, paragraphs = await load_source(db, project_id, request.chapter_ids, require_analysis=not automatic)
+    if automatic:
+        first, last = chapters[0].id, chapters[-1].id
+        keys = {(p.chapter_id, p.number) for p in paragraphs}
+        if (first, request.first_paragraph) not in keys or (
+            request.last_paragraph is not None and (last, request.last_paragraph) not in keys
+        ):
+            raise HTTPException(422, "所选正文的起止段落不存在")
+        paragraphs = [
+            p for p in paragraphs if (p.chapter_id != first or p.number >= request.first_paragraph)
+            and (p.chapter_id != last or request.last_paragraph is None or p.number <= request.last_paragraph)
+        ]
+    payload = make_plan(chapters, paragraphs, request.episode_count, request.pages_per_episode,
+                        series.visual_profile, allow_short=automatic)
+    await populate_assets(db, project_id, payload, paragraphs, only_selected=automatic)
+    if automatic:
+        freeze_source_text(payload, paragraphs)
+        payload["prepare_source"] = True
+        payload["production_key"] = fingerprint([
+            [c.id for c in chapters], [(p.chapter_id, p.number, p.text) for p in paragraphs],
+            request.episode_count, request.pages_per_episode,
+        ])
     payload["plan_key"] = plan_key(payload)
+    key = "production_key" if automatic else "plan_key"
     previous = await db.scalar(
         select(NovelAdaptation)
         .where(
             NovelAdaptation.project_id == project_id,
-            NovelAdaptation.payload["plan_key"].as_string() == payload["plan_key"],
+            NovelAdaptation.payload[key].as_string() == payload[key],
         )
         .limit(1)
     )
@@ -166,7 +157,7 @@ async def create_plan(project_id: str, request: PlanRequest, db: AsyncSession = 
         if not reserved or reserved == set(await db.scalars(select(Episode.id).where(Episode.id.in_(reserved)))):
             return {"id": previous.id, **previous.payload}
         # The episode editor can delete an individual reservation. Keep the old plan's history.
-        previous.payload = {k: v for k, v in previous.payload.items() if k != "plan_key"}
+        previous.payload = {k: v for k, v in previous.payload.items() if k not in {"plan_key", key}}
     row = NovelAdaptation(project_id=project_id, payload=payload)
     db.add(row)
     await db.commit()
@@ -243,7 +234,7 @@ async def edit_plan(project_id: str, plan_id: str, request: PlanEdit, db: AsyncS
 @router.post("/plans/{plan_id}/episodes/{index}/generate")
 async def generate(
     project_id: str, plan_id: str, index: int, render: bool = False,
-    db: AsyncSession = Depends(get_db), storyboard_memory_id: str | None = None,
+    db: AsyncSession = Depends(get_db), storyboard_memory_id: str | None = None, automatic: bool = False,
 ):
     from app.routers.generation import celery_client
 
@@ -255,14 +246,20 @@ async def generate(
     if spec.get("reserved_id") and not await db.get(Episode, spec["reserved_id"]):
         raise HTTPException(409, "该漫画话已删除，请建立新方案")
     previous = await db.get(GenerationRun, spec["run_id"]) if spec.get("run_id") else None
+    if automatic and (not render or storyboard_memory_id):
+        raise HTTPException(422, "自动成稿需要完整绘制本话")
     if storyboard_memory_id and not render:
         raise HTTPException(422, "确认版本只适用于生图")
     previous_params = (previous.params or {}) if previous else {}
     if previous and previous.status in ("queued", "running"):
+        if automatic and not previous_params.get("render"):
+            raise HTTPException(409, "本话的分镜任务正在运行")
         if storyboard_memory_id and previous_params.get("storyboard_memory_id") != storyboard_memory_id:
             raise HTTPException(409, "当前漫画话有生成任务正在运行")
         return {"episode_id": previous.episode_id, "run_id": previous.id, "status": previous.status}
     if previous and previous.status == "succeeded" and not render:
+        return {"episode_id": previous.episode_id, "run_id": previous.id, "status": previous.status}
+    if automatic and previous and previous.status == "succeeded" and previous_params.get("render"):
         return {"episode_id": previous.episode_id, "run_id": previous.id, "status": previous.status}
     link = plan.get("continuation")
     if link and not await db.get(NovelSeries, link["series_id"]):
@@ -327,6 +324,11 @@ async def generate(
         spec["storyboard_visual_profile"] = await episode_visual_profile(db, project_id, plan, spec)
 
     params = {"render": render, "plan_id": plan_id, "index": index}
+    if automatic:
+        series = await series_row(db, plan.get("source_series_id") or project_id)
+        profile = VisualProfile.from_saved(series.visual_profile)
+        params.update(automatic=True, phase="source" if plan.get("prepare_source") else "storyboard",
+                      auto_redraw_limit=profile.max_auto_redraws, auto_image_backend=profile.image_backend)
     if "page_count" in spec:
         params["page_count"] = spec["page_count"]
     if render and board:
@@ -338,14 +340,14 @@ async def generate(
         ):
             return {"episode_id": previous.episode_id, "run_id": previous.id, "status": previous.status}
         params.update(storyboard_memory_id=board.id, storyboard_snapshot=snapshot, page_count=len(snapshot["pages"]))
-    run = GenerationRun(
-        id=str(uuid4()),
-        episode_id=eid,
-        stage="novel_adapt",
-        status="queued",
-        params=params,
-    )
-    db.add(run)
+    if automatic and previous and previous.status == "failed" and previous_params.get("automatic"):
+        # Resume the same child render and its durable redraw allowance after a failure.
+        run = previous
+        run.params = {**previous_params, "auto_image_backend": params["auto_image_backend"]}
+        run.status, run.error, run.finished_at = "queued", None, None
+    else:
+        run = GenerationRun(id=str(uuid4()), episode_id=eid, stage="novel_adapt", status="queued", params=params)
+        db.add(run)
     spec.update(episode_id=eid, run_id=run.id)
     row.payload = plan
     await db.commit()

@@ -16,6 +16,8 @@ COPY apps/api/app ./apps/api/app
 COPY apps/api/alembic ./apps/api/alembic
 COPY workers ./workers
 RUN pip install --no-cache-dir -e ./apps/api
+RUN install -d -m 0700 -o mangaforge -g mangaforge /home/mangaforge/.codex
+ENV MANGAFORGE_IN_CONTAINER=1
 
 USER mangaforge
 EXPOSE 8000

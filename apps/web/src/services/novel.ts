@@ -83,6 +83,7 @@ export interface NovelBulkRun {
 }
 
 export interface NovelVisualProfile {
+    max_auto_redraws?: number
     follow_manga_style?: boolean
     world: string
     era: string
@@ -257,6 +258,10 @@ export interface NovelAssetReadiness {
 
 const base = '/novels/series'
 const modelTimeout = { timeout: 300_000 }
+type ProductionRun = { episode_id: string; run_id: string; status: string }
+type SourceSelection = { chapter_ids: string[]; first_paragraph?: number; last_paragraph?: number; episode_count?: number; pages_per_episode?: number }
+type NextProduction = { title: string; source: SourceSelection } |
+    { title: string; plan_id: string; index: number; episode_id: string | null; active: boolean }
 const continuationPath = (episodeId: string) => `/novels/episodes/${episodeId}/continuation`
 
 export const novelService = {
@@ -266,6 +271,8 @@ export const novelService = {
         api.post<NovelContinuationMatch>(`${continuationPath(episodeId)}/match`, { series_id: seriesId }, modelTimeout),
     planContinuation: (episodeId: string, selection: NovelContinuationSelection) =>
         api.post<NovelPlan>(`${continuationPath(episodeId)}/plans`, selection, modelTimeout),
+    produceContinuation: (episodeId: string, selection: NovelContinuationSelection) =>
+        api.post<ProductionRun>(`${continuationPath(episodeId)}/produce`, selection, modelTimeout),
     list: () => api.get<Pick<NovelSeries, 'id' | 'title'>[]>(base),
     create: (projectId: string) => api.post<Pick<NovelSeries, 'id' | 'title'>>(base, { project_id: projectId }),
     get: (projectId: string) => api.get<NovelSeries>(`${base}/${projectId}`),
@@ -306,6 +313,9 @@ export const novelService = {
     plans: (projectId: string) => api.get<NovelPlan[]>(`${base}/${projectId}/plans`),
     plan: (projectId: string, body: { chapter_ids: string[]; episode_count?: number; pages_per_episode?: number }) =>
         api.post<NovelPlan>(`${base}/${projectId}/plans`, body, modelTimeout),
+    nextProduction: (projectId: string) => api.get<NextProduction | null>(`${base}/${projectId}/next-production`),
+    produceFirst: (projectId: string, body: SourceSelection) =>
+        api.post<ProductionRun>(`${base}/${projectId}/produce`, body, modelTimeout),
     mangaCharacters: (projectId: string, planId: string) =>
         api.get<MangaCharacterOption[]>(`${base}/${projectId}/plans/${planId}/manga-characters`),
     savePlan: (projectId: string, plan: NovelPlan) =>
@@ -319,6 +329,6 @@ export const novelService = {
         ),
     renderPreview: (episodeId: string, storyboard: Storyboard) =>
         api.post<NovelRenderPreview>(`/novels/episodes/${episodeId}/render-preview`, { storyboard }),
-    generate: (projectId: string, planId: string, index: number, render: boolean, storyboardMemoryId?: string) =>
-        api.post<{ episode_id: string; run_id: string; status: string }>(`${base}/${projectId}/plans/${planId}/episodes/${index}/generate`, undefined, { params: { render, storyboard_memory_id: storyboardMemoryId } }),
+    generate: (projectId: string, planId: string, index: number, render: boolean, storyboardMemoryId?: string, automatic = false) =>
+        api.post<ProductionRun>(`${base}/${projectId}/plans/${planId}/episodes/${index}/generate`, undefined, { params: { render, storyboard_memory_id: storyboardMemoryId, automatic } }),
 }

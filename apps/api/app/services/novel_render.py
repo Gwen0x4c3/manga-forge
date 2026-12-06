@@ -15,6 +15,7 @@ from app.core.provider_runtime import resolve_role_config
 from app.core.telemetry import usage_context
 from app.models.asset import Asset
 from app.models.asset_image import AssetImage
+from app.models.episode import Episode
 from app.models.episode_memory import EpisodeMemory
 from app.models.generation_run import GenerationRun
 from app.models.novel import NovelChapter, NovelVolume
@@ -25,6 +26,7 @@ from app.services.novel_adaptation import apply_project_assets, fingerprint
 from app.services.novel_art_direction import art_direction, style_reference_note
 from app.services.novel_asset_details import refresh_visual_details
 from app.services.novel_epub import IllustrationFormatError, read_raster
+from app.services.novel_production import recurring_characters, select_proof_pages
 from app.services.novel_style import list_style_references, resolve_style_references
 
 logger = logging.getLogger(__name__)
@@ -143,7 +145,8 @@ async def load_style_images(db, project_id, ids, *, official_pages=None):
 
 
 def design_key(asset, profile):
-    return fingerprint([profile, asset["name"], asset["description"], asset.get("visual_tags", [])])
+    art_profile = {k: v for k, v in profile.items() if k != "max_auto_redraws"}
+    return fingerprint([art_profile, asset["name"], asset["description"], asset.get("visual_tags", [])])
 
 
 def find_design(images, asset, profile, *, confirmed_pending=False):
@@ -257,6 +260,13 @@ async def continuation_design_image(db, episode, run_id, backend, asset, profile
         EpisodeMemory.episode_id == episode.id, EpisodeMemory.type == "continuation_designs",
     ).with_for_update())
     record = (memory.content or {}).get(key) if memory else None
+    if not record and episode.parent_episode_id:
+        record = await db.scalar(select(EpisodeMemory.content[key]).join(Episode).where(
+            Episode.branch_id == episode.branch_id, Episode.source_series_id == episode.source_series_id,
+            Episode.project_id == episode.project_id, Episode.number < episode.number, Episode.status == "published",
+            EpisodeMemory.type == "continuation_designs",
+            EpisodeMemory.content[key]["image_path"].as_string().is_not(None),
+        ).order_by(Episode.number.desc()).limit(1))
     if record:
         return read_reference(AssetImage(asset_id=asset["id"], **record))
     style_images = style_images or []
@@ -322,7 +332,7 @@ async def curate_original_design(db, owner, series, request):
     apply_project_assets(entries, [owner], [])
     asset = entries[owner.id]
     visual_profile = VisualProfile.from_saved(series.visual_profile)
-    profile = visual_profile.model_dump(exclude={"image_backend", "output_language"})
+    profile = visual_profile.model_dump(exclude={"image_backend", "output_language", "max_auto_redraws"})
     images = await locked_design_images(db, owner.id)
     image = find_design(images, asset, profile)
     created = image is None
@@ -436,9 +446,8 @@ class NovelRenderInputs:
         if set(project_assets) != set(catalog):
             raise ValueError("本话方案包含不存在或不属于本作品的资产")
 
-        profile = {
-            k: v for k, v in board["novel_visual_profile"].items() if k not in {"image_backend", "output_language"}
-        }
+        excluded = {"image_backend", "output_language", "max_auto_redraws"}
+        profile = {k: v for k, v in board["novel_visual_profile"].items() if k not in excluded}
         images, primary, originals, chapter_order = defaultdict(list), {}, defaultdict(list), {}
         official_images = {}
         frozen_styles = None
@@ -503,7 +512,7 @@ class NovelRenderInputs:
             official_images, frozen_styles, source_project_id,
         )
 
-    def plan_panel(self, panel):
+    def plan_panel(self, panel, *, automatic=False):
         edits = PanelRenderEdits.model_validate(panel)
         profile = self.profile
         if edits.novel_style_reference_ids is not None:
@@ -540,6 +549,9 @@ class NovelRenderInputs:
                 references.append(PanelReference(asset, image, image is not None, choice.role))
         else:
             locked = [a for a in visible if a["locked"] or a["id"] in self.primary or a["id"] in self.official_images]
+            if automatic and len(locked) > identity_slots:
+                locked.sort(key=lambda a: (a["type"] != "character", default_image(a["id"]) is None))
+                locked = locked[:identity_slots]
             optional = [a for a in visible if a not in locked and default_image(a["id"])]
             optional.sort(key=lambda a: attached(a["id"]) is None)
             selected = locked + optional[:max(0, identity_slots - len(locked))]
@@ -704,8 +716,8 @@ class PlannedPanel:
     style_project_id: str
 
     @classmethod
-    def prepare(cls, agent, inputs, panel, backend_key, model):
-        visible, profile, references = inputs.plan_panel(panel)
+    def prepare(cls, agent, inputs, panel, backend_key, model, *, automatic=False):
+        visible, profile, references = inputs.plan_panel(panel, automatic=automatic)
         size = agent.panel_sizes.get(panel["panel_id"], agent.size)
         attached = [ref.image for ref in references if ref.image and ref.attachment]
         attached_ids = [image.id for image in attached]
@@ -820,8 +832,16 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
             original_lettering = (saved.content if saved else {}).get("slots", {})
     agent._compute_panel_sizes(board)
 
+    run = await agent.db.get(GenerationRun, agent.run_id) if whole_page else None
+    automatic = run is not None and "auto_redraw_limit" in (run.params or {})
+    if automatic:
+        for aid in recurring_characters(board["pages"]):
+            asset = inputs.assets.get(aid)
+            if asset and asset["type"] == "character":
+                inputs.assets[aid] = {**asset, "locked": True}
+
     def plan(panel):
-        return PlannedPanel.prepare(agent, inputs, panel, backend_key, model)
+        return PlannedPanel.prepare(agent, inputs, panel, backend_key, model, automatic=automatic)
 
     def reusable(panel_plan, *, page_signature=None):
         existing_image = existing.get(panel_plan.panel["panel_id"])
@@ -837,8 +857,22 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
         from app.services.page_render import PageArt, adopt_sample_page, draw_page
 
         pages = numbered_pages(board)
-        run = await agent.db.get(GenerationRun, agent.run_id)
         is_sample = bool(run and (run.params or {}).get("sample_page_number"))
+        if automatic:
+            key = fingerprint([inputs.profile, backend_key, model])
+            new_style = not run.params.get("pages_done") and run.params.get("proof_style") != key
+            if "proof_pages" not in run.params or new_style:
+                established = await agent.db.scalar(select(GenerationRun.id).join(Episode).where(
+                    Episode.project_id == agent.episode.project_id, Episode.branch_id == agent.episode.branch_id,
+                    GenerationRun.stage == "render", GenerationRun.status == "succeeded",
+                    GenerationRun.params["verified_style"].as_string() == key,
+                ).limit(1))
+                proof = select_proof_pages({**board, "pages": pages}, established=bool(established))
+                run.params = {**run.params, "proof_pages": proof, "proof_style": key}
+                await agent.db.commit()
+            proof = run.params["proof_pages"]
+            ranks = {number: rank for rank, number in enumerate(proof)}
+            pages.sort(key=lambda p: (ranks.get(p["page_number"], len(ranks)), p["page_number"]))
         samples = {}
         if not is_sample:
             rows = await agent.db.scalars(select(GenerationRun.params).where(
@@ -855,20 +889,36 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
                 "novel_page_art", page["page_number"], page.get("layout"), reading_direction, agent.size,
                 [panel_plan.signature for panel_plan in plans],
             ])
-            if not is_sample and all(reusable(panel_plan, page_signature=signature) for panel_plan in plans):
-                for panel_plan in plans:
-                    pid = panel_plan.panel["panel_id"]
-                    agent.rendered[pid] = existing[pid].image_path
-                continue
-            if signature in samples:
-                await adopt_sample_page(agent, samples[signature])
-                adopted_sample_pages += 1
+            reuse = not is_sample and all(reusable(p, page_signature=signature) for p in plans)
+            if automatic and not reuse:
+                # The board is frozen for this job. Retain completed pages even after a provider change on retry.
+                reuse = all((image := existing.get(p.panel["panel_id"])) is not None
+                            and image.generation_run_id == run.id and (image.meta or {}).get("page_art_path")
+                            for p in plans)
+            if reuse or signature in samples:
+                if reuse:
+                    for panel_plan in plans:
+                        pid = panel_plan.panel["panel_id"]
+                        agent.rendered[pid] = existing[pid].image_path
+                else:
+                    await adopt_sample_page(agent, samples[signature])
+                    adopted_sample_pages += 1
+                if automatic:
+                    checks = dict(run.params.get("proof_results", {}))
+                    if page["page_number"] in proof:
+                        checks.setdefault(str(page["page_number"]), {"status": "reused"})
+                    run.params = {**run.params, "pages_completed": completed + 1,
+                                  "proof_results": checks,
+                                  "pages_done": [p["page_number"] for p in pages[:completed + 1]]}
+                    await agent.db.commit()
                 continue
             if run:
                 params = dict(run.params or {})
                 params.pop("current_page_request", None)
                 run.params = {**params, "page_count": len(pages), "pages_completed": completed,
                               "preparing_page_number": page["page_number"]}
+                if automatic:
+                    run.params = {**run.params, "pages_done": [p["page_number"] for p in pages[:completed]]}
                 await agent.db.commit()
             art = PageArt(page, reading_direction, agent.size, backend=backend_type)
             metas = []
@@ -883,6 +933,12 @@ async def render_novel_panels(agent, board, panels, *, resume=False, keep_histor
             run.params = {**{k: v for k, v in (run.params or {}).items()
                              if k not in ("preparing_page_number", "current_page_request")},
                           "page_count": len(pages), "pages_completed": len(pages)}
+            if automatic:
+                verdicts = {v["status"] for v in run.params.get("proof_results", {}).values()}
+                if key == run.params["proof_style"] and verdicts & {"passed", "corrected"} and not (
+                    verdicts & {"flagged", "unverified"}
+                ):
+                    run.params = {**run.params, "verified_style": key}
             await agent.db.commit()
     else:
         for panel in panels:

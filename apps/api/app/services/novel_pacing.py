@@ -46,13 +46,16 @@ def revised_serial_pages(paragraphs):
     return serial_pages(weight, sentences)
 
 
-def serial_episodes(paragraphs, breaks, target_pages=SERIAL_TARGET):
+def serial_episodes(paragraphs, breaks, target_pages=SERIAL_TARGET, *, allow_short=False):
     weights, sentences = [0], [0]
     for p in paragraphs:
         weight, units = paragraph_size(p.text)
         weights.append(weights[-1] + weight)
         sentences.append(sentences[-1] + units)
 
+    if allow_short and (weights[-1] < MIN_SOURCE_WEIGHT or sentences[-1] < SERIAL_MIN):
+        pages = min(sentences[-1], SERIAL_MAX, max(1, round(weights[-1] / TEXT_PER_PAGE)))
+        return [(paragraphs, max(1, pages))]
     start, end = 0, len(paragraphs)
     groups = []
     while weights[end] - weights[start] > SERIAL_MAX * TEXT_PER_PAGE:

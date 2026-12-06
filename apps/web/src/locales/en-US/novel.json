@@ -103,7 +103,9 @@
     "tags": "Style tags (comma-separated)",
     "save": "Save visual settings",
     "saved": "Visual settings saved",
-    "loadError": "Failed to load the visual settings."
+    "loadError": "Failed to load the visual settings.",
+    "redrawBudget": "Extra redraws per episode",
+    "redrawCount": "Up to {{count}}"
   },
   "style": {
     "referencesTitle": "Style references",

@@ -21,6 +21,31 @@ const assetTypeKeys = {
 
 const runLabelKeys = { queued: 'run.queued', running: 'run.running', failed: 'run.failed' } as const
 
+export function ProduceNextEpisode({ projectId, series }: { projectId: string; series: NovelSeries }) {
+    const { t } = useTranslation('novelPlanning')
+    const navigate = useNavigate()
+    const client = useQueryClient()
+    const chapterCount = series.volumes.reduce((total, v) => total + v.chapters.length, 0)
+    const next = useQuery({ queryKey: ['next-production', projectId, chapterCount],
+        queryFn: () => novelService.nextProduction(projectId), enabled: chapterCount > 0 })
+    const produce = useMutation({
+        mutationFn: async (target: NonNullable<typeof next.data>) => {
+            if ('source' in target) return (await novelService.produceFirst(projectId, target.source)).episode_id
+            if (target.active && target.episode_id) return target.episode_id
+            return (await novelService.generate(projectId, target.plan_id, target.index, true, undefined, true)).episode_id
+        },
+        onSuccess: (id) => {
+            void client.invalidateQueries({ queryKey: ['novel-plans', projectId] })
+            void client.invalidateQueries({ queryKey: ['episodes', projectId] })
+            navigate(`/projects/${projectId}/episodes/${id}/generate`)
+        },
+    })
+    const target = next.data
+    if (!target) return null
+    return <Button size="small" theme="solid" title={target.title} loading={produce.isPending}
+        onClick={() => produce.mutate(target)}>{t('active' in target && target.active ? 'auto.progress' : 'auto.next')}</Button>
+}
+
 function ReadingReadiness({ series }: { series: NovelSeries }) {
     const { t } = useTranslation('novelPlanning')
     const [params] = useSearchParams()
@@ -102,7 +127,11 @@ function CreatePlan({ projectId, series, open, primary, onCreated }: {
     onCreated: (plan: NovelPlan) => void
 }) {
     const { t } = useTranslation('novelPlanning')
-    const [selected, setSelected] = useState<string[]>([])
+    const navigate = useNavigate()
+    const client = useQueryClient()
+    const [selected, setSelected] = useState<string[]>(() => primary
+        ? series.volumes.map(v => v.chapters.filter(ch => ch.analysis_status !== 'not_applicable'))
+            .find(chapters => chapters.length)?.slice(0, 250).map(ch => ch.id) ?? [] : [])
     const [manual, setManual] = useState(false)
     const [count, setCount] = useState(1)
     const [pageCount, setPageCount] = useState(32)
@@ -111,15 +140,25 @@ function CreatePlan({ projectId, series, open, primary, onCreated }: {
     ).map((chapter) => ({
         value: chapter.id,
         label: t('create.chapterOption', { number: volume.number, title: chapter.title }),
-        disabled: chapter.analysis_status !== 'completed',
     })))
+    const selection = {
+        chapter_ids: choices.filter(option => selected.includes(option.value)).map(option => option.value),
+        ...(manual ? { episode_count: count, pages_per_episode: pageCount } : {}),
+    }
+    const understood = new Set(series.volumes.flatMap(v => v.chapters.filter(ch => ch.analysis_status === 'completed').map(ch => ch.id)))
     const create = useMutation({
-        mutationFn: () => novelService.plan(projectId, {
-            chapter_ids: choices.filter((option) => selected.includes(option.value)).map((option) => option.value),
-            ...(manual ? { episode_count: count, pages_per_episode: pageCount } : {}),
-        }),
+        mutationFn: () => novelService.plan(projectId, selection),
         onSuccess: onCreated,
     })
+    const produce = useMutation({
+        mutationFn: () => novelService.produceFirst(projectId, selection),
+        onSuccess: (run) => {
+            void client.invalidateQueries({ queryKey: ['novel-plans', projectId] })
+            void client.invalidateQueries({ queryKey: ['episodes', projectId] })
+            navigate(`/projects/${projectId}/episodes/${run.episode_id}/generate`)
+        },
+    })
+    const blocked = !selected.length || (manual && (!count || !pageCount)) || create.isPending || produce.isPending
 
     return (
         <details open={open} className="group mf-well p-3">
@@ -134,7 +173,7 @@ function CreatePlan({ projectId, series, open, primary, onCreated }: {
                 </Field>
                 <div className="flex flex-wrap gap-2">
                     {series.volumes.map(volume => {
-                        const ids = volume.chapters.filter(ch => ch.analysis_status === 'completed').map(ch => ch.id)
+                        const ids = volume.chapters.filter(ch => ch.analysis_status !== 'not_applicable').map(ch => ch.id)
                         return <Button key={volume.number} size="small" theme="light" disabled={!ids.length || ids.length > 250}
                             onClick={() => setSelected(ids)}>{t('create.selectVolume', { number: volume.number })}</Button>
                     })}
@@ -150,8 +189,12 @@ function CreatePlan({ projectId, series, open, primary, onCreated }: {
                         </Field>
                     </div>
                 ) : <p className="m-0 text-[14px] leading-[1.7] text-[var(--text-secondary)]">{t('create.autoHint')}</p>}
-                <Button theme={primary ? 'solid' : 'light'} disabled={!selected.length || manual && (!count || !pageCount)} loading={create.isPending}
-                    onClick={() => create.mutate()}>{manual ? t('create.manualButton') : t('create.autoButton')}</Button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button theme="solid" disabled={blocked} loading={produce.isPending} onClick={() => produce.mutate()}>{t('auto.first')}</Button>
+                    <Button theme="light" disabled={blocked || selected.some(id => !understood.has(id))} loading={create.isPending}
+                        onClick={() => create.mutate()}>{manual ? t('create.manualButton') : t('create.autoButton')}</Button>
+                </div>
+                <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('auto.hint')}</p>
             </div>
         </details>
     )
@@ -191,12 +234,15 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
     const [checkingAssets, setCheckingAssets] = useState(false)
     const generate = useMutation({
         mutationKey: ['novel-generate', planId],
-        mutationFn: (storyboardMemoryId?: string) => novelService.generate(projectId, planId, index, Boolean(storyboardMemoryId), storyboardMemoryId),
-        onSuccess: (result, storyboardMemoryId) => {
+        mutationFn: (request: { automatic?: boolean; memoryId?: string }) => novelService.generate(
+            projectId, planId, index, Boolean(request.automatic || request.memoryId), request.memoryId, request.automatic),
+        onSuccess: (result, request) => {
             onQueued(result.episode_id)
             queryClient.invalidateQueries({ queryKey: ['novel-run', result.episode_id] })
             queryClient.invalidateQueries({ queryKey: ['episodes', projectId] })
-            if (!storyboardMemoryId) {
+            if (request.automatic) {
+                openEditor(result.episode_id)
+            } else if (!request.memoryId) {
                 setCheckingAssets(false)
                 Toast.success(t('episode.toastSubmitted'))
             }
@@ -205,7 +251,8 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
     })
     const latest = run.data?.[0]
     const active = run.isLoading && Boolean(episode.episode_id) || latest?.status === 'queued' || latest?.status === 'running'
-    const hasStoryboard = run.data?.some((item) => item.status === 'succeeded' || item.params?.render === true)
+    const hasStoryboard = run.data?.some((item) => item.status === 'succeeded' || item.params?.storyboard_memory_id ||
+        item.params?.phase === 'render' || item.params?.phase === 'layout')
     const canGenerate = !episode.episode_id || latest?.status === 'failed' && !hasStoryboard
     const canCompose = latest?.status === 'succeeded' && latest.params?.render === false
         || latest?.status === 'failed' && Boolean(hasStoryboard)
@@ -217,11 +264,24 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
         : runKey ? t(runKey) : latest?.status ?? ''
     const statusClass = latest?.status === 'failed' ? 'text-[var(--status-danger)]'
         : latest?.status === 'succeeded' ? 'text-[var(--status-ok)]' : 'text-[var(--text-secondary)]'
+    const checks = latest?.params?.proof_results as Record<string, { status: string }> | undefined
+    const flagged = Object.entries(checks ?? {}).filter(([, p]) => p.status === 'flagged' || p.status === 'unverified')
 
     return (
         <div className="contents">
             <div className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 md:col-start-4 md:row-start-1">
                 {latest && <span className={`text-[13px] font-medium ${statusClass}`}>{statusLabel}</span>}
+                {flagged.length > 0 && episode.episode_id && <Link className="mf-link"
+                    to={`/projects/${projectId}/episodes/${episode.episode_id}/generate?step=3`}>
+                    {t('auto.flagged', { pages: flagged.map(([n]) => n).join(', ') })}</Link>}
+                {!active && !(latest?.status === 'succeeded' && latest.params?.render) && (
+                    <Button size="small" theme="solid" disabled={disabled || generate.isPending || run.isError}
+                        onClick={() => generate.mutate({ automatic: true })}>
+                        {t(latest?.status === 'failed' ? 'auto.resume' : 'auto.episode')}
+                    </Button>
+                )}
+                {episode.episode_id && latest?.status === 'succeeded' && latest.params?.render === true &&
+                    <Link className="mf-link" to={`/projects/${projectId}/episodes/${episode.episode_id}`}>{t('auto.read')}</Link>}
                 {typeof pageCount === 'number' && (
                     <span className="text-[13px] text-[var(--text-secondary)]">
                         {active && typeof pagesCompleted === 'number'
@@ -232,7 +292,7 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
                 {canGenerate && (checkingAssets ? (
                     <>
                         <Button size="small" theme="light" disabled={disabled || active} loading={generate.isPending}
-                            onClick={() => generate.mutate(undefined)}>
+                            onClick={() => generate.mutate({})}>
                             {episode.episode_id ? t('episode.retry') : t('episode.continue')}
                         </Button>
                         <Button size="small" theme="light" disabled={generate.isPending} onClick={() => setCheckingAssets(false)}>{t('episode.collapseAssets')}</Button>
@@ -259,7 +319,7 @@ function GenerateEpisode({ projectId, sourceSeriesId, allowSample, planId, episo
                 <div className="col-span-full">
                     <StoryboardReview projectId={projectId} sourceSeriesId={sourceSeriesId} episodeId={episode.episode_id} title={episode.title} disabled={disabled || active}
                         canRender={canCompose} allowSample={allowSample} initiallyOpen={params.get('episode') === episode.episode_id}
-                        onRender={(memoryId) => generate.mutateAsync(memoryId)} />
+                        onRender={(memoryId) => generate.mutateAsync({ memoryId })} />
                 </div>
             )}
         </div>

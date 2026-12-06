@@ -29,6 +29,7 @@ class ModelProvider(Base):
         comment="openai_compatible|gemini_image|comfyui|antigravity|mock",
     )
     base_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    cli_command: Mapped[str | None] = mapped_column(String(500), nullable=True)
     api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     api_key_hint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     default_model: Mapped[str] = mapped_column(String(160), nullable=False, default="")

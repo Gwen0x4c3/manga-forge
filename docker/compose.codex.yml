@@ -1,0 +1,25 @@
+# Load alongside compose.yml when using the Codex ImageGen provider.
+x-codex: &codex
+  environment:
+    CODEX_HOME: /home/mangaforge/.codex
+    CODEX_IMAGEGEN_ALLOWED_COMMANDS: ${CODEX_IMAGEGEN_ALLOWED_COMMANDS:-[]}
+    CODEX_IMAGEGEN_HTTPS_PROXY: ${CODEX_IMAGEGEN_HTTPS_PROXY:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - type: bind
+      source: ${CODEX_LINUX_BINARY:-./codex}
+      target: /usr/local/bin/codex
+      read_only: true
+      bind:
+        create_host_path: false
+    - codex_home:/home/mangaforge/.codex
+
+services:
+  api:
+    <<: *codex
+  worker:
+    <<: *codex
+
+volumes:
+  codex_home:

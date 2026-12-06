@@ -613,6 +613,10 @@ export default function GenerationStudio() {
                 >
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span>{t('runs.active')}</span>
+                        {novelRun?.params?.automatic === true && novelRun.params.phase === 'source' &&
+                            <span>{t('progress.autoSource', { done: Number(novelRun.params.source_completed || 0), total: Number(novelRun.params.source_total || 0) })}</span>}
+                        {novelRun?.params?.automatic === true && novelRun.params.phase === 'editorial' &&
+                            <span>{t('progress.autoEditorial')}</span>}
                         {activeRuns.map((r) => (
                             <span key={r.id} className="flex items-baseline gap-1">
                                 <span>{isSampleRender(r) ? t('runs.samplePage', { page: r.params?.sample_page_number }) : STAGE_NAMES[r.stage] || r.stage}</span>

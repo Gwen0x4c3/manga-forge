@@ -82,9 +82,9 @@ MangaForge 从已有漫画中提取角色、道具与伏笔，帮助你沿着原
 
 ## 小说转漫画
 
-导入 EPUB、TXT 或 Markdown，跨卷复用人物设定和书内插图。自动拆合章节后，可以在绘制前调整每页分镜、对白和参考图。[分镜审校界面](docs/assets/showcase/novel_storyboard_review.jpg)
+导入 EPUB、TXT 或 Markdown，跨卷复用人物设定和书内插图。点「自动生成下一话」，后台会从正文完成分话、绘制和排字。想自己把关时，也可以先调整分镜、对白和参考图。[分镜审校界面](docs/assets/showcase/novel_storyboard_review.jpg)
 
-**海空りく《我和女友的妹妹接吻了》· 第 1 话《黑白青春的自白》**。以下两页均由 Agy 整页绘制，MangaForge 排入简体中文对白。
+**海空りく《我和女友的妹妹接吻了》· 第 1 话《黑白青春的自白》**。第 10 页用 Codex，第 26 页用 Agy，均为一次整页出图，再由 MangaForge 排入简体中文对白。
 
 | 第 10 页 · 晴香递来果汁 | 第 26 页 · 父亲来电 |
 | :---: | :---: |
@@ -132,7 +132,7 @@ make migrate
 make -j3 api web worker
 ```
 
-打开工作台，在「模型与服务商」配置模型。使用本机 Codex 生图时，用运行 API 和 Worker 的系统账号执行 `codex login`。[本地工作台](http://localhost:5173) · [API 文档](http://localhost:8000/docs) · [配置示例](.env.example)
+在「模型与服务商」配置模型。使用本机 Codex 生图时，可选择启动命令（默认 `codex`），并用运行 API 和 Worker 的系统账号登录。[本地工作台](http://localhost:5173) · [API 文档](http://localhost:8000/docs) · [配置示例](.env.example) · [在 Docker 中使用 Codex](docs/docker.md#codex-imagegen)
 
 想让自己的 Agent 查找角色资料、补图并回传到素材库，可在 Agent 的项目目录运行 `npx skills add gwen0x4c3/manga-forge`。[素材补全技能](skills/manga-forge-asset-curator/SKILL.md)
 

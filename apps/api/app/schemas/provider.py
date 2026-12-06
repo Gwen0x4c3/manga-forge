@@ -11,6 +11,7 @@ class ProviderCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     interface_type: str | None = Field(default=None, max_length=32)
     base_url: str = Field(default="", max_length=500)
+    cli_command: str | None = Field(default=None, max_length=500)
     api_key: str | None = Field(default=None)
     default_model: str = Field(default="", max_length=160)
     models_cache: list[str] | None = None
@@ -25,6 +26,7 @@ class ProviderUpdateRequest(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     interface_type: str | None = Field(default=None, max_length=32)
     base_url: str | None = Field(default=None, max_length=500)
+    cli_command: str | None = Field(default=None, max_length=500)
     api_key: str | None = Field(default=None, description="Omit to keep existing key; empty string clears key")
     default_model: str | None = Field(default=None, max_length=160)
     models_cache: list[str] | None = None
@@ -37,6 +39,7 @@ class ProviderTestRequest(BaseModel):
     preset_key: str = "custom"
     interface_type: str | None = None
     base_url: str = ""
+    cli_command: str | None = Field(default=None, max_length=500)
     api_key: str | None = None
     model: str | None = None
     extra_headers: dict[str, str] | None = None
@@ -56,6 +59,7 @@ class ModelProviderResponse(BaseModel):
     name: str
     interface_type: str
     base_url: str
+    cli_command: str | None = None
     has_api_key: bool
     api_key_masked: str
     default_model: str
@@ -89,6 +93,8 @@ class RoleBindingUpdateRequest(BaseModel):
 
 
 class ProviderOverviewResponse(BaseModel):
+    in_container: bool
+    codex_commands: list[str]
     presets: list[dict[str, Any]]
     providers: list[ModelProviderResponse]
     roles: list[RoleBindingItem]

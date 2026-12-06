@@ -252,7 +252,16 @@
     "negativePrompt": "负面提示词：{{prompt}}",
     "pageArtAlt": "第 {{number}} 页整页原画",
     "viewPagePrompt": "查看这张原画实际使用的整页提示词",
-    "previewPrompt": "预览整页作画提示词和参考图"
+    "previewPrompt": "预览整页作画提示词和参考图",
+    "autoDraw": "分镜完成后自动绘制并排版",
+    "autoSource": "准备原文 · 已理解 {{done}} / {{total}} 章",
+    "autoEditorial": "正在核对整话分镜与原文",
+    "proofs": "重点检查第 {{pages}} 页 · 额外重画 {{used}} / {{limit}} 次",
+    "corrected": "修正后已通过",
+    "verified": "已通过",
+    "reused": "已沿用已有原画",
+    "flagged": "已保留初稿，发现待核对的细节",
+    "unverified": "已保留初稿，未获得视觉核验结果"
   },
   "renderProgress": {
     "ariaLabel": "整页绘制进度",

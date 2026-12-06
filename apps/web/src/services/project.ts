@@ -1161,6 +1161,7 @@ export interface ModelProviderItem {
     name: string
     interface_type: string
     base_url: string
+    cli_command?: string | null
     has_api_key: boolean
     api_key_masked: string
     default_model: string
@@ -1188,6 +1189,8 @@ export interface RoleBindingItem {
 }
 
 export interface ProviderOverviewResponse {
+    in_container: boolean
+    codex_commands: string[]
     presets: ProviderPreset[]
     providers: ModelProviderItem[]
     roles: RoleBindingItem[]
@@ -1207,6 +1210,7 @@ export const providerService = {
         name: string
         interface_type?: string
         base_url?: string
+        cli_command?: string
         api_key?: string
         default_model?: string
         models_cache?: string[]
@@ -1220,6 +1224,7 @@ export const providerService = {
             name?: string
             interface_type?: string
             base_url?: string
+            cli_command?: string
             api_key?: string
             default_model?: string
             models_cache?: string[]
@@ -1233,6 +1238,7 @@ export const providerService = {
         preset_key?: string
         interface_type?: string
         base_url?: string
+        cli_command?: string
         api_key?: string
         model?: string
         extra_headers?: Record<string, string>

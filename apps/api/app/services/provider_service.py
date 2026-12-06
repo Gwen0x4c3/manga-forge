@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.provider_presets import PRESET_BY_KEY, PROVIDER_PRESETS
@@ -39,6 +39,9 @@ def _serialize_provider(p: ModelProvider, browser: FlowBrowser | None = None) ->
         name=p.name,
         interface_type=p.interface_type,
         base_url=p.base_url or "",
+        cli_command=(
+            (p.cli_command or codex_imagegen.DEFAULT_COMMAND) if p.preset_key == codex_imagegen.PRESET else None
+        ),
         has_api_key=bool(p.api_key_encrypted),
         api_key_masked=p.api_key_hint or "",
         default_model=p.default_model or "",
@@ -87,6 +90,8 @@ async def get_overview(db: AsyncSession) -> ProviderOverviewResponse:
         result = await db.execute(select(FlowBrowser).where(FlowBrowser.provider_id.in_(flow_ids)))
         accounts = {account.provider_id: account for account in result.scalars()}
     return ProviderOverviewResponse(
+        in_container=codex_imagegen.in_container(),
+        codex_commands=codex_imagegen.allowed_commands(),
         presets=[preset.to_dict() for preset in PROVIDER_PRESETS],
         providers=[_serialize_provider(p, accounts.get(p.id)) for p in providers],
         roles=role_items,
@@ -112,6 +117,7 @@ async def create_provider(db: AsyncSession, payload: ProviderCreateRequest) -> M
         if default_model not in IMAGE_MODELS or set(payload.activate_roles or []) - {"image_gen"}:
             raise FlowError("Flow 服务商可绑定 Nano Banana 作图模型")
         interface_type, base_url, headers = PRESET, FLOW_URL, {}
+    cli_command = None
     if codex_imagegen.PRESET in {payload.preset_key, payload.interface_type}:
         if payload.preset_key != codex_imagegen.PRESET:
             raise codex_imagegen.CodexConfigError("请使用 Codex ImageGen 服务商预设")
@@ -120,12 +126,14 @@ async def create_provider(db: AsyncSession, payload: ProviderCreateRequest) -> M
         if default_model != codex_imagegen.MODEL or set(payload.activate_roles or []) - {"image_gen"}:
             raise codex_imagegen.CodexConfigError("Codex ImageGen 仅支持作图角色")
         interface_type, base_url, headers = codex_imagegen.PRESET, "", {}
+        cli_command = codex_imagegen.normalize_command(payload.cli_command)
     provider = ModelProvider(
         id=str(uuid.uuid4()),
         preset_key=payload.preset_key,
         name=payload.name.strip(),
         interface_type=interface_type,
         base_url=base_url,
+        cli_command=cli_command,
         api_key_encrypted=encrypt_secret(raw_key) if raw_key else None,
         api_key_hint=mask_api_key(raw_key) if raw_key else None,
         default_model=default_model,
@@ -183,6 +191,13 @@ async def update_provider(
             raise codex_imagegen.CodexConfigError("Codex ImageGen 使用本机 ChatGPT 登录")
         if payload.default_model is not None and payload.default_model != codex_imagegen.MODEL:
             raise codex_imagegen.CodexConfigError("请选择 Codex ImageGen 作图模型")
+        if payload.cli_command is not None:
+            command = codex_imagegen.normalize_command(payload.cli_command)
+            if command != (provider.cli_command or codex_imagegen.DEFAULT_COMMAND):
+                provider.last_test_status = None
+                provider.last_test_message = None
+                provider.last_tested_at = None
+            provider.cli_command = command
         payload = payload.model_copy(update={
             "interface_type": codex_imagegen.PRESET,
             "base_url": "",
@@ -243,6 +258,7 @@ async def test_provider(db: AsyncSession, payload: ProviderTestRequest) -> Provi
     interface_type = payload.interface_type
     preset_key = payload.preset_key
     model = payload.model
+    cli_command = payload.cli_command
     headers = dict(payload.extra_headers or {})
 
     if payload.provider_id:
@@ -254,6 +270,8 @@ async def test_provider(db: AsyncSession, payload: ProviderTestRequest) -> Provi
                 base_url = provider.base_url
             interface_type = provider.interface_type
             preset_key = provider.preset_key
+            if cli_command is None:
+                cli_command = provider.cli_command
             if not model:
                 model = provider.default_model
             if provider.extra_headers:
@@ -278,10 +296,32 @@ async def test_provider(db: AsyncSession, payload: ProviderTestRequest) -> Provi
         result = await probe_provider_connection(
             interface_type=interface_type or (preset.interface_type if preset else "openai_compatible"),
             base_url=base_url, api_key=api_key, model=model,
-            extra_headers=headers, preset_key=preset_key,
+            extra_headers=headers, preset_key=preset_key, cli_command=cli_command,
         )
 
-    if provider:
+    if provider and preset_key == codex_imagegen.PRESET:
+        # A draft (or a slow probe finishing after an edit) must not mark a different command as tested.
+        saved_command = provider.cli_command or codex_imagegen.DEFAULT_COMMAND
+        try:
+            tested_command = codex_imagegen.normalize_command(cli_command)
+        except codex_imagegen.CodexConfigError:
+            tested_command = cli_command  # A previously saved launcher may have been removed by the operator.
+        if tested_command != saved_command:
+            return ProviderTestResponse(**result)
+        await db.execute(
+            update(ModelProvider)
+            .where(
+                ModelProvider.id == provider.id,
+                func.coalesce(ModelProvider.cli_command, codex_imagegen.DEFAULT_COMMAND) == tested_command,
+            )
+            .values(
+                last_test_status="ok" if result["ok"] else "error",
+                last_test_message=str(result["message"])[:500],
+                last_tested_at=datetime.now(),
+            )
+        )
+        await db.commit()
+    elif provider:
         provider.last_test_status = "ok" if result["ok"] else "error"
         provider.last_test_message = str(result["message"])[:500]
         provider.last_tested_at = datetime.now()

@@ -5,6 +5,9 @@ This file records user-facing changes to MangaForge. New entries go under
 
 ## [Unreleased]
 
+- The Codex ImageGen provider supports selecting a launch command for sign-in checks and drawing. Docker deployments can share the Linux CLI and a persistent sign-in volume between the API and worker. [Docker setup](docs/docker.md#codex-imagegen)
+- Novel adaptations and novel-backed manga continuations can now produce an episode in one background job, from reading the selected chapters through lettering. Automatic production reviews the storyboard, checks selected finished drawings against their references and limits extra redraws to the book’s allowance.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
